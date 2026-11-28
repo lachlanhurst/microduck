@@ -269,13 +269,16 @@ pub fn homing_offset(id: u8) -> i32 {
 ///
 /// Two uses: [`crate::safety::target_ranges`] keeps targets [`STOP_MARGIN_DEG`] inside it, and
 /// [`crate::bridge`] uses its middle to decide which turn a servo is on.
+///
+/// The neck's back end (+) moved from +34.4° to +39.6° on 28/11/2026, when the neck was modified to
+/// tilt further back: read from robotd with the neck set at the new end. Its forward end is unchanged.
 pub const JOINT_TRAVEL_DEG: [(f64, f64); NUM_JOINTS] = [
     (-44.8, 43.2),   // left_hip_yaw
     (-19.8, 27.6),   // left_hip_roll
     (-228.3, 82.1),  // left_hip_pitch
     (-117.4, 87.9),  // left_knee
     (-77.9, 71.8),   // left_ankle
-    (-150.8, 34.4),  // neck_pitch
+    (-150.8, 39.6),  // neck_pitch (back end +34.4 until 28/11/2026)
     (-85.6, 95.6),   // head_pitch
     (-177.2, 168.3), // head_yaw
     (-20.4, 20.9),   // head_roll
