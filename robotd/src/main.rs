@@ -21,6 +21,7 @@
 mod chorale;
 mod control;
 mod emotion;
+mod follow;
 mod head_imu;
 mod idle_head;
 mod intents;
@@ -63,8 +64,9 @@ type PowerOff = Arc<dyn Fn() + Send + Sync>;
 
 /// Model API version this build implements (`updater-design.md` §5.5). Bump when the
 /// sensor-input / actuator-output contract a model sees changes.
-// API 2 adds explicit recurrent state; API 1 feed-forward models remain supported.
-const MODEL_API: u32 = 2;
+// API 2 adds explicit recurrent state; API 3 the mouth family (obs[1,65] -> actions[1,15], the
+// mouth a policy joint). API 1 and 2 models remain supported.
+const MODEL_API: u32 = 3;
 
 /// Socket mode. Same reasoning as `updaterd`'s: the group decides who may ask.
 const SOCKET_MODE: u32 = 0o660;
@@ -492,6 +494,9 @@ struct PolicyNames {
     /// The configurable one-shots this robot has, in priority order — the names a client may
     /// ask for, and the answer to "what can this robot do".
     skills: Vec<String>,
+    /// The ones of those that start seated — the only skills a seated robot will start, and the
+    /// ones a standing robot will not. See [`params::EntryPose`].
+    seated: Vec<String>,
 }
 
 impl PolicyNames {
@@ -507,6 +512,12 @@ impl PolicyNames {
             sitstand: name(&policy.sitstand),
             ground_pick: name(&policy.ground_pick),
             skills: policy.skills.iter().map(|s| s.name.clone()).collect(),
+            seated: policy
+                .skills
+                .iter()
+                .filter(|s| s.entry_pose == params::EntryPose::Seated)
+                .map(|s| s.name.clone())
+                .collect(),
         }
     }
 }
@@ -684,6 +695,18 @@ fn slot_report(
 /// configuration because a dylib was not installed. `docs/design/policy-channel-design.md` §5.
 fn drop_unloadable_overrides(policy_params: &mut params::PolicyParams, errors: &mut SlotErrors) {
     drop_unloadable_overrides_with(policy_params, errors, duck_control::policy::validate)
+}
+
+/// Where the mouth is wanted, as a servo angle — the one answer a mouth-family policy's command
+/// is made from (`duck_control::model::mouth_command`), and the angle a legacy policy's mouth
+/// servo is sent.
+///
+/// The same precedence the loop drives a legacy policy's mouth by — the chorale writes the servo
+/// after the theremin does — so a chorale that is up owns it, a theremin that is up next, then a
+/// client's opening or the idle yawn, whichever is wider. Each is an opening, 0 closed to 1 open,
+/// and 0 is closed for both families: −5°, past shut, so the beak grips what it holds.
+fn mouth_wanted(theremin: Option<f64>, chorale: Option<f64>, open: f64) -> f64 {
+    duck_control::model::mouth_target(chorale.or(theremin).unwrap_or(open))
 }
 
 /// [`drop_unloadable_overrides`] with the check injected, so its two rules can be tested on a
@@ -917,9 +940,10 @@ struct RobotState {
     /// distinguishes them.
     homed: AtomicBool,
 
-    /// The duck is parked in its seat, latched there by `sit_toggle`.
+    /// Where the duck is in the sit↔stand cycle, as a [`control::Seat`] byte.
     ///
-    /// **Published because "stand up" means two different calls.** A duck on its feet stands with
+    /// **Published because "stand up" means two different calls**, and because what a robot may
+    /// start depends on it. On the wire it is `sitting` — the seat or the way into it. A duck on its feet stands with
     /// `robot.init`; a duck in the seat is *held* there by a latch this daemon drives, and `init`
     /// argues with it rather than winning. What ends a sit is `robot.do sit_toggle`, and a client
     /// cannot know which of the two to send without this — the playground sent `init` at a seated
@@ -927,7 +951,11 @@ struct RobotState {
     ///
     /// Not `busy`: a seated duck is parked, not travelling, which is the distinction
     /// [`control::Controller::busy`] already draws.
-    sitting: AtomicBool,
+    ///
+    /// A byte rather than the bool it was, so `robot.do` can refuse what the loop would drop:
+    /// the glide down and the rise each refuse moves the bool could not tell apart from the
+    /// states either side of them. [`control::pose_blocks`] is the rule both ask.
+    seat: AtomicU8,
 
     /// The vet book: the robot's lifetime record. The loop hands it what it counted once a second
     /// and never waits for it — see [`vetbook`].
@@ -1000,7 +1028,7 @@ impl RobotState {
             fallen: AtomicBool::new(false),
             moving: AtomicBool::new(false),
             homed: AtomicBool::new(false),
-            sitting: AtomicBool::new(false),
+            seat: AtomicU8::new(control::Seat::Up.as_u8()),
             // In memory until `main` opens the robot's own; tests keep it that way.
             vetbook: vetbook::Book::open(None, env!("CARGO_PKG_VERSION")),
             period_us: params.period().as_micros() as u64,
@@ -2847,10 +2875,19 @@ async fn control_loop<T: RobotIo>(
     // Autonomous soccer, the laser's sibling: likewise one sleeping thread until it is switched
     // on, and `[soccer]` re-read live while it is.
     let mut soccer = soccer::Soccer::spawn(params.soccer.clone(), params_path.clone());
+    // Following a duck or a person, the laser's sibling again: one sleeping thread until `[follow]`
+    // is on, and `[follow]` re-read live while it is — `enabled` included.
+    let mut follow = follow::Follow::spawn(params.follow.clone(), params_path.clone());
     // How far the beak is open for the chorale, slewed across ticks — see where it is written.
     let mut chorale_mouth = 0.0f64;
     // And how the head sways while singing, applied to the next tick's command.
     let mut chorale_head = [0.0f64; 4];
+    // The mouth command a mouth-family policy observes, radians from home: the one source of the
+    // mouth's target, whichever of the theremin, the chorale, a client or the idle yawn set it,
+    // made at the end of a tick and read by the next (20 ms stale, like the chorale's head sway).
+    // A legacy policy is driven around it, the old way; only who applies it changes with the
+    // family, so a swap between the two does not move what the mouth was asked for.
+    let mut mouth_command = PolicyCommand::default().mouth;
     // The emotion being played, if any — see `emotion`.
     let mut playing: Option<emotion::Playing> = None;
     // The robot looking around while nothing is happening — see `idle_head`. Seeded from the
@@ -3106,6 +3143,45 @@ async fn control_loop<T: RobotIo>(
                     soccer_kick = Some(kick);
                 }
                 soccer_state = Some(block);
+            }
+        }
+
+        // Following, after the laser and soccer and sharing the robot the same way: each half only
+        // when nobody else is asking for it. The two before it count as somebody — they leave a
+        // fresh, non-zero command — so the follower never drives against them. While the robot is
+        // not walking, the twist goes nowhere and following is the head alone.
+        let mut follow_state = None;
+        if let Some(sample) = sensors.as_ref() {
+            let pose = laser::Pose {
+                head: mapping::head_joints_of(&sample.positions),
+                imu: sample.imu.quat,
+                odom: odometry.position(),
+                yaw: odometry.yaw(),
+            };
+            if let Some(drive) = follow.tick(&pose, snapshot.command.head[0], tick_start) {
+                let mut block = drive.state;
+                let client_twist = snapshot.twist_age
+                    < Duration::from_millis(params.safety.deadman_ms)
+                    && snapshot.command.twist.iter().any(|v| *v != 0.0);
+                let client_head = snapshot.head_age < LASER_CLIENT_HEAD
+                    && snapshot.command.head.iter().any(|v| v.abs() > 1e-3);
+                if let Some(head) = drive.head
+                    && !client_head
+                {
+                    snapshot.command.head = head;
+                    snapshot.head_age = Duration::ZERO;
+                    block.head = true;
+                }
+                if let Some(twist) = drive.twist
+                    && !client_twist
+                {
+                    snapshot.command.twist = twist;
+                    // Live for the deadman: the target is as fresh as `[follow] memory_ms`
+                    // allows, and the reader drops it the moment `mediad` goes quiet.
+                    snapshot.twist_age = Duration::ZERO;
+                    block.walk = true;
+                }
+                follow_state = Some(block);
             }
         }
 
@@ -4075,6 +4151,7 @@ async fn control_loop<T: RobotIo>(
                 roll: body_ema[1],
                 pitch: body_ema[2],
             },
+            mouth: mouth_command,
         };
 
         // Bring the robot up when someone asks it to drive and it has no torque yet.
@@ -4272,8 +4349,11 @@ async fn control_loop<T: RobotIo>(
             .store(bringup == Bringup::Ready, Ordering::Relaxed);
         // Beside `homed` and for the same reason: a client deciding what to press needs the
         // robot's answer, not its own guess. No controller means no seat to be in.
-        state.sitting.store(
-            controller.as_ref().is_some_and(|c| c.is_sitting()),
+        state.seat.store(
+            controller
+                .as_ref()
+                .map_or(control::Seat::Up, |c| c.seat())
+                .as_u8(),
             Ordering::Relaxed,
         );
 
@@ -4479,6 +4559,10 @@ async fn control_loop<T: RobotIo>(
             1.0
         };
 
+        // Whether this tick's mouth target is the policy's own output — a mouth-family network
+        // drove. Then nothing below writes the mouth servo: what wanted the mouth goes into the
+        // next tick's mouth command instead.
+        let mut policy_mouth = false;
         let (mut targets, gain, moving, policy_label) = match (driving, sensors.as_ref()) {
             // The limp-fall sequence, before anything else — `driving` is false throughout,
             // so without this it would fall through to the hold branch and the robot would
@@ -4536,13 +4620,16 @@ async fn control_loop<T: RobotIo>(
             (true, Some(sensors)) => {
                 let controller = controller.as_mut().expect("driving implies a controller");
                 match controller.step(sensors, &command, snapshot.pose.active, dt, scale_mult) {
-                    Ok(step) => (
-                        step.targets,
-                        step.gain,
-                        // A scripted move is motion whatever the twist says; so is walking.
-                        step.busy || command.twist_magnitude() > 0.0,
-                        step.label,
-                    ),
+                    Ok(step) => {
+                        policy_mouth = step.drives_mouth;
+                        (
+                            step.targets,
+                            step.gain,
+                            // A scripted move is motion whatever the twist says; so is walking.
+                            step.busy || command.twist_magnitude() > 0.0,
+                            step.label,
+                        )
+                    }
                     Err(e) => {
                         tracing::warn!(error = %e, "inference failed; holding");
                         (hold, policy_cfg.gain, false, "held".into())
@@ -4567,6 +4654,7 @@ async fn control_loop<T: RobotIo>(
         // mouth opening. Before the mouth is written, because while an instrument is up it
         // *is* what the mouth is doing — the intent from a client is not competing with it.
         let mut theremin_state = None;
+        let mut theremin_mouth = None;
         if let Some(instrument) = theremin.as_mut() {
             // Whether an instrument could be picked up right now, for the IPC side to
             // refuse on. Republished every tick because the sensor can go away under a
@@ -4608,12 +4696,13 @@ async fn control_loop<T: RobotIo>(
                             voice.theremin_set(theremin_hz, level, note.mouth);
                         }
                     }
-                    // Whatever the policy is doing, unlike the mouth *intent* below. The
-                    // mouth is not part of any policy, and a duck playing a theremin while
-                    // sitting — which is how anyone will first try this — has to be able to
-                    // open its beak: gating on `driving` made the visible half of the whole
-                    // gesture silently absent on a sitting robot.
-                    if snapshot.enabled && bringup == Bringup::Ready {
+                    // Whatever the policy is doing, unlike the mouth *intent* below. A legacy
+                    // policy has no mouth, and a duck playing a theremin while sitting — which
+                    // is how anyone will first try this — has to be able to open its beak:
+                    // gating on `driving` made the visible half of the whole gesture silently
+                    // absent on a sitting robot. A mouth-family policy opens it from the command.
+                    theremin_mouth = Some(note.mouth);
+                    if snapshot.enabled && bringup == Bringup::Ready && !policy_mouth {
                         targets[duck_control::model::MOUTH_INDEX] =
                             duck_control::model::mouth_target(note.mouth);
                     }
@@ -4713,7 +4802,7 @@ async fn control_loop<T: RobotIo>(
                 for (offset, target) in chorale_head.iter_mut().zip(head_target) {
                     *offset += (target - *offset) * alpha;
                 }
-                if snapshot.enabled && bringup == Bringup::Ready {
+                if snapshot.enabled && bringup == Bringup::Ready && !policy_mouth {
                     targets[duck_control::model::MOUTH_INDEX] =
                         duck_control::model::mouth_target(chorale_mouth);
                 }
@@ -4736,15 +4825,21 @@ async fn control_loop<T: RobotIo>(
             }
         }
 
-        // The mouth is not part of any policy; the intent, and the idle yawn, are what move it.
-        // Only while driving — a held or homing robot keeps whatever its hold pose says, so
-        // a restart cannot snap a mouth.
-        // An idle yawn opens it further than a client asked, never less: the yawn only runs
-        // while nothing asks the robot to move, and a client holding the beak open keeps it so.
-        if driving && theremin_state.is_none() && chorale_state.is_none() {
-            targets[duck_control::model::MOUTH_INDEX] =
-                duck_control::model::mouth_target(mouth_ema.max(idle.mouth));
+        // Under a legacy policy the intent (eased, `mouth_ema`), and the idle yawn, are what move
+        // the mouth. Only while driving — a held or homing robot keeps whatever its hold pose
+        // says, so a restart cannot snap a mouth. An idle yawn opens it further than a client
+        // asked, never less: the yawn only runs while nothing asks the robot to move, and a client
+        // holding the beak open keeps it so. Under a mouth-family policy the same opening is the
+        // next mouth command.
+        let open = mouth_ema.max(idle.mouth);
+        if driving && theremin_state.is_none() && chorale_state.is_none() && !policy_mouth {
+            targets[duck_control::model::MOUTH_INDEX] = duck_control::model::mouth_target(open);
         }
+        mouth_command = duck_control::model::mouth_command(mouth_wanted(
+            theremin_mouth,
+            chorale_state.is_some().then_some(chorale_mouth),
+            open,
+        ));
 
         // The next feature row pairs its reading with this command.
         if let Some(watch) = pickup_watch.as_mut() {
@@ -4862,6 +4957,7 @@ async fn control_loop<T: RobotIo>(
                 theremin: theremin_state.clone(),
                 laser: laser_state.clone(),
                 soccer: soccer_state.clone(),
+                follow: follow_state.clone(),
                 autonomous: intents.autonomous(),
                 chorale: chorale_state.clone(),
                 t_ns: sensors_read_ns,
@@ -5675,6 +5771,8 @@ fn skills_report(state: &RobotState) -> proto::SkillsResult {
                 chain: Some(skill.chain),
                 action_scale: skill.params.action_scale,
                 gain_ratio: skill.params.gain_ratio,
+                entry_pose: (!skill.entry_pose.is_standing())
+                    .then(|| skill.entry_pose.as_str().to_owned()),
                 overridden: overridden.contains(&skill.name),
             })
             .collect(),
@@ -5793,6 +5891,18 @@ fn set_skill_request(
             .chain
             .or(existing.as_ref().map(|s| s.chain))
             .unwrap_or(false),
+        entry_pose: match p.entry_pose.as_deref() {
+            Some(pose) => match params::EntryPose::from_manifest(pose) {
+                Some(pose) => pose,
+                None => {
+                    return proto::IntentResult::refused(format!(
+                        "entry_pose {pose:?} is not a pose a skill can start from: \
+                         \"standing\" or \"seated\""
+                    ));
+                }
+            },
+            None => existing.as_ref().map(|s| s.entry_pose).unwrap_or_default(),
+        },
         params: params::SkillOverrides {
             action_scale: p
                 .action_scale
@@ -6168,6 +6278,34 @@ fn do_names(policies: &PolicyNames, emotions: &emotion::Library) -> Vec<String> 
     names
 }
 
+/// Where the loop last said the robot is in the sit↔stand cycle.
+fn seat_of(state: &RobotState) -> control::Seat {
+    control::Seat::from_u8(state.seat.load(Ordering::Relaxed))
+}
+
+/// Why the robot's pose rules out `skill`, or `None` when it does not.
+///
+/// The loop starts each move only from the pose it was trained from, and says so only in the
+/// journal at debug level — it cannot do more, because a held pad button lands there fifty times
+/// a second. A request is the one place a caller is waiting for an answer, so it is refused here,
+/// by the same rule ([`control::pose_blocks`]) on the seat the loop published, in the loop's own
+/// words. The glide down and the rise included: those were where "queued" used to mean dropped.
+///
+/// What is left is one queue hop — a `sit_toggle` and a move sent back to back, before the loop
+/// has ticked in between — which is 20 ms rather than two seconds. Emotions and `sit_toggle` are
+/// not moves this rule is about: the loop already sits for the emotions that sit.
+fn pose_refusal(state: &RobotState, skill: &str) -> Option<&'static str> {
+    let policies = state.policies.load();
+    let entry = if policies.seated.iter().any(|s| s == skill) {
+        params::EntryPose::Seated
+    } else if skill == "ground_pick" || policies.skills.iter().any(|s| s == skill) {
+        params::EntryPose::Standing
+    } else {
+        return None;
+    };
+    control::pose_blocks(seat_of(state), entry)
+}
+
 fn queue_skill(state: &RobotState, intents: &Intents, skill: &str) -> bool {
     let policies = state.policies.load();
     match skill {
@@ -6257,6 +6395,8 @@ fn dispatch(
                 proto::IntentResult::refused(
                     "the robot is still going to its home pose; try again in a moment",
                 )
+            } else if let Some(reason) = pose_refusal(state, &p.skill) {
+                proto::IntentResult::refused(reason)
             } else if queue_skill(state, intents, &p.skill) {
                 proto::IntentResult::accepted()
             } else {
@@ -6482,7 +6622,7 @@ fn dispatch(
                 // The same flag `robot.do` refuses on, so a client can wait for it rather than
                 // be told no and guess whether asking again would help.
                 homed: Some(state.homed.load(Ordering::Relaxed)),
-                sitting: Some(state.sitting.load(Ordering::Relaxed)),
+                sitting: Some(seat_of(state).is_sitting()),
                 change_error: state
                     .policy_change_error
                     .load_full()
@@ -8214,6 +8354,76 @@ mod tests {
         assert!(intents.take_skills().sit_toggle);
     }
 
+    /// **A move in the wrong pose is refused at the door**, with the loop's reason, rather than
+    /// answering "queued" and having the loop drop it into the debug log — at every seat the loop
+    /// publishes, the glide down and the rise included. Standing up is always accepted, and what
+    /// is accepted is queued while what is refused is not.
+    #[test]
+    fn robot_do_refuses_a_move_in_the_wrong_pose() {
+        use control::Seat;
+        let mut params = Params::default();
+        params.policy.skills.push(params::SkillDef {
+            name: "scoot".into(),
+            duration: 2.5,
+            entry_pose: params::EntryPose::Seated,
+            ..Default::default()
+        });
+        let s = RobotState::new(
+            &params,
+            std::path::Path::new("/test/robotd.toml"),
+            false,
+            false,
+        );
+        let intents = Intents::new();
+        intents.set_enabled(true);
+        s.homed.store(true, Ordering::Relaxed);
+        let ask = |skill: &str| -> proto::IntentResult {
+            dispatch(
+                &s,
+                &intents,
+                proto::Id::Number(1),
+                &proto::Call::RobotDo(proto::DoParams {
+                    skill: skill.into(),
+                }),
+            )
+            .result_as()
+            .unwrap()
+        };
+
+        // (seat, the standing moves' answer, the seated skill's answer); `None` is accepted.
+        let rising = Some("the robot is standing up");
+        let cases = [
+            (Seat::Up, None, Some(control::STANDING)),
+            (
+                Seat::SittingDown,
+                Some(control::SITTING),
+                Some("still sitting down"),
+            ),
+            (Seat::Seated, Some(control::SITTING), None),
+            (Seat::Rising, rising, rising),
+        ];
+        for (seat, standing, seated) in cases {
+            s.seat.store(seat.as_u8(), Ordering::Relaxed);
+            intents.take_skills();
+            for skill in ["kick_left", "roulade", "ground_pick"] {
+                let answer = ask(skill);
+                assert_eq!(answer.accepted, standing.is_none(), "{skill} at {seat:?}");
+                assert_eq!(answer.reason.as_deref(), standing, "{skill} at {seat:?}");
+            }
+            let answer = ask("scoot");
+            assert_eq!(answer.accepted, seated.is_none(), "scoot at {seat:?}");
+            assert_eq!(answer.reason.as_deref(), seated, "scoot at {seat:?}");
+
+            let queued = intents.take_skills();
+            let expected = if standing.is_none() { 2 } else { 0 } + u32::from(seated.is_none());
+            assert_eq!(queued.skills.count_ones(), expected, "queued at {seat:?}");
+            assert_eq!(queued.ground_pick, standing.is_none(), "pick at {seat:?}");
+
+            assert!(ask("sit_toggle").accepted, "sit_toggle at {seat:?}");
+            assert!(intents.take_skills().sit_toggle);
+        }
+    }
+
     /// An emotion is a skill as far as a client can tell: `robot.do` queues it, and it is in the
     /// names a button is bound against — on this side and in the subscribe answer `robotctl pad
     /// bind` checks. Missing either is a button refused for an emotion the robot plays fine.
@@ -8261,6 +8471,42 @@ mod tests {
         .result_as()
         .unwrap();
         assert!(ack.skills.contains(&"yes".to_owned()), "{:?}", ack.skills);
+    }
+
+    /// **The mouth command a mouth-family policy sees.** Nobody asking — every pad with its
+    /// triggers let go — is closed, −5°, as a legacy mouth is: the squeeze is by design. A
+    /// client's opening or the yawn is its servo angle; a chorale and a theremin that are up own
+    /// the mouth over both, even shut. And the answer
+    /// takes no family: it is the one source both families' mouths come from, so a swap between
+    /// them changes who applies it and nothing else.
+    #[test]
+    fn the_mouth_command_comes_from_the_same_sources_as_the_legacy_mouth() {
+        use duck_control::model::{MOUTH_CLOSED, MOUTH_OPEN, mouth_command, mouth_target};
+        assert_eq!(mouth_wanted(None, None, 0.0), mouth_target(0.0));
+        assert_eq!(
+            mouth_command(mouth_wanted(None, None, 0.0)),
+            MOUTH_CLOSED,
+            "closed, not home"
+        );
+        assert_eq!(mouth_wanted(None, None, 0.5), mouth_target(0.5));
+        assert_eq!(mouth_command(mouth_wanted(None, None, 1.0)), MOUTH_OPEN);
+        assert_eq!(
+            mouth_command(mouth_wanted(None, None, 9.0)),
+            MOUTH_OPEN,
+            "clamped"
+        );
+        // The chorale, then the theremin, then the client — the chorale's write to a legacy
+        // policy's mouth lands last — and owning it closed is still owning it.
+        assert_eq!(mouth_wanted(Some(0.2), Some(0.9), 1.0), mouth_target(0.9));
+        assert_eq!(mouth_wanted(Some(0.2), None, 1.0), mouth_target(0.2));
+        assert_eq!(
+            mouth_command(mouth_wanted(Some(0.0), None, 1.0)),
+            MOUTH_CLOSED
+        );
+        assert_eq!(
+            mouth_command(mouth_wanted(None, Some(0.0), 0.0)),
+            MOUTH_CLOSED
+        );
     }
 
     /// The pose and mouth intents land in their slots like move and head do — including via
@@ -10839,12 +11085,15 @@ mod tests {
         // `robot.init` and `robot.do sit_toggle` has no other way to know which one stands a duck
         // up, and guessing sits a standing one down every other press.
         assert_eq!(read(&s).sitting, Some(false), "a duck on its feet says so");
-        s.sitting.store(true, Ordering::Relaxed);
-        assert_eq!(
-            read(&s).sitting,
-            Some(true),
-            "and a duck in its seat says so"
-        );
+        for (seat, sitting) in [
+            (control::Seat::SittingDown, true),
+            (control::Seat::Seated, true),
+            (control::Seat::Rising, false),
+            (control::Seat::Up, false),
+        ] {
+            s.seat.store(seat.as_u8(), Ordering::Relaxed);
+            assert_eq!(read(&s).sitting, Some(sitting), "{seat:?}");
+        }
     }
 
     /// `robot.policies` answers for every slot, including the empty ones, and says where each

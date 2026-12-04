@@ -168,12 +168,12 @@ Where the data goes, once per period:
    joints, IMU       │
                      ▼
               Observation::build  ◄──── Command ◄── gate(deadman) ◄── intent snapshot
-                     │              (twist, head, body = nominal)
-                     │  [f32; 61]
+                     │              (twist, head, body = nominal, mouth)
+                     │  [f32; 61], or 65 for a mouth-family network
                      ▼
               Policy::infer ──── roulade > kick > ground pick > sit/rise >
                      │           stand (by |twist|, or forced) > walk
-                     │  [f32; 14]   — mouth excluded
+                     │  [f32; 14]   — mouth excluded; 15 with it for the mouth family
                      ▼
               home pose + scale × action ──► low-pass on head and legs
                      │
@@ -446,10 +446,10 @@ points that open a real port are gated, so a Mac build still refuses to pretend 
 robot: `robotd --fake` is the laptop path, and it must be asked for explicitly rather than
 fallen back to.
 
-### 2.2 One observation builder
+### 2.2 One observation builder, two families
 
-Every alpha policy is `obs[1,61] → actions[1,14]` — verified across walking, standing, ground
-pick, ball kick and sit. So there is exactly one layout:
+Every policy on robots before 2026-12 is `obs[1,61] → actions[1,14]` — verified across walking,
+standing, ground pick, ball kick and sit. That is the **legacy** family:
 
 ```
 [ gyro(3) | projected_gravity(3) | joint_pos(14) | joint_vel(14) | last_action(14) | command(13) ]
@@ -457,7 +457,42 @@ pick, ball kick and sit. So there is exactly one layout:
 ```
 
 Joints exclude the mouth throughout; actions map back into 15 motor slots with index 9 left at
-zero. The 51/54D legacy, 49D wheeled and 85D tracking layouts go away with the variants.
+home, and the loop drives the mouth servo itself. The 51/54D legacy, 49D wheeled and 85D tracking
+layouts go away with the variants.
+
+The **mouth** family (2026-12, `microduck_rl`'s `layout.py`) is `obs[1,65] → actions[1,15]`: no
+joint skipped, joint order = `JOINT_NAMES` (mouth at 9), and one slot after the command.
+
+```
+index   width
+0..3      3   gyro                                   — as legacy
+3..6      3   projected gravity                      — as legacy
+6..21    15   joint_pos − home, all 15 (mouth at 15)
+21..36   15   joint_vel, all 15 (mouth at 30)
+36..51   15   last_action, all 15 (mouth at 45)
+51..64   13   command — the legacy 48..61 block, moved
+64        1   mouth command: target, rad from home (home = 0), clamped to −5°..+30°; closed by default
+```
+
+Its action 9 drives the mouth like any other joint: home + scale × action.
+
+**The family is read off the network's own shape** at load — `(61, 14)` or `(65, 15)`, anything
+else refused, a mix like `(65, 14)` included — and kept per network, so a legacy walk and a
+mouth-family skill can be loaded side by side and every tick builds the layout of the network
+about to run (`duck_control::obs::Family`). No config says which is which.
+
+**The mouth has one source either way.** Whatever moves the mouth — a chorale that is up, a
+theremin that is up, `robot.mouth` (the pad's triggers, `autod`'s quack, an emotion's keyframes), the
+idle yawn, in that precedence — makes one target each tick. Under a legacy network the loop writes
+it to the servo, exactly as before. Under a mouth-family network it is the next tick's mouth
+command instead (20 ms stale, like the chorale's head sway) and the servo target is the network's
+own action 9; the loop does not touch the mouth. A swap between families changes who applies the
+target, never the target. Nobody asking — every opening at 0, which is what a pad sends with its
+triggers let go — is **closed**, −5°, under both families: past shut on purpose, so the beak
+squeezes what it holds. One-shot skills and the ground pick get the live mouth command too —
+every mouth-family env trains on a random one, and a pick has to close on what it reaches for —
+while their head and body stay zero-padded. When the policy is not driving (held, homing, picked
+up), the loop drives the mouth directly whatever the family.
 
 The command block, which was the only part in doubt, is settled — read out of the prototype's
 `control_step` rather than guessed:
@@ -507,10 +542,33 @@ until the next walk; here scale and gain are recomputed from the active state ev
 
 **One move at a time, and none from the seat.** A ground pick, a skill, a sit or a rise is
 refused while any other is in flight — including the glide down into the seat — and only
-standing up is accepted from a seated robot. The one request a running skill takes is one for
+standing up — and a seated skill, below — is accepted from a seated robot. The one request a running skill takes is one for
 itself when it chains, which is the button being held. This is a second divergence: the
 prototype let a pick preempt a kick's tail and a roulade roll out of a kick or the seat, each a
 network handed a pose it was not trained from.
+
+**Each skill starts only from the pose it was trained from: its `entry_pose`.** Standing — the
+default, and every skill before there was a choice — is refused from the seat, which is the rule
+above. Seated is the mirror: a policy trained *from* the seat, like the MicroDock's scoot that
+shuffles on its seat from the pose `alpha_sitstand` sits in, is refused standing, rising and on
+the glide down, and starts only from a settled seat. Nothing about the seat changes while it runs
+— the skill outranks the sitstand network, and when its window ends the seat is still the seat, so
+the sitstand network holds it again and standing up is still the sit toggle's. It runs at the
+seat's tuning — scale 1.0 and full gain, what the sitstand network holds the seat at — unless it
+sets its own: the standing-tuning heuristic (`|twist| ≤ 0.05` means standing gain) is about a
+robot on its feet, and in the seat it made the scoot's stiffness depend on the speed typed and
+jump at both hand-overs. The pose comes from
+the manifest ([`policy-manifest.md`](../policy-manifest.md) owns the field), or `robotctl policy
+add --entry-pose`, and is written to the skill's `[[policy.skill]]` entry. A value this build does
+not know reads as standing rather than refusing the file.
+
+`robot.do` refuses a move in the wrong pose at the door, with the loop's reason, rather than
+answering "queued" for a loop that drops it into the debug log. **Both ask one rule**,
+`control::pose_blocks`, of one state: the loop publishes where it is in the sit↔stand cycle —
+standing, gliding down, seated, rising — as a byte each tick, and the door reads it. The glide
+down and the rise were exactly where a bool used to say "queued" for a request the loop then
+dropped. What is left is one queue hop: a `sit_toggle` and a move sent back to back, before the
+loop has ticked in between — 20 ms, not two seconds.
 
 The seat survives a deliberate stop and nothing else. Disabling the policy ends the move in
 flight and, on a seated robot, holds the seat where it is rather than sending the standing home
@@ -545,10 +603,10 @@ the commands that change it and what happens when a load fails. This section own
 is and how it is validated and run, and stops there.
 
 Everything is validated at **load**, not at inference: observation width, action count, and
-whether ONNX Runtime is present at all. Every net must be 61-input, 14-output, checked at load
-rather than discovered mid-stride. The runtime also ships a 51-D family using the legacy
-3-value command; those load only under its `--new-cmd-obs=false` path, and `robotd` refuses
-them with `observation width is 51, expected 61`. A warm-up inference runs before the loop
+whether ONNX Runtime is present at all. Every net must be 61-input, 14-output or 65-input,
+15-output (§2.2), checked at load rather than discovered mid-stride. The runtime also ships a 51-D
+family using the legacy 3-value command; those load only under its `--new-cmd-obs=false` path,
+and `robotd` refuses them naming the widths it accepts. A warm-up inference runs before the loop
 starts, which both pays the first-call cost off the hot path — where it would look identical to
 a missed deadline — and proves the dylib resolved.
 
@@ -571,8 +629,16 @@ release. It changes far less often than the daemon, and ~20 MB in every artifact
 every update for nothing. The trade is that a board missing it installs and starts fine and
 then cannot walk — which is why health reports the searched path.
 
+`robotd` and `mediad` load it as `libonnxruntime.so.1` (`ORT_DYLIB_PATH` in their units), not as
+`ort`'s default bare `libonnxruntime.so`, which is a development symlink an OS image does not
+ship. On an OS image the runtime is a package, and `/usr/lib/libonnxruntime.version` names its
+version, as `librknnrt.version` does for the NPU runtime; `hooks/preinstall` reads that first and
+falls back to resolving `/usr/local/lib/libonnxruntime.so` on a board set up by script. An image
+whose stamp is below the floor is refused with a message naming the OS update, since the hook can
+neither replace the image's package nor download on an image without `curl`.
+
 Not done, and deliberately: pre-binding the ONNX input/output tensors. The current path
-allocates a 61-float vector per inference, ~244 bytes at 50 Hz. Worth measuring on the board
+allocates a 61- or 65-float vector per inference, ~244 bytes at 50 Hz. Worth measuring on the board
 before optimising.
 
 **Carried over from the runtime because it works** — head and leg low-pass filters, action
@@ -1083,7 +1149,8 @@ intents the loop already arbitrates.
 | `theremin.rs` | depth from `tofd` at 15 Hz → a note, a mouth opening, and a line of state, sampled by the 50 Hz loop and never waited on | the module header |
 | `laser.rs` | a laser dot from `mediad`'s `media.laser` (a ray, not a pixel) → a place on the floor through head FK, IMU and odometry → a head pose and a twist, each taken only while no client wants that half | the module header; the detector is `mediad/src/laser.rs` |
 | `soccer.rs` | soccer mode's two switches (`robot.soccer`, read back in `robot.mode` for the pads); autonomous play: the purple ball from `media.ball`, projected as the laser's dot but a radius above the floor → walk to it, line a foot up, queue the kick | the module header; the detector is `mediad/src/ball.rs`, the pad's half `pad-map/src/mapper.rs` |
-| `chorale.rs` | several ducks singing one piece: the lowest id conducts, the conductor owns the seating, `btd` carries the beacons and does no thinking | the module header |
+| `follow.rs` | following a duck or a person: boxes from `mediad`'s `media.detect` with the rays of their centre and foot → the foot projected onto the floor as the laser's dot → locked on one target (nearest to where it was, until it is gone) → a head pose on its centre and a twist to `stop_m` from it | the module header; the detectors are `mediad/src/detect.rs`, which ones exist `robotd_params::DETECTORS` |
+| `chorale.rs` | several ducks singing one piece: every singer advertises its performance, the lowest conductor id wins, the conductor owns the seating, `btd` carries the beacons and does no thinking; `chorale/sim.rs` is a room on a bad radio | the module header |
 | `emotion.rs` | an emotion = keyframes and a wav, shipped in the release with `[emotions] dir` on top, played by `robot.do <name>` through the same head, pose and mouth commands a client sends | the module header |
 | `pet-detect/` | a ~20 KB CNN over a 40-band log-mel window from the onboard mic, in its own worker | the crate header |
 | `vetbook.rs` | the robot's lifetime record: a tally the tick adds to without a lock, handed to the shared book once a second with `try_lock`, saved atomically once a minute; plus a 1-byte read of each servo's latched alerts every 10 s | the module header, and `duck_ipc_proto::vetbook` for the record |
@@ -1096,13 +1163,14 @@ one when a second reader would otherwise have to derive its contract from the co
 (`../README.md`). These have exactly one implementation and one consumer each, and their decisions
 are local enough to live in the module header next to what they constrain. What they need instead
 is to be *operable*, and that is the cheat sheet's job: [the voice], [the chorale], [the theremin],
-[laser tracking], [soccer].
+[laser tracking], [soccer], [following].
 
 [the voice]: ../robot/cheatsheet.md#the-voice
 [the chorale]: ../robot/cheatsheet.md#the-duck-chorale
 [the theremin]: ../robot/cheatsheet.md#play-the-duck-the-tof-theremin
 [laser tracking]: ../robot/cheatsheet.md#follow-a-laser-dot
 [soccer]: ../robot/cheatsheet.md#play-soccer
+[following]: ../robot/cheatsheet.md#follow-a-duck-or-a-person
 
 ## 5. Why it exists, and where it came from
 

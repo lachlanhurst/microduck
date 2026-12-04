@@ -5293,6 +5293,7 @@ mod tests {
             theremin: None,
             laser: None,
             soccer: None,
+            follow: None,
             autonomous: false,
             chorale: None,
             t_ns: 0,
