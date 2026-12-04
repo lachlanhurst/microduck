@@ -34,8 +34,10 @@
 //!
 //! ## What a frame is, and is not
 //!
-//! Raw zone distances and ST's per-zone status, in the sensor's own frame. There
-//! is **no reprojection**: turning zones into directions in the robot's frame
+//! Raw zone distances and ST's per-zone status, in the sensor's own frame —
+//! except that `tofd` turns the frame upright when the sensor is mounted turned
+//! in the head ([`Frame::rotated_cw`], `tofd --rotate`), so row 0 is always the
+//! top of the view and column 0 its left. There is **no reprojection**: turning zones into directions in the robot's frame
 //! needs the head's forward kinematics, which this daemon does not have and does
 //! not fake. Consumers that want geometry (mapping, obstacle avoidance) will
 //! combine `tof.frame` with joint state when the kinematics arrive; consumers
@@ -117,6 +119,41 @@ impl Frame {
     pub fn valid_count(&self) -> usize {
         self.zones().filter(|z| matches!(z, Zone::Range(_))).count()
     }
+
+    /// The frame turned `quarter_turns` × 90° clockwise, as an image: one clockwise
+    /// quarter turn puts the old left column on the top row and the old right
+    /// column on the bottom row.
+    ///
+    /// For a sensor mounted turned in its head, so that everything downstream —
+    /// which reads row 0 as the top of the view and column 0 as its left — gets an
+    /// upright frame. A pure rotation, never a mirror: turning the package on the
+    /// board cannot flip the image. Distance and status move together.
+    ///
+    /// A frame that is not square (or is ragged) is returned unchanged: the turn
+    /// is only defined for the 8×8 the sensor produces.
+    pub fn rotated_cw(&self, quarter_turns: u8) -> Frame {
+        let n = usize::from(self.rows);
+        let square = self.rows == self.cols
+            && self.distance_mm.len() == n * n
+            && self.status.len() == n * n;
+        let turns = quarter_turns % 4;
+        if !square || turns == 0 {
+            return self.clone();
+        }
+        let mut out = self.clone();
+        for _ in 0..turns {
+            let (distance, status) = (out.distance_mm.clone(), out.status.clone());
+            for row in 0..n {
+                for col in 0..n {
+                    // Clockwise: the new (row, col) is the old (n-1-col, row).
+                    let from = (n - 1 - col) * n + row;
+                    out.distance_mm[row * n + col] = distance[from];
+                    out.status[row * n + col] = status[from];
+                }
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +190,54 @@ mod tests {
         assert_eq!(frame(5, 1000).valid_count(), ZONES);
         assert_eq!(frame(255, 0).valid_count(), 0);
         assert_eq!(frame(4, 1000).valid_count(), 0);
+    }
+
+    /// A frame with distance = its own index, so where each zone lands is readable.
+    fn numbered() -> Frame {
+        Frame {
+            rows: ROWS as u8,
+            cols: COLS as u8,
+            distance_mm: (0..ZONES as i16).collect(),
+            status: (0..ZONES as u8).collect(),
+        }
+    }
+
+    /// Dukki's case, as measured on the robot 04/12/2026: a cup low in front of
+    /// the head showed in the raw frame's right column, and must land on the
+    /// bottom row. Clockwise does that; anticlockwise would put it on the top.
+    #[test]
+    fn a_clockwise_turn_puts_the_right_column_on_the_bottom_row() {
+        let turned = numbered().rotated_cw(1);
+        let bottom: Vec<i16> = (0..COLS).map(|c| turned.distance_mm[7 * COLS + c]).collect();
+        // Old right column, top to bottom (7, 15, ... 63), reads right to left.
+        assert_eq!(bottom, vec![63, 55, 47, 39, 31, 23, 15, 7]);
+        // Old left column lands on the top row, read left to right bottom-up.
+        let top: Vec<i16> = (0..COLS).map(|c| turned.distance_mm[c]).collect();
+        assert_eq!(top, vec![56, 48, 40, 32, 24, 16, 8, 0]);
+        // Status travels with its distance.
+        for i in 0..ZONES {
+            assert_eq!(turned.status[i] as i16, turned.distance_mm[i]);
+        }
+    }
+
+    #[test]
+    fn four_quarter_turns_are_no_turn() {
+        let frame = numbered();
+        assert_eq!(frame.rotated_cw(0), frame);
+        assert_eq!(frame.rotated_cw(4), frame);
+        assert_eq!(frame.rotated_cw(1).rotated_cw(3), frame);
+        assert_eq!(frame.rotated_cw(2), frame.rotated_cw(1).rotated_cw(1));
+    }
+
+    #[test]
+    fn a_ragged_frame_is_not_turned() {
+        let ragged = Frame {
+            rows: ROWS as u8,
+            cols: COLS as u8,
+            distance_mm: vec![1000; 3],
+            status: vec![5; 2],
+        };
+        assert_eq!(ragged.rotated_cw(1), ragged);
     }
 
     /// A short or ragged frame must not panic a consumer — the wire carries

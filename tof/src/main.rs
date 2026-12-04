@@ -120,6 +120,16 @@ struct Args {
     #[arg(long, default_value_t = 15)]
     hz: u8,
 
+    /// Turn each hardware frame this many degrees clockwise (0, 90, 180 or 270) before
+    /// publishing, so consumers get an upright view: row 0 the top, column 0 the left.
+    ///
+    /// 90 by default because Dukki's head mounts the sensor a quarter turn round, for
+    /// packaging. Measured 04/12/2026 with a cup low in front of the head: it showed in
+    /// the raw frame's right column, and 90 clockwise puts it on the bottom row. `--fake`
+    /// and `--sim` frames are already upright and are not turned.
+    #[arg(long, default_value_t = 90, value_parser = parse_rotation)]
+    rotate: u16,
+
     /// Publish a synthetic scene instead of reading hardware.
     ///
     /// For laptop development and for looking at a viewer's rendering without a
@@ -161,6 +171,13 @@ struct Args {
     /// this daemon publishes, so nothing downstream — `robotd`, the viewer — can tell.
     #[arg(long, conflicts_with = "fake")]
     sim: Option<String>,
+}
+
+fn parse_rotation(s: &str) -> Result<u16, String> {
+    match s.parse::<u16>() {
+        Ok(degrees @ (0 | 90 | 180 | 270)) => Ok(degrees),
+        _ => Err(format!("{s:?} is not 0, 90, 180 or 270")),
+    }
 }
 
 fn parse_address(s: &str) -> Result<u8, String> {
@@ -214,6 +231,7 @@ async fn main() -> std::process::ExitCode {
     let sensor_thread = {
         let (status, frames, shutdown) = (status.clone(), frames.clone(), shutdown.clone());
         let hz = args.hz;
+        let quarter_turns = (args.rotate / 90) as u8;
         let fake = args.fake;
         let sim = args.sim.clone();
         std::thread::Builder::new()
@@ -224,7 +242,7 @@ async fn main() -> std::process::ExitCode {
                 } else if fake {
                     fake_loop(hz, &status, &frames, &shutdown);
                 } else {
-                    sensor_loop(&links, hz, &status, &frames, &shutdown);
+                    sensor_loop(&links, hz, quarter_turns, &status, &frames, &shutdown);
                 }
             })
             .expect("spawn the sensor thread")
@@ -315,6 +333,7 @@ fn quiet_period(hz: u8) -> Duration {
 fn sensor_loop(
     links: &[tof::Link],
     hz: u8,
+    quarter_turns: u8,
     status: &Arc<Status>,
     frames: &tokio::sync::broadcast::Sender<proto::TofFrame>,
     shutdown: &Arc<AtomicBool>,
@@ -359,6 +378,8 @@ fn sensor_loop(
                         Ok(true) => match sensor.read_frame() {
                             Ok(frame) => {
                                 quiet_until = Some(Instant::now() + quiet);
+                                // Upright before anything sees it — see `--rotate`.
+                                let frame = frame.rotated_cw(quarter_turns);
                                 seq += 1;
                                 // No subscribers is the normal state — nobody is
                                 // watching most of the time — so a send that
