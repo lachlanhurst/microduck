@@ -333,6 +333,7 @@ mod tests {
             cols: 8,
             distance_mm: vec![mm; 64],
             status: vec![status; 64],
+            ..Default::default()
         }
     }
 

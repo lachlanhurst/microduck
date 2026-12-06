@@ -37,12 +37,21 @@ typedef struct
  * them, shrinking each 8x8 readout from ~1.4 kB to ~250 B of bus traffic. At
  * 15 Hz that is ~5% of a 400 kHz bus, which is what leaves room for the codec
  * sharing it. Re-enabling a block means widening the wire format to match.
+ *
+ * TOF_QUALITY (the crate's `quality` feature, off by default) keeps two more:
+ * the sensor's own estimate of each range's noise, and the strength of the
+ * return it came from. `tof.frame` then carries them as `sigma_mm` and
+ * `signal_kcps`, and a readout is ~650 B: about 12% of a 400 kHz bus at 15 Hz.
+ * For a robot whose bus has that to spare and whose map wants to know which
+ * ranges to believe.
  */
 #define VL53L8CX_DISABLE_AMBIENT_PER_SPAD
 #define VL53L8CX_DISABLE_NB_SPADS_ENABLED
 #define VL53L8CX_DISABLE_NB_TARGET_DETECTED
+#ifndef TOF_QUALITY
 #define VL53L8CX_DISABLE_SIGNAL_PER_SPAD
 #define VL53L8CX_DISABLE_RANGE_SIGMA_MM
+#endif
 /* VL53L8CX_DISABLE_DISTANCE_MM      — kept */
 #define VL53L8CX_DISABLE_REFLECTANCE_PERCENT
 /* VL53L8CX_DISABLE_TARGET_STATUS   — kept */

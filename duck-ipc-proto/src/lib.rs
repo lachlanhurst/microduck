@@ -6864,6 +6864,10 @@ pub struct TofStreamResult {
 /// rather than re-deriving the thresholds.
 ///
 /// `distance_mm` and `status` are parallel and row-major, `rows × cols` long.
+///
+/// `sigma_mm` and `signal_kcps`, when present, are parallel to them: the sensor's own estimate
+/// of each range's noise and the strength of the return it measured. A `tofd` built to ask for
+/// them sends both; any other sends neither, and **absent is "not reported"**, never "perfect".
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TofFrame {
@@ -6881,6 +6885,13 @@ pub struct TofFrame {
     pub cols: u8,
     pub distance_mm: Vec<i16>,
     pub status: Vec<u8>,
+    /// The sensor's estimate of each range's standard deviation, millimetres. Empty from a
+    /// `tofd` that does not ask the sensor for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sigma_mm: Vec<u16>,
+    /// The return each range was measured from, kcps per SPAD. Empty likewise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub signal_kcps: Vec<u32>,
 }
 
 /// Answer to [`Call::HeadImuStream`]. Describes the head IMU rather than merely accepting, like
@@ -9264,5 +9275,33 @@ mod tests {
             silent.details(),
             vec!["  https://huggingface.co/a/b/resolve/main/preview.mp4"]
         );
+    }
+
+    /// A depth frame's quality blocks are not there unless the sensor was asked for them: a
+    /// frame without them is the frame it always was on the wire, one from a `tofd` that never
+    /// sent them reads as "not reported", and one with them comes back whole.
+    #[test]
+    fn a_tof_frame_carries_sigma_and_signal_only_when_reported() {
+        let bare = TofFrame {
+            seq: 3,
+            rows: 8,
+            cols: 8,
+            distance_mm: vec![1200; 64],
+            status: vec![5; 64],
+            ..Default::default()
+        };
+        let wire = serde_json::to_value(&bare).unwrap();
+        assert!(wire.get("sigma_mm").is_none() && wire.get("signal_kcps").is_none());
+        let old: TofFrame = serde_json::from_value(wire).unwrap();
+        assert!(old.sigma_mm.is_empty() && old.signal_kcps.is_empty());
+        assert_eq!(old, bare);
+
+        let full = TofFrame {
+            sigma_mm: vec![4; 64],
+            signal_kcps: vec![70_000; 64],
+            ..bare
+        };
+        let back: TofFrame = serde_json::from_value(serde_json::to_value(&full).unwrap()).unwrap();
+        assert_eq!(back, full);
     }
 }

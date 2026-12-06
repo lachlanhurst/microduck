@@ -59,12 +59,20 @@ pub const ZONES: usize = ROWS * COLS;
 ///
 /// `distance_mm` and `status` are parallel, row-major, `ZONES` long. A distance
 /// is only meaningful where the status says so — see [`Zone`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `sigma_mm` and `signal_kcps` are the sensor's word on how good each range is — its own
+/// estimate of the range's noise, in millimetres, and the strength of the return it came from,
+/// in kcps per SPAD. Parallel to the other two when the build asks the sensor for them (the
+/// `quality` feature, on a VL53L8CX), and **empty** when it does not: empty is "not reported",
+/// never "perfect".
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Frame {
     pub rows: u8,
     pub cols: u8,
     pub distance_mm: Vec<i16>,
     pub status: Vec<u8>,
+    pub sigma_mm: Vec<u16>,
+    pub signal_kcps: Vec<u32>,
 }
 
 /// What one zone of a frame actually says.
@@ -127,29 +135,39 @@ impl Frame {
     /// For a sensor mounted turned in its head, so that everything downstream —
     /// which reads row 0 as the top of the view and column 0 as its left — gets an
     /// upright frame. A pure rotation, never a mirror: turning the package on the
-    /// board cannot flip the image. Distance and status move together.
+    /// board cannot flip the image. Distance and status move together, and the quality
+    /// blocks with them when the frame carries any.
     ///
     /// A frame that is not square (or is ragged) is returned unchanged: the turn
     /// is only defined for the 8×8 the sensor produces.
     pub fn rotated_cw(&self, quarter_turns: u8) -> Frame {
         let n = usize::from(self.rows);
-        let square = self.rows == self.cols
-            && self.distance_mm.len() == n * n
-            && self.status.len() == n * n;
+        let square =
+            self.rows == self.cols && self.distance_mm.len() == n * n && self.status.len() == n * n;
         let turns = quarter_turns % 4;
         if !square || turns == 0 {
             return self.clone();
         }
-        let mut out = self.clone();
-        for _ in 0..turns {
-            let (distance, status) = (out.distance_mm.clone(), out.status.clone());
+        // Clockwise: the new (row, col) is the old (n-1-col, row).
+        fn turn<T: Copy>(zones: &mut [T], n: usize) {
+            let old = zones.to_vec();
             for row in 0..n {
                 for col in 0..n {
-                    // Clockwise: the new (row, col) is the old (n-1-col, row).
-                    let from = (n - 1 - col) * n + row;
-                    out.distance_mm[row * n + col] = distance[from];
-                    out.status[row * n + col] = status[from];
+                    zones[row * n + col] = old[(n - 1 - col) * n + row];
                 }
+            }
+        }
+        let mut out = self.clone();
+        for _ in 0..turns {
+            turn(&mut out.distance_mm, n);
+            turn(&mut out.status, n);
+            // Either a full block or none; anything else is not a frame this sensor makes, and
+            // is passed on as it came.
+            if out.sigma_mm.len() == n * n {
+                turn(&mut out.sigma_mm, n);
+            }
+            if out.signal_kcps.len() == n * n {
+                turn(&mut out.signal_kcps, n);
             }
         }
         out
@@ -166,6 +184,7 @@ mod tests {
             cols: COLS as u8,
             distance_mm: vec![distance_mm; ZONES],
             status: vec![status; ZONES],
+            ..Frame::default()
         }
     }
 
@@ -199,6 +218,7 @@ mod tests {
             cols: COLS as u8,
             distance_mm: (0..ZONES as i16).collect(),
             status: (0..ZONES as u8).collect(),
+            ..Frame::default()
         }
     }
 
@@ -208,7 +228,9 @@ mod tests {
     #[test]
     fn a_clockwise_turn_puts_the_right_column_on_the_bottom_row() {
         let turned = numbered().rotated_cw(1);
-        let bottom: Vec<i16> = (0..COLS).map(|c| turned.distance_mm[7 * COLS + c]).collect();
+        let bottom: Vec<i16> = (0..COLS)
+            .map(|c| turned.distance_mm[7 * COLS + c])
+            .collect();
         // Old right column, top to bottom (7, 15, ... 63), reads right to left.
         assert_eq!(bottom, vec![63, 55, 47, 39, 31, 23, 15, 7]);
         // Old left column lands on the top row, read left to right bottom-up.
@@ -229,6 +251,29 @@ mod tests {
         assert_eq!(frame.rotated_cw(2), frame.rotated_cw(1).rotated_cw(1));
     }
 
+    /// The quality blocks belong to their zones: turned, each zone's sigma and signal are
+    /// still the ones measured with its distance. A frame without them stays without.
+    #[test]
+    fn the_quality_blocks_turn_with_the_zones() {
+        let frame = Frame {
+            sigma_mm: (0..ZONES as u16).collect(),
+            signal_kcps: (0..ZONES as u32).collect(),
+            ..numbered()
+        };
+        for turns in 1..4 {
+            let turned = frame.rotated_cw(turns);
+            for i in 0..ZONES {
+                assert_eq!(
+                    i32::from(turned.sigma_mm[i]),
+                    i32::from(turned.distance_mm[i])
+                );
+                assert_eq!(turned.signal_kcps[i], u32::from(turned.status[i]));
+            }
+        }
+        let bare = numbered().rotated_cw(1);
+        assert!(bare.sigma_mm.is_empty() && bare.signal_kcps.is_empty());
+    }
+
     #[test]
     fn a_ragged_frame_is_not_turned() {
         let ragged = Frame {
@@ -236,6 +281,7 @@ mod tests {
             cols: COLS as u8,
             distance_mm: vec![1000; 3],
             status: vec![5; 2],
+            ..Frame::default()
         };
         assert_eq!(ragged.rotated_cw(1), ragged);
     }
@@ -249,6 +295,7 @@ mod tests {
             cols: COLS as u8,
             distance_mm: vec![1000; 3],
             status: vec![5; 2],
+            ..Frame::default()
         };
         assert_eq!(ragged.zone(0), Zone::Range(1.0));
         assert_eq!(ragged.zone(2), Zone::NoTarget, "missing status");

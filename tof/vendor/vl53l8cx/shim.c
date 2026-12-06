@@ -106,3 +106,20 @@ int vl8_get_frame(int16_t *dist_mm, uint8_t *status)
     memcpy(status, results.target_status, 64);
     return 0;
 }
+
+/* The quality blocks of the frame vl8_get_frame last read: the range's sigma in
+ * mm and the return's signal in kcps per SPAD, 64 entries each. 0 when this
+ * build asks the sensor for them (TOF_QUALITY), 1 and nothing written when it
+ * does not. */
+int vl8_get_quality(uint16_t *sigma_mm, uint32_t *signal_kcps)
+{
+#ifdef TOF_QUALITY
+    memcpy(sigma_mm, results.range_sigma_mm, 64 * sizeof(uint16_t));
+    memcpy(signal_kcps, results.signal_per_spad, 64 * sizeof(uint32_t));
+    return 0;
+#else
+    (void)sigma_mm;
+    (void)signal_kcps;
+    return 1;
+#endif
+}

@@ -392,6 +392,8 @@ fn sensor_loop(
                                     cols: frame.cols,
                                     distance_mm: frame.distance_mm,
                                     status: frame.status,
+                                    sigma_mm: frame.sigma_mm,
+                                    signal_kcps: frame.signal_kcps,
                                 });
                             }
                             Err(e) => {
@@ -475,6 +477,7 @@ fn fake_loop(
             cols: tof::COLS as u8,
             distance_mm,
             status: zone_status,
+            ..Default::default()
         });
         sleep_unless_shutdown(period, shutdown);
     }
@@ -543,6 +546,7 @@ fn sim_loop(
                     cols: depth.cols,
                     distance_mm: depth.distance_mm,
                     status: depth.status,
+                    ..Default::default()
                 });
             }
             Err(e) => {
@@ -1135,6 +1139,7 @@ fn tally_frame(
         cols: frame.cols,
         distance_mm: frame.distance_mm,
         status: frame.status,
+        ..tof::Frame::default()
     };
     let (mut area, mut closest, mut farthest) = (0.0f64, f64::INFINITY, 0.0f64);
     for (i, zone) in frame.zones().enumerate() {

@@ -19,6 +19,12 @@ name = "tof"
 name = "tofd"
 path = "src/main.rs"
 
+[features]
+# Ask the VL53L8CX for each range's sigma and signal as well, and carry them in `tof.frame`
+# (`sigma_mm`, `signal_kcps`). Off by default: it is 2.6 times the bus traffic per frame, which a
+# bus shared with a codec may not have to spare — see `vendor/vl53l8cx/platform.h`.
+quality = []
+
 [dependencies]
 anyhow = "1"
 clap = { workspace = true, features = ["derive"] }

@@ -4787,6 +4787,7 @@ mod tests {
             cols: 8,
             distance_mm,
             status,
+            ..Default::default()
         }
     }
 

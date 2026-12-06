@@ -86,6 +86,11 @@ fn main() {
         for hook in HOOKS {
             build.define(hook, format!("{}_{hook}", generation.prefix).as_str());
         }
+        // The `quality` feature: ask the sensor for each range's sigma and signal as well —
+        // see `vendor/vl53l8cx/platform.h`. Only that generation's header reads it.
+        if std::env::var_os("CARGO_FEATURE_QUALITY").is_some() {
+            build.define("TOF_QUALITY", None);
+        }
         build.compile(generation.dir);
     }
 

@@ -57,6 +57,9 @@ unsafe extern "C" {
     fn vl8_stop() -> i32;
     fn vl8_data_ready() -> i32;
     fn vl8_get_frame(dist_mm: *mut i16, status: *mut u8) -> i32;
+    /// The sigma and signal of the frame `vl8_get_frame` last read; 1 from a build without the
+    /// `quality` feature, which writes nothing.
+    fn vl8_get_quality(sigma_mm: *mut u16, signal_kcps: *mut u32) -> i32;
 
     fn vl5_open(dev_path: *const std::ffi::c_char, addr_7bit: u8) -> i32;
     fn vl5_close();
@@ -225,6 +228,20 @@ impl Driver {
             }
         }
     }
+
+    /// The quality blocks of the frame just read, when this build asked the sensor for them:
+    /// the `quality` feature, on a VL53L8CX. `false` and nothing written otherwise.
+    fn get_quality(self, sigma_mm: &mut [u16; ZONES], signal_kcps: &mut [u32; ZONES]) -> bool {
+        match self {
+            // Its ULD is built as it always was, with both blocks off.
+            Self::L5 => false,
+            // SAFETY: both pointers are to arrays of exactly ZONES (64) entries, which is what
+            // the shim's `memcpy`s write — one target per zone, as `platform.h` pins it.
+            Self::L8 => unsafe {
+                vl8_get_quality(sigma_mm.as_mut_ptr(), signal_kcps.as_mut_ptr()) == 0
+            },
+        }
+    }
 }
 
 /// An open, initialised sensor, ranging or not.
@@ -355,11 +372,24 @@ impl Sensor {
         if rc != 0 {
             bail!("reading the frame failed (ULD status {rc})");
         }
+        let mut sigma_mm = [0u16; ZONES];
+        let mut signal_kcps = [0u32; ZONES];
+        let quality = self.driver.get_quality(&mut sigma_mm, &mut signal_kcps);
         Ok(Frame {
             rows: ROWS as u8,
             cols: COLS as u8,
             distance_mm: distance_mm.to_vec(),
             status: status.to_vec(),
+            sigma_mm: if quality {
+                sigma_mm.to_vec()
+            } else {
+                Vec::new()
+            },
+            signal_kcps: if quality {
+                signal_kcps.to_vec()
+            } else {
+                Vec::new()
+            },
         })
     }
 }
