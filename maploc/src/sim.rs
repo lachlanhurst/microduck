@@ -642,6 +642,7 @@ impl Robot {
             t_ns: capture_ns + self.tof_latency_ns,
             distance_mm,
             status,
+            ..DepthFrame::default()
         }
     }
 

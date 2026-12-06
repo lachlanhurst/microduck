@@ -92,11 +92,18 @@ impl StateSample {
 }
 
 /// One `tof.frame`, reduced to what mapping uses.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// `sigma_mm` and `signal_kcps` are the sensor's word on each range — its noise estimate and
+/// the strength of the return — from a `tofd` that asks for them, and empty from one that does
+/// not. The projector's gates on them ([`crate::project::ProjectConfig`]) pass a frame that
+/// reports neither.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DepthFrame {
     pub t_ns: u64,
     pub distance_mm: Vec<i16>,
     pub status: Vec<u8>,
+    pub sigma_mm: Vec<u16>,
+    pub signal_kcps: Vec<u32>,
 }
 
 impl DepthFrame {
@@ -107,10 +114,22 @@ impl DepthFrame {
         if f.t_ns == 0 || f.distance_mm.len() != n || f.status.len() != n {
             return None;
         }
+        // Whole blocks or none: a ragged one is not something to index by zone.
+        let whole = |len: usize| len == n;
         Some(Self {
             t_ns: f.t_ns,
             distance_mm: f.distance_mm.clone(),
             status: f.status.clone(),
+            sigma_mm: if whole(f.sigma_mm.len()) {
+                f.sigma_mm.clone()
+            } else {
+                Vec::new()
+            },
+            signal_kcps: if whole(f.signal_kcps.len()) {
+                f.signal_kcps.clone()
+            } else {
+                Vec::new()
+            },
         })
     }
 }

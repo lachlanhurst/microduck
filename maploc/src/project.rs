@@ -51,6 +51,17 @@ pub struct ProjectConfig {
     /// A turn of the sensor about its own +y (left) axis that the head's kinematics do not know
     /// about — a mount or head-calibration error. Positive tips the beams down.
     pub pitch_offset_rad: f64,
+    /// A range the sensor itself gives a sigma above this, millimetres, is not believed — it is
+    /// dropped whole, hit and free run both. Zero is no such gate. Only where the frame reports
+    /// sigma (`tofd` built with its `quality` feature); a frame that does not is taken as before.
+    pub max_sigma_mm: f64,
+    /// The same gate as a share of the range, so a far return may be as noisy as its distance
+    /// makes it and a near one may not: sigma above this fraction of the range is not believed.
+    /// Zero is no such gate.
+    pub max_sigma_frac: f64,
+    /// A range measured from a return weaker than this, kcps per SPAD, is not believed. Zero is
+    /// no such gate; only where the frame reports signal.
+    pub min_signal_kcps: f64,
 }
 
 impl Default for ProjectConfig {
@@ -70,6 +81,9 @@ impl Default for ProjectConfig {
             // (69 → 81 % with the 60 ms latency). Measured on one alpha; a per-robot number when
             // more are measured.
             pitch_offset_rad: 3f64.to_radians(),
+            max_sigma_mm: 0.0,
+            max_sigma_frac: 0.0,
+            min_signal_kcps: 0.0,
         }
     }
 }
@@ -133,6 +147,22 @@ impl Projector {
                 r /= beam[0];
             }
             if r < self.cfg.min_range_m || r > self.cfg.max_range_m {
+                continue;
+            }
+            // The sensor's own doubts, where it was asked for them.
+            if let Some(&sigma) = frame.sigma_mm.get(i) {
+                let sigma = f64::from(sigma);
+                if (self.cfg.max_sigma_mm > 0.0 && sigma > self.cfg.max_sigma_mm)
+                    || (self.cfg.max_sigma_frac > 0.0
+                        && sigma > self.cfg.max_sigma_frac * r * 1000.0)
+                {
+                    continue;
+                }
+            }
+            if let Some(&signal) = frame.signal_kcps.get(i)
+                && self.cfg.min_signal_kcps > 0.0
+                && f64::from(signal) < self.cfg.min_signal_kcps
+            {
                 continue;
             }
             let d = sensor.quat.rotate(*beam);
@@ -204,6 +234,46 @@ mod tests {
             t_ns: 1,
             distance_mm: vec![mm; 64],
             status: vec![5; 64],
+            ..DepthFrame::default()
+        }
+    }
+
+    /// The sensor's own doubts gate a range only where they are asked to and where the frame
+    /// carries them: off by default, and a frame from a `tofd` that reports none passes whole.
+    #[test]
+    fn a_doubted_range_is_dropped_only_when_asked_and_reported() {
+        let wall = frame(1000);
+        let all = Projector::new(ideal()).project(&wall, &state(0.0)).n_used;
+        assert!(all > 0);
+        // Half the zones noisy and faint, by the sensor's account.
+        let doubted = DepthFrame {
+            sigma_mm: (0..64).map(|i| if i % 2 == 0 { 3 } else { 40 }).collect(),
+            signal_kcps: (0..64).map(|i| if i % 2 == 0 { 900 } else { 12 }).collect(),
+            ..wall.clone()
+        };
+        let used =
+            |cfg: ProjectConfig, f: &DepthFrame| Projector::new(cfg).project(f, &state(0.0)).n_used;
+        assert_eq!(used(ideal(), &doubted), all, "no gate set: all of it");
+        for gated in [
+            ProjectConfig {
+                max_sigma_mm: 20.0,
+                ..ideal()
+            },
+            ProjectConfig {
+                max_sigma_frac: 0.02,
+                ..ideal()
+            },
+            ProjectConfig {
+                min_signal_kcps: 50.0,
+                ..ideal()
+            },
+        ] {
+            let kept = used(gated.clone(), &doubted);
+            assert!(
+                kept > 0 && kept < all,
+                "the doubted half goes: {kept} of {all}"
+            );
+            assert_eq!(used(gated, &wall), all, "nothing reported, nothing dropped");
         }
     }
 
