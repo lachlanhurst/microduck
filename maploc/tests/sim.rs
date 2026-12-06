@@ -585,3 +585,162 @@ fn a_map_of_one_stop_and_a_sit_starts_over_instead_of_staying_lost() {
         "{in_map} in the map, {islands} apart"
     );
 }
+
+/// The widest keyframe of a run, degrees of the circle its obstacles cover.
+fn widest_span(r: &Run) -> f64 {
+    r.mapper
+        .keyframes()
+        .iter()
+        .map(|k| k.span_rad.to_degrees())
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_turn_on_the_spot_widens_the_stop_when_moving_frames_are_used() {
+    // Stand, turn right round on the spot, stand, walk off. A stop's own frames see the 45° ahead
+    // (no sweep here); the turn swings that keyhole through the whole room.
+    let steps = [
+        Step::Stop {
+            secs: 3.0,
+            sweep: false,
+        },
+        Step::Spin {
+            by: 2.0 * std::f64::consts::PI,
+        },
+        Step::Stop {
+            secs: 3.0,
+            sweep: false,
+        },
+        Step::Walk { to: [2.0, 0.8] },
+        Step::Stop {
+            secs: 3.0,
+            sweep: false,
+        },
+    ];
+    let robot = || Robot::new(living_room(), Pose2::new(1.0, 0.8, 0.0), Drift::NONE);
+    let plain = run(Mapper::new(MapperConfig::default()), robot(), &steps);
+    let mut cfg = MapperConfig::default();
+    cfg.motion.enabled = true;
+    let moving = run(Mapper::new(cfg), robot(), &steps);
+    let (a, b) = (widest_span(&plain), widest_span(&moving));
+    eprintln!("widest stop: {a:.0}° standing only, {b:.0}° with the turn's frames");
+    assert!(a <= 120.0, "a stop without a sweep saw {a:.0}°");
+    assert!(b >= 200.0, "the turn's frames only widened it to {b:.0}°");
+    // The standing stops either side of the turn are one stop: the robot never left the spot.
+    assert!(moving.mapper.keyframes().len() < plain.mapper.keyframes().len());
+}
+
+#[test]
+fn moving_frames_off_changes_nothing() {
+    // The default must stay the mapper upstream benches: same keyframes, same poses.
+    let mut steps = first_stop();
+    steps.extend(lap());
+    let a = run(Mapper::new(MapperConfig::default()), start(), &steps);
+    let mut cfg = MapperConfig::default();
+    cfg.motion.radius_m = 0.5;
+    cfg.motion.max_lead_s = 60.0;
+    let b = run(Mapper::new(cfg), start(), &steps);
+    assert_eq!(a.mapper.keyframes(), b.mapper.keyframes());
+    assert_eq!(a.mapper.graph().nodes, b.mapper.graph().nodes);
+}
+
+#[test]
+fn odometry_that_skids_is_put_right_by_its_calibration() {
+    // Odometry reading 10 % short and missing a drift to the right, as feet that skid give it.
+    let skid = Drift {
+        scale: -0.10,
+        slip_per_m: 0.08,
+        yaw_bias: 0.0,
+        yaw_scale: 0.0,
+    };
+    let steps = [
+        Step::Stop {
+            secs: 2.0,
+            sweep: false,
+        },
+        Step::Walk { to: [3.0, 0.8] },
+    ];
+    let robot = || Robot::new(World::default(), Pose2::new(1.0, 0.8, 0.0), skid);
+    let raw = run(Mapper::new(MapperConfig::default()), robot(), &steps);
+    let mut cfg = MapperConfig::default();
+    cfg.odom_cal.forward_scale = 1.0 / 0.9;
+    cfg.odom_cal.crab_per_m = -0.08 / 0.9;
+    let cal = run(Mapper::new(cfg), robot(), &steps);
+    let e_raw = raw.mapper.pose().expect("tracking").dist(raw.robot.truth);
+    let e_cal = cal.mapper.pose().expect("tracking").dist(cal.robot.truth);
+    eprintln!("after 2 m: {e_raw:.3} m off uncalibrated, {e_cal:.3} m calibrated");
+    assert!(e_raw > 0.2, "the skid should show: {e_raw:.3}");
+    assert!(e_cal < 0.01, "calibrated odometry ended {e_cal:.3} m off");
+}
+
+#[test]
+fn a_limit_that_grows_with_the_walk_believes_a_match_after_a_long_skid() {
+    // Odometry 20 % short: after 0.8 m everything ahead is 16 cm nearer than predicted — past the
+    // fixed 10 cm limit, inside one that grows 15 cm for every metre walked. Each stop turns right
+    // round on the spot with the frames of the turn kept, so both see the whole room and the
+    // match is right.
+    let skid = Drift {
+        scale: -0.20,
+        slip_per_m: 0.0,
+        yaw_bias: 0.0,
+        yaw_scale: 0.0,
+    };
+    let look = Step::Stop {
+        secs: 6.0,
+        sweep: true,
+    };
+    let spin = Step::Spin {
+        by: 2.0 * std::f64::consts::PI,
+    };
+    let steps = [
+        look,
+        spin,
+        look,
+        Step::Walk { to: [1.8, 0.8] },
+        look,
+        spin,
+        look,
+        Step::Walk { to: [2.4, 1.2] },
+    ];
+    let go = |per_m: f64| {
+        let robot = Robot::new(living_room(), Pose2::new(1.0, 0.8, 0.0), skid);
+        let mut cfg = MapperConfig::default();
+        cfg.motion.enabled = true;
+        cfg.track_correction_per_m = per_m;
+        run(Mapper::new(cfg), robot, &steps)
+    };
+    let the_match = |r: &Run| {
+        r.events
+            .iter()
+            .rev()
+            .find_map(|e| match e {
+                Event::Keyframe { matched, .. } | Event::Covered { matched, .. } => matched.clone(),
+                _ => None,
+            })
+            .expect("the second stop was matched")
+    };
+    let (fixed, grows) = (go(0.0), go(0.15));
+    let (f, g) = (the_match(&fixed), the_match(&grows));
+    eprintln!(
+        "after the walk: the match wants {:+.3} m along; fixed limit believes it: {}, growing limit: {}",
+        f.correction.x, f.accepted, g.accepted
+    );
+    assert!(f.rank == 3 && f.correction.x > 0.12, "{f:?}");
+    assert!(!f.accepted, "the fixed limit should refuse it");
+    assert!(g.accepted, "the growing limit should believe it");
+    let (e_fixed, e_grows) = (
+        fixed
+            .mapper
+            .pose()
+            .expect("tracking")
+            .dist(fixed.robot.truth),
+        grows
+            .mapper
+            .pose()
+            .expect("tracking")
+            .dist(grows.robot.truth),
+    );
+    eprintln!("pose error at the end: {e_fixed:.3} m fixed, {e_grows:.3} m growing");
+    // The walk off after the stop skids too; what the believed match took out is the first one.
+    assert!(e_grows < e_fixed - 0.08, "{e_grows:.3} vs {e_fixed:.3}");
+}

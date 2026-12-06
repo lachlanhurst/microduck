@@ -136,14 +136,88 @@ impl Drift {
     };
 }
 
+/// Odometry error that is different every time — a random walk on top of [`Drift`]'s constants,
+/// its variance growing with the distance walked and the angle turned. All zero by default.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OdoNoise {
+    /// Along the direction of travel, metres per √metre walked.
+    pub along_per_sqrt_m: f64,
+    /// Across it, metres per √metre walked (feet slipping sideways).
+    pub across_per_sqrt_m: f64,
+    /// Position error from turning, metres per √radian (feet scrubbing in a turn on the spot).
+    pub xy_per_sqrt_rad: f64,
+    /// Heading error from turning, radians per √radian.
+    pub yaw_per_sqrt_rad: f64,
+    /// Every walk gets its own stride scale and sideways slip on top of [`Drift`]'s, drawn with
+    /// these spreads (one σ): feet that skid differently at every speed and on every stretch of
+    /// floor.
+    pub hop_scale_sd: f64,
+    pub hop_slip_sd: f64,
+}
+
+/// A closer model of the real sensor than uniform noise under a hard cutoff: noise that grows with
+/// range, zones that return nothing, and zones that straddle a depth edge. Fitted to a recording
+/// of a VL53L8CX on a robot (`Robot::dukki`); `None` keeps the simple model.
+#[derive(Debug, Clone, Copy)]
+pub struct Sensor {
+    /// Range noise, one σ: `noise_m + noise_per_m × range`.
+    pub noise_m: f64,
+    pub noise_per_m: f64,
+    /// Chance a zone reports nothing valid: `dropout + dropout_per_m × range`.
+    pub dropout: f64,
+    pub dropout_per_m: f64,
+    /// Half the width of a zone, radians. A zone is a cone, not a ray: when the surfaces inside
+    /// it differ in range by more than `edge_min_m` it reports the nearest, a blend, or nothing.
+    /// Zero casts one ray a zone.
+    pub edge_half_rad: f64,
+    pub edge_min_m: f64,
+    /// Range scale error: the sensor reads `1 + range_scale` times the truth.
+    pub range_scale: f64,
+}
+
+/// The idle glances of a robot left standing (`robotd`'s `[idle]`): after a pause it looks
+/// somewhere, holds, and looks somewhere else — not a sweep.
+#[derive(Debug, Clone, Copy)]
+pub struct Idle {
+    /// Stillness before the first glance, seconds.
+    pub after_s: f64,
+    /// Furthest a glance turns the head, radians.
+    pub yaw: f64,
+    /// Furthest it tips it up or down, radians.
+    pub pitch: f64,
+    pub hold_min_s: f64,
+    pub hold_max_s: f64,
+    pub travel_s: f64,
+    /// How often a glance goes back to the middle.
+    pub centre_chance: f64,
+}
+
+impl Default for Idle {
+    fn default() -> Self {
+        Self {
+            after_s: 2.0,
+            yaw: 0.6,
+            pitch: 0.2,
+            hold_min_s: 1.0,
+            hold_max_s: 3.0,
+            travel_s: 0.6,
+            centre_chance: 0.25,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum Step {
     /// Turn to face the target, then walk straight to it.
     Walk { to: [f64; 2] },
     /// Turn in place to a heading.
     Turn { yaw: f64 },
+    /// Turn in place by an angle, radians — any amount, where `Turn` takes the short way round.
+    Spin { by: f64 },
     /// Stand still for `secs`, sweeping the head if `sweep`.
     Stop { secs: f64, sweep: bool },
+    /// Stand still for `secs` with the idle glances ([`Idle`]) instead of a sweep.
+    Idle { secs: f64 },
     /// Picked up, carried to a pose, put down. Odometry position freezes while carried (its feet
     /// are in the air); the gyro keeps the heading.
     Carry { to: Pose2 },
@@ -172,9 +246,27 @@ pub struct Robot {
     /// head's, measured (`ProjectConfig::pitch_offset_rad`).
     pub tof_pitch_error_rad: f64,
     pub head_pitch: f64,
+    pub walk_speed: f64,
+    pub turn_speed: f64,
+    /// Trunk pitch swing while walking, radians.
+    pub bob_rad: f64,
+    /// The realistic sensor model, when set; `range_noise_m` is then unused.
+    pub sensor: Option<Sensor>,
+    pub odo_noise: OdoNoise,
+    pub idle: Idle,
+    /// A sweeping stop's amplitude, radians, and period, seconds.
+    pub sweep_yaw: f64,
+    pub sweep_period_s: f64,
+    /// Sensor pitch the kinematics do not see, different every frame (gear play, the head
+    /// bouncing on its neck): one σ, standing and moving.
+    pub pitch_jitter_still_rad: f64,
+    pub pitch_jitter_moving_rad: f64,
     next_frame_ns: u64,
     rng: u64,
     head_yaw: f64,
+    glance_pitch: f64,
+    hop_scale: f64,
+    hop_slip: f64,
     seated: bool,
     /// The truth at each state tick, for tests.
     pub truth_log: Vec<(u64, Pose2)>,
@@ -204,9 +296,22 @@ impl Robot {
             max_range_m: 1.6,
             tof_pitch_error_rad: 3f64.to_radians(),
             head_pitch: 8f64.to_radians(),
+            walk_speed: WALK_SPEED,
+            turn_speed: TURN_SPEED,
+            bob_rad: 0.03,
+            sensor: None,
+            odo_noise: OdoNoise::default(),
+            idle: Idle::default(),
+            sweep_yaw: 0.9,
+            sweep_period_s: 6.0,
+            pitch_jitter_still_rad: 0.0,
+            pitch_jitter_moving_rad: 0.0,
             next_frame_ns: 1_000_000_000,
             rng: 0x2545_f491_4f6c_dd1d,
             head_yaw: 0.0,
+            glance_pitch: 0.0,
+            hop_scale: 0.0,
+            hop_slip: 0.0,
             seated: false,
             truth_log: Vec::new(),
         }
@@ -220,32 +325,91 @@ impl Robot {
         (self.rng >> 11) as f64 / (1u64 << 53) as f64 - 0.5
     }
 
+    /// Seed the noise, for runs that differ.
+    pub fn seed(&mut self, seed: u64) {
+        self.rng = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+        for _ in 0..8 {
+            self.noise();
+        }
+    }
+
+    /// Uniform in [0, 1).
+    fn uniform(&mut self) -> f64 {
+        self.noise() + 0.5
+    }
+
+    /// Standard normal (Box–Muller).
+    fn gauss(&mut self) -> f64 {
+        let u = self.uniform().max(1e-12);
+        let v = self.uniform();
+        (-2.0 * u.ln()).sqrt() * (2.0 * std::f64::consts::PI * v).cos()
+    }
+
     /// Run a script, handing every emitted sample to `sink` in time order.
     pub fn run(&mut self, steps: &[Step], sink: &mut dyn FnMut(Out)) {
         for &s in steps {
             match s {
                 Step::Walk { to } => {
+                    if self.odo_noise.hop_scale_sd != 0.0 || self.odo_noise.hop_slip_sd != 0.0 {
+                        self.hop_scale = self.odo_noise.hop_scale_sd * self.gauss();
+                        self.hop_slip = self.odo_noise.hop_slip_sd * self.gauss();
+                    }
                     let yaw = (to[1] - self.truth.y).atan2(to[0] - self.truth.x);
                     self.turn_to(yaw, sink);
                     let dist = (to[0] - self.truth.x).hypot(to[1] - self.truth.y);
-                    let n = (dist / (WALK_SPEED * TICK_NS as f64 * 1e-9))
+                    let n = (dist / (self.walk_speed * TICK_NS as f64 * 1e-9))
                         .ceil()
                         .max(1.0) as usize;
                     let step = dist / n as f64;
                     for k in 0..n {
-                        let bob = 0.03 * (k as f64 * 0.8).sin();
+                        let bob = self.bob_rad * (k as f64 * 0.8).sin();
                         self.tick(Pose2::new(step, 0.0, 0.0), true, false, bob, sink);
                     }
                 }
                 Step::Turn { yaw } => self.turn_to(yaw, sink),
+                Step::Spin { by } => self.turn_by(by, sink),
+                Step::Idle { secs } => {
+                    let dt = TICK_NS as f64 * 1e-9;
+                    let n = (secs / dt) as usize;
+                    let idle = self.idle;
+                    let (mut from, mut to) = ([0.0; 2], [0.0; 2]);
+                    let (mut start, mut next) = (0.0, idle.after_s);
+                    for k in 0..n {
+                        let t = k as f64 * dt;
+                        if t >= next {
+                            from = [self.head_yaw, self.glance_pitch];
+                            to = if self.uniform() < idle.centre_chance {
+                                [0.0, 0.0]
+                            } else {
+                                [
+                                    idle.yaw * 2.0 * self.noise(),
+                                    idle.pitch * 2.0 * self.noise(),
+                                ]
+                            };
+                            start = t;
+                            next = t
+                                + idle.travel_s
+                                + idle.hold_min_s
+                                + (idle.hold_max_s - idle.hold_min_s) * self.uniform();
+                        }
+                        let u = ((t - start) / idle.travel_s).clamp(0.0, 1.0);
+                        let e = u * u * (3.0 - 2.0 * u);
+                        self.head_yaw = from[0] + e * (to[0] - from[0]);
+                        self.glance_pitch = from[1] + e * (to[1] - from[1]);
+                        self.tick(Pose2::IDENTITY, false, false, 0.0, sink);
+                    }
+                    self.head_yaw = 0.0;
+                    self.glance_pitch = 0.0;
+                }
                 Step::Stop { secs, sweep } => {
                     let n = (secs / (TICK_NS as f64 * 1e-9)) as usize;
                     for k in 0..n {
                         // A head sweep of ±0.9 rad over 6 s, starting forward.
                         self.head_yaw = if sweep {
-                            0.9 * (2.0 * std::f64::consts::PI * k as f64 * TICK_NS as f64 * 1e-9
-                                / 6.0)
-                                .sin()
+                            self.sweep_yaw
+                                * (2.0 * std::f64::consts::PI * k as f64 * TICK_NS as f64 * 1e-9
+                                    / self.sweep_period_s)
+                                    .sin()
                         } else {
                             0.0
                         };
@@ -299,8 +463,11 @@ impl Robot {
     }
 
     fn turn_to(&mut self, yaw: f64, sink: &mut dyn FnMut(Out)) {
-        let d = wrap(yaw - self.truth.yaw);
-        let n = (d.abs() / (TURN_SPEED * TICK_NS as f64 * 1e-9)).ceil() as usize;
+        self.turn_by(wrap(yaw - self.truth.yaw), sink);
+    }
+
+    fn turn_by(&mut self, d: f64, sink: &mut dyn FnMut(Out)) {
+        let n = (d.abs() / (self.turn_speed * TICK_NS as f64 * 1e-9)).ceil() as usize;
         for _ in 0..n {
             self.tick(Pose2::new(0.0, 0.0, d / n as f64), true, false, 0.0, sink);
         }
@@ -321,11 +488,23 @@ impl Robot {
         if !carried {
             let d = self.drift;
             let lin = delta.x.hypot(delta.y);
-            let od = Pose2::new(
-                delta.x * (1.0 + d.scale),
-                delta.y * (1.0 + d.scale) + d.slip_per_m * lin,
+            let scale = d.scale + self.hop_scale;
+            let mut od = Pose2::new(
+                delta.x * (1.0 + scale),
+                delta.y * (1.0 + scale) + (d.slip_per_m + self.hop_slip) * lin,
                 delta.yaw * (1.0 + d.yaw_scale),
             );
+            let n = self.odo_noise;
+            if lin > 0.0 && (n.along_per_sqrt_m != 0.0 || n.across_per_sqrt_m != 0.0) {
+                od.x += n.along_per_sqrt_m * lin.sqrt() * self.gauss();
+                od.y += n.across_per_sqrt_m * lin.sqrt() * self.gauss();
+            }
+            let ang = delta.yaw.abs();
+            if ang > 0.0 && (n.xy_per_sqrt_rad != 0.0 || n.yaw_per_sqrt_rad != 0.0) {
+                od.x += n.xy_per_sqrt_rad * ang.sqrt() * self.gauss();
+                od.y += n.xy_per_sqrt_rad * ang.sqrt() * self.gauss();
+                od.yaw += n.yaw_per_sqrt_rad * ang.sqrt() * self.gauss();
+            }
             self.odom = self.odom.compose(od);
         }
         self.odom.yaw = wrap(self.odom.yaw + self.drift.yaw_bias * dt);
@@ -336,7 +515,7 @@ impl Robot {
         while self.next_frame_ns <= self.t_ns {
             let cap = self.next_frame_ns;
             self.next_frame_ns += FRAME_NS;
-            let f = self.depth(cap, pitch);
+            let f = self.depth(cap, pitch, commanded);
             // The reading lags the capture; the service sees it after this tick's state, which is
             // what a mapper waiting on state history must cope with.
             sink(Out::Depth(f));
@@ -350,7 +529,7 @@ impl Robot {
 
     fn tof_in_trunk(&self) -> Pose {
         let q = Quat::from_axis_angle([0.0, 0.0, 1.0], self.head_yaw)
-            * Quat::from_axis_angle([0.0, 1.0, 0.0], self.head_pitch);
+            * Quat::from_axis_angle([0.0, 1.0, 0.0], self.head_pitch + self.glance_pitch);
         let (s, c) = self.head_yaw.sin_cos();
         // The sensor sits ahead of the neck's yaw axis; turning the head swings it round.
         Pose::new([0.05 + 0.03 * c, 0.03 * s, 0.13], q)
@@ -372,24 +551,89 @@ impl Robot {
         }
     }
 
-    fn depth(&mut self, capture_ns: u64, pitch: f64) -> DepthFrame {
+    fn depth(&mut self, capture_ns: u64, pitch: f64, moving: bool) -> DepthFrame {
         let trunk = Pose::new(
             [self.truth.x, self.truth.y, 0.12],
             self.trunk_quat(self.truth.yaw, pitch),
         );
         let mut sensor = trunk * self.tof_in_trunk();
-        sensor.quat =
-            sensor.quat * Quat::from_axis_angle([0.0, 1.0, 0.0], self.tof_pitch_error_rad);
+        let jitter = if moving {
+            self.pitch_jitter_moving_rad
+        } else {
+            self.pitch_jitter_still_rad
+        };
+        let unseen = self.tof_pitch_error_rad
+            + if jitter != 0.0 {
+                jitter * self.gauss()
+            } else {
+                0.0
+            };
+        sensor.quat = sensor.quat * Quat::from_axis_angle([0.0, 1.0, 0.0], unseen);
         let beams = *kinematics::tof::Reprojector::alpha().beams();
         let mut distance_mm = vec![0i16; 64];
         let mut status = vec![0u8; 64];
         for (i, b) in beams.iter().enumerate() {
             let d = sensor.quat.rotate(*b);
-            if let Some(t) = self.world.cast(sensor.pos, d)
-                && t <= self.max_range_m
-            {
-                // The VL53L5CX reports distance along its optical axis, not along each zone's beam.
-                let r = t * b[0] + self.range_noise_m * 2.0 * self.noise();
+            let Some(model) = self.sensor else {
+                if let Some(t) = self.world.cast(sensor.pos, d)
+                    && t <= self.max_range_m
+                {
+                    // The VL53L5CX reports distance along its optical axis, not along each zone's beam.
+                    let r = t * b[0] + self.range_noise_m * 2.0 * self.noise();
+                    distance_mm[i] = (r * 1000.0) as i16;
+                    status[i] = 5;
+                }
+                continue;
+            };
+            let Some(centre) = self
+                .world
+                .cast(sensor.pos, d)
+                .filter(|&t| t <= self.max_range_m)
+            else {
+                continue;
+            };
+            let mut t = centre;
+            if model.edge_half_rad > 0.0 {
+                // The zone is a cone: four more rays at its corners. Where they disagree it
+                // straddles an edge, and the real sensor reports the nearer surface, a blend of
+                // the two, or nothing it calls valid.
+                let e = model.edge_half_rad;
+                let (mut lo, mut hi, mut sum, mut n) = (centre, centre, centre, 1.0);
+                for (az, el) in [(e, e), (e, -e), (-e, e), (-e, -e)] {
+                    let sub = Quat::from_axis_angle([0.0, 0.0, 1.0], az)
+                        * Quat::from_axis_angle([0.0, 1.0, 0.0], el);
+                    let ds = sensor.quat.rotate(sub.rotate(*b));
+                    match self
+                        .world
+                        .cast(sensor.pos, ds)
+                        .filter(|&t| t <= self.max_range_m)
+                    {
+                        Some(ts) => {
+                            lo = lo.min(ts);
+                            hi = hi.max(ts);
+                            sum += ts;
+                            n += 1.0;
+                        }
+                        None => hi = f64::INFINITY,
+                    }
+                }
+                if hi - lo > model.edge_min_m.max(0.1 * lo) {
+                    let u = self.uniform();
+                    if u < 0.4 {
+                        t = lo;
+                    } else if u < 0.7 {
+                        t = sum / n;
+                    } else {
+                        continue;
+                    }
+                }
+            }
+            if self.uniform() < model.dropout + model.dropout_per_m * t {
+                continue;
+            }
+            let sigma = model.noise_m + model.noise_per_m * t;
+            let r = (t * (1.0 + model.range_scale) + sigma * self.gauss()) * b[0];
+            if r > 0.0 {
                 distance_mm[i] = (r * 1000.0) as i16;
                 status[i] = 5;
             }

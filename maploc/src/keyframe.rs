@@ -135,6 +135,8 @@ pub struct KeyframeBuilder {
     t_start_ns: u64,
     t_end_ns: u64,
     n_frames: u32,
+    /// Frames folded in, standing or moving: the once-a-frame vote's stamp.
+    stamp: u32,
     cells: HashMap<(i32, i32), Cell>,
 }
 
@@ -147,6 +149,7 @@ impl KeyframeBuilder {
             t_start_ns: t_ns,
             t_end_ns: t_ns,
             n_frames: 0,
+            stamp: 0,
             cells: HashMap::new(),
         }
     }
@@ -181,7 +184,24 @@ impl KeyframeBuilder {
     pub fn add(&mut self, frame: &Projected) {
         self.n_frames += 1;
         self.t_end_ns = frame.t_ns;
-        let stamp = self.n_frames;
+        self.fold(frame);
+    }
+
+    /// Fold in a frame taken while the robot was moving near the stop — walking up to it, turning
+    /// on the spot, walking away. It votes like any other frame, but it does not count towards the
+    /// stop's length: a stop is still made of standing, and is as long as the robot stood.
+    pub fn add_motion(&mut self, frame: &Projected) {
+        self.fold(frame);
+    }
+
+    /// Frames folded in beyond the standing ones.
+    pub fn n_motion(&self) -> u32 {
+        self.stamp - self.n_frames
+    }
+
+    fn fold(&mut self, frame: &Projected) {
+        self.stamp += 1;
+        let stamp = self.stamp;
         let res = self.cfg.res_m;
         let mut hit_cells = Vec::with_capacity(frame.hits.len());
         for &h in &frame.hits {

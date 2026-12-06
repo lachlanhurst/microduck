@@ -51,12 +51,72 @@ use crate::grid::OccupancyGrid;
 use crate::input::{Coverage, DepthFrame, History, StateSample};
 use crate::keyframe::{Keyframe, KeyframeBuilder, KeyframeConfig};
 use crate::matcher::{MatchConfig, MatchResult, Window, match_local, match_wide};
-use crate::project::{ProjectConfig, Projector};
+use crate::project::{ProjectConfig, Projected, Projector};
 use crate::se2::{Pose2, wrap};
+
+/// Depth frames taken while the robot moves, near a stop.
+///
+/// A stop's keyhole is 45° plus whatever the head turns; a turn on the spot swings that keyhole
+/// through everything around the robot, and the frames of it are thrown away because the robot is
+/// not standing. Odometry over a turn on the spot, or over the last step or two of a walk, is
+/// good to a centimetre or two and a degree (measured on Dukki: 1.5–4.5 cm of slide and under 1°
+/// a full turn), so those frames are rigid with the stop to about a cell. With this on, a stop's
+/// keyframe also takes the frames from just before the robot stood still and from after it moved
+/// off, for as long as it was within `radius_m` of where it stood. Off by default.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MotionConfig {
+    pub enabled: bool,
+    /// How far from where it stood (odometry) the robot may have been when a frame was taken.
+    pub radius_m: f64,
+    /// How long before the stop began a frame may have been taken.
+    pub max_lead_s: f64,
+    /// How long after the robot moves off the keyframe stays open for it.
+    pub max_trail_s: f64,
+}
+
+impl Default for MotionConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            radius_m: 0.20,
+            max_lead_s: 15.0,
+            max_trail_s: 15.0,
+        }
+    }
+}
+
+/// A correction to contact odometry's position, measured on one robot.
+///
+/// Contact odometry assumes the foot it stands on does not move. On Dukki, at the speeds a pad
+/// drives it, the same walls come out 10–15 % nearer after a walk toward them than odometry
+/// predicts, and the robot ends to the right of where odometry puts it (dukki
+/// `docs/mapping-study.md`): the feet skid. The error is steady enough to take most of it out
+/// with two numbers, applied to each step of odometry in the robot's own frame before anything
+/// else reads it. Heading is the gyro's and is left alone. The defaults change nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OdomCalConfig {
+    /// The robot travels this many times the forward distance odometry reports.
+    pub forward_scale: f64,
+    /// Sideways drift per metre walked forward, metres, left positive.
+    pub crab_per_m: f64,
+}
+
+impl Default for OdomCalConfig {
+    fn default() -> Self {
+        Self {
+            forward_scale: 1.0,
+            crab_per_m: 0.0,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MapperConfig {
+    pub odom_cal: OdomCalConfig,
+    pub motion: MotionConfig,
     pub project: ProjectConfig,
     pub keyframe: KeyframeConfig,
     pub field: FieldConfig,
@@ -147,6 +207,11 @@ pub struct MapperConfig {
     /// believed: odometry between two stops is good to a few centimetres and a degree or two
     /// (measured), and a narrow scan that fits 40 cm away is fitting the wrong wall.
     pub track_max_correction_m: f64,
+    /// ...plus this much for every metre walked since a match last pinned the position. Zero, the
+    /// default, is the fixed limit: right for odometry good to a few centimetres between stops,
+    /// and a limit a robot whose odometry is off by a share of the distance walked (feet that
+    /// skid) outruns on any long hop — after which nothing is believed again.
+    pub track_correction_per_m: f64,
     /// Relocalization candidates an island keeps for a later stop to agree with.
     pub reloc_candidates: usize,
     pub track_max_correction_rad: f64,
@@ -174,6 +239,8 @@ pub struct MapperConfig {
 impl Default for MapperConfig {
     fn default() -> Self {
         Self {
+            odom_cal: OdomCalConfig::default(),
+            motion: MotionConfig::default(),
             project: ProjectConfig::default(),
             keyframe: KeyframeConfig::default(),
             field: FieldConfig::default(),
@@ -229,6 +296,7 @@ impl Default for MapperConfig {
             reloc_max_sigma_yaw_rad: 3f64.to_radians(),
             reloc_yaw_prior_rad: 10f64.to_radians(),
             track_max_correction_m: 0.10,
+            track_correction_per_m: 0.0,
             reloc_candidates: 3,
             track_max_correction_rad: 3f64.to_radians(),
             local_optimize_keyframes: 10,
@@ -409,6 +477,14 @@ pub struct Mapper {
     builder_path: f64,
     builder_turn: f64,
     still_since: Option<u64>,
+    /// [`OdomCalConfig`]: the last raw odometry pose and the corrected one.
+    cal: Option<(Pose2, Pose2)>,
+    /// The robot has moved off and the keyframe is still open for the frames of its leaving
+    /// ([`MotionConfig`]), since when.
+    trailing: Option<u64>,
+    /// Frames taken while moving with no keyframe open, with where the trunk was: the next stop
+    /// takes the ones taken near it.
+    motion_buf: VecDeque<(Projected, [f64; 2])>,
 
     keyframes: Vec<Keyframe>,
     graph: Graph,
@@ -466,6 +542,9 @@ impl Mapper {
             builder_path: 0.0,
             builder_turn: 0.0,
             still_since: None,
+            cal: None,
+            trailing: None,
+            motion_buf: VecDeque::new(),
             keyframes: Vec::new(),
             graph: Graph::default(),
             island: Vec::new(),
@@ -606,10 +685,38 @@ impl Mapper {
 
     /// Whether a stop is being collected right now — when a head sweep is worth doing.
     pub fn collecting(&self) -> bool {
-        self.builder.is_some()
+        self.builder.is_some() && self.trailing.is_none()
+    }
+
+    /// Odometry as the mapper reads it: each step re-scaled by [`OdomCalConfig`].
+    fn calibrated(&mut self, mut s: StateSample) -> StateSample {
+        let c = &self.cfg.odom_cal;
+        if c.forward_scale == 1.0 && c.crab_per_m == 0.0 {
+            return s;
+        }
+        let raw = s.odom_pose();
+        let pose = match self.cal {
+            Some((prev_raw, prev)) => {
+                let d = prev_raw.between(raw);
+                // A jump is a restarted daemon or a carry, not a step: carry on from where it lands.
+                if d.x.hypot(d.y) > 0.2 {
+                    Pose2::new(prev.x, prev.y, raw.yaw)
+                } else {
+                    let step = Pose2::new(d.x * c.forward_scale, d.y + c.crab_per_m * d.x, d.yaw);
+                    let p = prev.compose(step);
+                    Pose2::new(p.x, p.y, raw.yaw)
+                }
+            }
+            None => raw,
+        };
+        self.cal = Some((raw, pose));
+        s.trunk_pos[0] = pose.x;
+        s.trunk_pos[1] = pose.y;
+        s
     }
 
     pub fn on_state(&mut self, s: StateSample) {
+        let s = self.calibrated(s);
         if let Some(prev) = self.last_odom
             && s.t_ns > prev.t_ns
         {
@@ -657,13 +764,28 @@ impl Mapper {
             .is_some_and(|(v, w)| v < self.cfg.still_speed_mps && w < self.cfg.still_turn_rps);
         if calm && slow {
             let since = *self.still_since.get_or_insert(s.t_ns);
-            if self.builder.is_none() && (s.t_ns - since) as f64 * 1e-9 >= self.cfg.settle_s {
-                self.open(s);
+            if (s.t_ns - since) as f64 * 1e-9 >= self.cfg.settle_s {
+                if self.builder.is_none() {
+                    self.open(s);
+                } else {
+                    // Standing again where the open keyframe stood: the same stop, carried on.
+                    self.trailing = None;
+                }
             }
         } else {
             self.still_since = None;
-            if self.builder.is_some() {
-                self.close();
+            if let Some(b) = self.builder.as_ref() {
+                // Walking or turning, and nothing worse: the keyframe stays open while the robot
+                // is still near where it stood.
+                let moving_only = !(act.sitting || act.fallen || act.picked_up || act.unpowered);
+                let since = *self.trailing.get_or_insert(s.t_ns);
+                let o = b.odom();
+                let near = (s.trunk_pos[0] - o.x).hypot(s.trunk_pos[1] - o.y)
+                    <= self.cfg.motion.radius_m
+                    && (s.t_ns - since) as f64 * 1e-9 <= self.cfg.motion.max_trail_s;
+                if !(self.cfg.motion.enabled && moving_only && near) {
+                    self.close();
+                }
             }
         }
         if self.builder.as_ref().is_some_and(KeyframeBuilder::is_full) {
@@ -692,31 +814,66 @@ impl Mapper {
                 }
                 Coverage::Now => {
                     let f = self.pending_frames.pop_front().expect("front exists");
-                    let (Some(state), Some(b)) = (self.history.at(t), self.builder.as_mut()) else {
+                    let Some(state) = self.history.at(t) else {
                         continue;
                     };
-                    if t < b.t_start_ns() {
-                        continue;
+                    let motion = self.cfg.motion.enabled;
+                    match self.builder.as_mut() {
+                        Some(b) if t >= b.t_start_ns() && self.trailing.is_none() => {
+                            let mut p = self.projector.project(&f, &state);
+                            p.t_ns = t;
+                            b.add(&p);
+                        }
+                        Some(b) if motion => {
+                            let mut p = self.projector.project(&f, &state);
+                            p.t_ns = t;
+                            b.add_motion(&p);
+                        }
+                        None if motion => {
+                            let a = state.activity;
+                            if a.sitting || a.fallen || a.picked_up || a.unpowered {
+                                continue;
+                            }
+                            let mut p = self.projector.project(&f, &state);
+                            p.t_ns = t;
+                            self.motion_buf
+                                .push_back((p, [state.trunk_pos[0], state.trunk_pos[1]]));
+                            let horizon = (self.cfg.motion.max_lead_s * 1e9) as u64;
+                            while self
+                                .motion_buf
+                                .front()
+                                .is_some_and(|(q, _)| t.saturating_sub(q.t_ns) > horizon)
+                            {
+                                self.motion_buf.pop_front();
+                            }
+                        }
+                        _ => {}
                     }
-                    let mut p = self.projector.project(&f, &state);
-                    p.t_ns = t;
-                    b.add(&p);
                 }
             }
         }
     }
 
     fn open(&mut self, s: StateSample) {
-        self.builder = Some(KeyframeBuilder::new(
-            self.cfg.keyframe.clone(),
-            s.odom_pose(),
-            s.t_ns,
-        ));
+        let mut b = KeyframeBuilder::new(self.cfg.keyframe.clone(), s.odom_pose(), s.t_ns);
+        // The frames of the robot's arrival: the turn on the spot it stopped out of, the last
+        // step of the walk.
+        let horizon = (self.cfg.motion.max_lead_s * 1e9) as u64;
+        for (p, at) in self.motion_buf.drain(..) {
+            if (at[0] - s.trunk_pos[0]).hypot(at[1] - s.trunk_pos[1]) <= self.cfg.motion.radius_m
+                && s.t_ns.saturating_sub(p.t_ns) <= horizon
+            {
+                b.add_motion(&p);
+            }
+        }
+        self.trailing = None;
+        self.builder = Some(b);
         self.builder_path = self.path;
         self.builder_turn = self.turn;
     }
 
     fn close(&mut self) {
+        self.trailing = None;
         let Some(b) = self.builder.take() else {
             return;
         };
@@ -783,6 +940,8 @@ impl Mapper {
 
     fn break_chain(&mut self, cause: LostCause) {
         self.builder = None;
+        self.trailing = None;
+        self.motion_buf.clear();
         self.still_since = None;
         self.chain = None;
         self.suspect = None;
@@ -962,7 +1121,9 @@ impl Mapper {
                 && m.rank > 0
                 && {
                     let c = predicted.between(m.pose);
-                    c.x.hypot(c.y) <= self.cfg.track_max_correction_m
+                    c.x.hypot(c.y)
+                        <= self.cfg.track_max_correction_m
+                            + self.cfg.track_correction_per_m * self.path_since_match
                         && c.yaw.abs() <= self.cfg.track_max_correction_rad
                 }
         });

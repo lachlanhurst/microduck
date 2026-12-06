@@ -41,6 +41,31 @@ struct Args {
     /// Keep the map here instead of `[map] path`.
     #[arg(long)]
     map: Option<PathBuf>,
+    /// A mapper setting by its path in `MapperConfig`, as `key=value` — `--set motion.enabled=true
+    /// --set project.max_range_m=3.0` — the replay bench's knob, for trying on the robot what the
+    /// bench found before it earns a key in `[map]`. The value is read as JSON, or as a string.
+    #[arg(long = "set", value_name = "KEY=VALUE")]
+    set: Vec<String>,
+}
+
+/// `MapperConfig` with `--set` overrides laid over it.
+fn with_overrides(mut cfg: MapperConfig, sets: &[String]) -> Result<MapperConfig> {
+    for kv in sets {
+        let (k, v) = kv
+            .split_once('=')
+            .with_context(|| format!("--set {kv}: want key=value"))?;
+        let mut root = serde_json::to_value(&cfg)?;
+        let mut at = &mut root;
+        for part in k.split('.') {
+            at = at
+                .get_mut(part)
+                .with_context(|| format!("--set {kv}: no mapper setting {k}"))?;
+        }
+        *at = serde_json::from_str(v).unwrap_or(serde_json::Value::String(v.to_owned()));
+        cfg = serde_json::from_value(root).with_context(|| format!("--set {kv}"))?;
+        tracing::info!(setting = k, value = v, "mapper setting overridden");
+    }
+    Ok(cfg)
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -208,10 +233,13 @@ fn start_mapping(
     shared: &Arc<Mutex<worker::Shared>>,
 ) -> Result<Mapping> {
     let path = args.map.clone().unwrap_or(params.path.clone());
-    let cfg = MapperConfig {
-        tof_latency_ms: params.tof_latency_ms,
-        ..MapperConfig::default()
-    };
+    let cfg = with_overrides(
+        MapperConfig {
+            tof_latency_ms: params.tof_latency_ms,
+            ..MapperConfig::default()
+        },
+        &args.set,
+    )?;
     let (tx, rx) = std::sync::mpsc::sync_channel(INPUT_QUEUE);
     let active = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let w = worker::Worker::new(
