@@ -2002,6 +2002,7 @@ mod tests {
                 "follow",
                 "head_imu",
                 "map",
+                "odometry",
                 "audio",
                 "emotions",
                 "media",

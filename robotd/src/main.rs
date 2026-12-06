@@ -2737,7 +2737,9 @@ async fn control_loop<T: RobotIo>(
     // Contact odometry, ticked at the loop's own rate on the sample the loop already
     // read — the prototype ran it at 100 Hz on extra bus reads, which is exactly the
     // bus pressure the spasms investigation taught this loop not to add.
-    let mut odometry = odometry::Odometry::alpha();
+    let mut odometry = odometry::Odometry::alpha()
+        .with_bridge(params.odometry.bridge_ticks as usize)
+        .with_bridge_gain(params.odometry.bridge_gain);
 
     // The sit-then-power-off sequence: the policy sits, then `shutdown_rest` eases the joints
     // into the rest pose before torque is cut.

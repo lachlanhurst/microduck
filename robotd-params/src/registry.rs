@@ -1060,6 +1060,17 @@ pub const REGISTRY: &[Entry] = &[
         Kind::Float,
         "How long before its stamp a depth frame was captured, ms — wrong smears walls",
     ),
+    // ── [odometry] ───────────────────────────────────────────────────────────
+    entry(
+        "odometry.bridge_ticks",
+        Kind::Integer,
+        "Stance ticks averaged to carry odometry across each foot change; 0 trusts the anchor throughout",
+    ),
+    entry(
+        "odometry.bridge_gain",
+        Kind::Float,
+        "Pace across a foot change as a multiple of the stance pace; raise if bridged odometry still reads short",
+    ),
     // ── [audio] ──────────────────────────────────────────────────────────────
     feature(
         "audio.enabled",

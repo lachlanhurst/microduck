@@ -786,6 +786,15 @@ mode = "walk"
 # sensor fitted. Depth is unaffected either way.
 # enabled = true
 
+[odometry]
+# The contact odometry robotd keeps from the legs and the IMU (`robotctl monitor`, and what mapd
+# places its stops by). It assumes a foot is always planted; a robot that hops from foot to foot
+# loses the distance it covers while they change over. bridge_ticks carries the trunk across each
+# change at the pace of that many stance ticks before it; 0 trusts the anchor throughout.
+# bridge_gain is that pace's multiple: 1.0 unless a taped walk says it still reads short.
+# bridge_ticks = 0
+# bridge_gain = 1.0
+
 [map]
 # The onboard map, built by mapd from the robot state and the ToF, and where the robot is in it
 # (`robotctl map`). It maps only where the robot stops and looks around: a stop of a few seconds is

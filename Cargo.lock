@@ -4001,6 +4001,8 @@ version = "0.23.2"
 dependencies = [
  "duck-ipc-proto",
  "kinematics",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

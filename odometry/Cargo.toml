@@ -16,3 +16,7 @@ license.workspace = true
 [dependencies]
 duck-ipc-proto = { path = "../duck-ipc-proto" }
 kinematics = { path = "../kinematics" }
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json.workspace = true

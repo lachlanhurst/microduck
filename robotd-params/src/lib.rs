@@ -286,6 +286,7 @@ pub struct Params {
     pub head_imu: HeadImuParams,
     /// The onboard map. `mapd` reads this, not `robotd`.
     pub map: MapParams,
+    pub odometry: OdometryParams,
     pub chorale: ChoraleParams,
     pub idle: IdleParams,
     pub media: MediaParams,
@@ -2038,6 +2039,31 @@ impl Default for MapParams {
             autosave_s: 60,
             state_hz: 25,
             tof_latency_ms: 60.0,
+        }
+    }
+}
+
+/// `[odometry]` — the contact odometry `robotd` ticks in its control loop (`odometry` crate).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct OdometryParams {
+    /// Stance ticks averaged to carry the trunk across each foot change, instead of trusting the
+    /// anchor on the ticks where the feet change over (`Odometry::with_bridge`). `0` is the
+    /// estimator as it has always been. A robot that hops from foot to foot (Dukki) reads 10 to
+    /// 15 % short at walking speed without it; `4` took that out on a recorded session. Read once
+    /// at startup.
+    pub bridge_ticks: u32,
+    /// The pace across a foot change as a multiple of the stance pace (`with_bridge_gain`): 1.0
+    /// unless a taped walk says the bridged odometry still reads short. Unused while
+    /// `bridge_ticks` is 0.
+    pub bridge_gain: f64,
+}
+
+impl Default for OdometryParams {
+    fn default() -> Self {
+        Self {
+            bridge_ticks: 0,
+            bridge_gain: 1.0,
         }
     }
 }
@@ -4018,10 +4044,7 @@ impl Params {
             ("bridge_baud", self.bus.bridge_baud as f64),
             ("bridge_kp_per_gain", self.bus.bridge_kp_per_gain),
             ("bridge_kd", self.bus.bridge_kd),
-            (
-                "bridge_mouth_kp",
-                self.bus.bridge_mouth_kp.unwrap_or(1.0),
-            ),
+            ("bridge_mouth_kp", self.bus.bridge_mouth_kp.unwrap_or(1.0)),
         ] {
             // `is_sign_positive` alone would pass NaN and zero; a hand-edited file can produce both.
             if got.is_nan() || got <= 0.0 {

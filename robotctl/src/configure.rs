@@ -182,7 +182,7 @@ fn apply_for(key: &str) -> Option<Apply> {
         // at its next start: nothing to restart for it.
         "audio" if name == "volume" => Apply::Live("the speaker"),
         "bus" | "control" | "update_gate" | "policy" | "safety" | "chorale" | "idle"
-        | "theremin" | "pickup" | "audio" | "emotions" => Apply::Restart("robotd"),
+        | "odometry" | "theremin" | "pickup" | "audio" | "emotions" => Apply::Restart("robotd"),
         _ => return None,
     })
 }

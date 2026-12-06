@@ -73,6 +73,21 @@ pub struct Odometry {
     /// True until the first update seeds `anchor_xy` from the actual startup
     /// pose, so the trunk starts at (0, 0) instead of offset by the foot.
     needs_init: bool,
+    /// [`SWITCH_MARGIN`] and [`SWITCH_CONFIRM_TICKS`], settable for the replay bench.
+    switch_margin: f64,
+    confirm_ticks: u32,
+    /// Take the new anchor where it was when the feet changed over, between two samples, rather
+    /// than where it is at the sample that noticed ([`Self::with_crossing`]).
+    crossing: bool,
+    /// The last sample's foot poses, trunk orientation and estimate, for the crossing.
+    prev: Option<([Pose; 2], Quat, [f64; 3])>,
+    /// Stance ticks averaged to carry the trunk across a foot change; zero is off
+    /// ([`Self::with_bridge`]).
+    bridge: usize,
+    /// The pace across a foot change as a multiple of the stance's ([`Self::with_bridge_gain`]).
+    bridge_gain: f64,
+    /// The trunk's move over each of the last stance ticks, in its own frame (forward, left).
+    stance: std::collections::VecDeque<[f64; 2]>,
 }
 
 impl Odometry {
@@ -97,7 +112,86 @@ impl Odometry {
             pending: None,
             pending_ticks: 0,
             needs_init: true,
+            switch_margin: SWITCH_MARGIN,
+            confirm_ticks: SWITCH_CONFIRM_TICKS,
+            crossing: false,
+            prev: None,
+            bridge: 0,
+            bridge_gain: 1.0,
+            stance: std::collections::VecDeque::new(),
         }
+    }
+
+    /// Carry the trunk across each foot change at the pace of the stance before it.
+    ///
+    /// The estimator assumes a foot is always planted. Dukki does not walk that way: at five or
+    /// six steps a second it hops from one foot to the other, dropping a centimetre onto the new
+    /// one, and for the tick or two of the change neither sole is a fixed point — the old foot is
+    /// already swinging forward with the estimate still hanging from it. The trunk's advance on
+    /// those ticks reads a half to a third of what it reads mid-stance, and the faster the walk
+    /// the more is lost: 4 % at 0.15 m/s against a tape, 10 to 15 % at pad speeds against walls,
+    /// and the simulated robot the same with a perfect IMU and no slip (dukki
+    /// `docs/mapping-study.md`). With this on, the ticks on which another foot is bidding for the
+    /// anchor or taking it advance the trunk by the mean of the last `ticks` stance ticks, in the
+    /// trunk's own frame, instead of by what the anchor says. On the recorded robot that took the
+    /// error against walls from −8 % to +1 %, and the sideways error with it; in simulation it
+    /// halves it. `0`, the default, is the estimator as it has always been.
+    pub fn with_bridge(mut self, ticks: usize) -> Self {
+        self.bridge = ticks;
+        self
+    }
+
+    /// How fast the trunk crosses a foot change, as a multiple of the stance pace before it. The
+    /// trunk is thrown forward off the old foot, so it crosses a little faster than it walked:
+    /// the simulated robot's odometry comes out right at 1.25 to 1.5 (hard floor, soft floor, two
+    /// walk policies), the recorded robot's between 1.0 and 1.25. `1.0`, the default, is the
+    /// stance pace itself; a taped walk is what sets it.
+    pub fn with_bridge_gain(mut self, gain: f64) -> Self {
+        self.bridge_gain = gain;
+        self
+    }
+
+    /// Place a new anchor where it was at the moment the feet changed over.
+    ///
+    /// The estimator learns of a step at the first sample in which a corner of the other foot is
+    /// the lowest. The step itself happened somewhere in the 20 ms before that sample, and for the
+    /// rest of that interval the estimate was still hanging from the old foot — already in the
+    /// air and swinging forward — so it lost that foot's travel. A robot taking five or six short
+    /// steps a second loses a tenth of every stride that way: the simulated Dukki's odometry
+    /// reads 12 to 18 % short walking forward with a perfect IMU and no slip, and the robot's
+    /// reads 10 to 15 % short against walls (dukki `docs/mapping-study.md`). With this on, the
+    /// new corner is anchored where the estimate had it at the changeover, interpolated between
+    /// the two samples to where the corner's height crossed the old foot's. Off by default: the
+    /// estimator as it has always been.
+    pub fn with_crossing(mut self, on: bool) -> Self {
+        self.crossing = on;
+        self
+    }
+
+    /// The same estimator with another switch rule: how far above the ground plane a corner may
+    /// sit and still bid for the anchor (`margin`, the negative of that height, as
+    /// [`SWITCH_MARGIN`]), and how many ticks it must hold the claim.
+    pub fn with_switch(mut self, margin: f64, confirm_ticks: u32) -> Self {
+        self.switch_margin = margin;
+        self.confirm_ticks = confirm_ticks.max(1);
+        self
+    }
+
+    /// The lowest sole point of each foot in the world, metres above the ground plane the anchor
+    /// defines, for the pose last given to [`Self::update`] — which foot the estimator believes
+    /// is down and how far up the other is. For benches; costs two chain evaluations.
+    pub fn sole_heights(&self, quat_wxyz: [f64; 4]) -> [f64; 2] {
+        let [w, x, y, z] = quat_wxyz;
+        let rot = Quat::new(w, x, y, z).normalized();
+        let mut out = [f64::INFINITY; 2];
+        for foot in [LEFT, RIGHT] {
+            let pose = self.model.site_pose(self.feet[foot], &self.angles);
+            for &corner in self.anchors.foot(foot) {
+                let h = self.position[2] + rot.rotate(pose.transform_point(corner))[2];
+                out[foot] = out[foot].min(h);
+            }
+        }
+        out
     }
 
     /// The alpha robot with the [`ALPHA16`] grid — the production estimator.
@@ -135,12 +229,15 @@ impl Odometry {
             self.model.site_pose(self.feet[RIGHT], &self.angles),
         ];
 
+        let first = self.needs_init;
         if self.needs_init {
             let anchor_world = rot.rotate(feet[self.anchor_foot].pos);
             self.anchor_xy = [anchor_world[0], anchor_world[1]];
             self.needs_init = false;
         }
 
+        let before = self.position;
+        let anchor_before = self.anchor_foot;
         self.reproject(rot, &feet);
 
         // A corner below the anchor is a step landing — but only after it holds
@@ -155,10 +252,15 @@ impl Odometry {
                 if self.pending.is_some_and(|(pf, _, _)| pf == foot) {
                     self.pending_ticks += 1;
                 } else {
-                    self.pending = Some((foot, local, world_xy));
+                    let at = if self.crossing && foot != self.anchor_foot {
+                        self.changeover(rot, &feet, foot, local).unwrap_or(world_xy)
+                    } else {
+                        world_xy
+                    };
+                    self.pending = Some((foot, local, at));
                     self.pending_ticks = 1;
                 }
-                if self.pending_ticks >= SWITCH_CONFIRM_TICKS {
+                if self.pending_ticks >= self.confirm_ticks {
                     let (foot, local, world_xy) = self.pending.take().expect("just matched");
                     self.anchor_foot = foot;
                     self.anchor_local = local;
@@ -172,6 +274,87 @@ impl Odometry {
         }
 
         self.yaw = rot.yaw();
+        if self.bridge > 0 && !first {
+            self.bridge_foot_change(before, anchor_before);
+        }
+        self.prev = Some((feet, rot, self.position));
+    }
+
+    /// [`Self::with_bridge`]: this tick's move kept as a stance tick, or replaced by the mean of
+    /// the last ones when a foot change is under way.
+    fn bridge_foot_change(&mut self, before: [f64; 3], anchor_before: usize) {
+        let (s, c) = self.yaw.sin_cos();
+        let d = [self.position[0] - before[0], self.position[1] - before[1]];
+        let own = [d[0] * c + d[1] * s, -d[0] * s + d[1] * c];
+        let changing = self.anchor_foot != anchor_before
+            || self
+                .pending
+                .is_some_and(|(foot, _, _)| foot != self.anchor_foot);
+        if !changing {
+            self.stance.push_back(own);
+            while self.stance.len() > self.bridge {
+                self.stance.pop_front();
+            }
+            return;
+        }
+        if self.stance.len() < self.bridge {
+            return;
+        }
+        let n = self.stance.len() as f64;
+        let g = self.bridge_gain / n;
+        let mean = self
+            .stance
+            .iter()
+            .fold([0.0, 0.0], |a, v| [a[0] + v[0] * g, a[1] + v[1] * g]);
+        let want = [mean[0] * c - mean[1] * s, mean[0] * s + mean[1] * c];
+        // Move the anchor with the trunk, so the stance that follows carries on from here.
+        for k in 0..2 {
+            let shift = want[k] - d[k];
+            self.position[k] += shift;
+            self.anchor_xy[k] += shift;
+        }
+        if let Some((_, _, xy)) = self.pending.as_mut() {
+            xy[0] += want[0] - d[0];
+            xy[1] += want[1] - d[1];
+        }
+    }
+
+    /// Where `local` on `foot` was, in the world as estimated, at the moment its height crossed
+    /// the anchor foot's lowest point between the last sample and this one. `None` when there is
+    /// no last sample or no crossing in between (it was already lower, or a glitch).
+    fn changeover(
+        &self,
+        rot: Quat,
+        feet: &[Pose; 2],
+        foot: usize,
+        local: [f64; 3],
+    ) -> Option<[f64; 2]> {
+        let (prev_feet, prev_rot, prev_position) = self.prev.as_ref()?;
+        let place = |feet: &[Pose; 2], rot: Quat, position: &[f64; 3], f: usize, c: [f64; 3]| {
+            let p = rot.rotate(feet[f].transform_point(c));
+            [position[0] + p[0], position[1] + p[1], position[2] + p[2]]
+        };
+        // How far the corner sits above the anchor foot's lowest point, then and now.
+        let gap = |feet: &[Pose; 2], rot: Quat, position: &[f64; 3]| {
+            let lowest = self
+                .anchors
+                .foot(self.anchor_foot)
+                .iter()
+                .map(|&c| place(feet, rot, position, self.anchor_foot, c)[2])
+                .fold(f64::INFINITY, f64::min);
+            place(feet, rot, position, foot, local)[2] - lowest
+        };
+        let (before, now) = (
+            gap(prev_feet, *prev_rot, prev_position),
+            gap(feet, rot, &self.position),
+        );
+        if !(before > 0.0 && now < 0.0) {
+            return None;
+        }
+        let u = before / (before - now);
+        let a = place(prev_feet, *prev_rot, prev_position, foot, local);
+        let b = place(feet, rot, &self.position, foot, local);
+        Some([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])])
     }
 
     /// Trunk position in the world frame, metres. Z is height above the ground
@@ -196,6 +379,21 @@ impl Odometry {
         self.anchor_foot
     }
 
+    /// Each foot site's position in the world for the pose last given to [`Self::update`], left
+    /// then right. For benches: two feet both on the ground and moving apart is a foot sliding.
+    pub fn foot_positions(&self, quat_wxyz: [f64; 4]) -> [[f64; 3]; 2] {
+        let [w, x, y, z] = quat_wxyz;
+        let rot = Quat::new(w, x, y, z).normalized();
+        [LEFT, RIGHT].map(|foot| {
+            let p = rot.rotate(self.model.site_pose(self.feet[foot], &self.angles).pos);
+            [
+                self.position[0] + p[0],
+                self.position[1] + p[1],
+                self.position[2] + p[2],
+            ]
+        })
+    }
+
     /// Trunk position from the anchor: the contact point sits at
     /// (`anchor_xy`, 0), the trunk is minus the world-rotated trunk→contact
     /// vector away from it.
@@ -212,7 +410,7 @@ impl Odometry {
     /// The lowest sole corner below the switch threshold, if any, with its
     /// current world X/Y.
     fn lowest_corner(&self, rot: Quat, feet: &[Pose; 2]) -> Option<(usize, [f64; 3], [f64; 2])> {
-        let mut lowest = -SWITCH_MARGIN;
+        let mut lowest = -self.switch_margin;
         let mut best = None;
         for foot in [LEFT, RIGHT] {
             for &corner in self.anchors.foot(foot) {
@@ -437,5 +635,60 @@ mod tests {
             "a 0.2 rad hip sweep moved the trunk only {moved} m"
         );
         assert!(last.iter().all(|v| v.is_finite()));
+    }
+    /// The reference wiggle of [`dump_reference_trajectory`]: legs swinging, the trunk rolling,
+    /// the anchor changing feet.
+    fn wiggle(odo: &mut Odometry, ticks: usize) -> Vec<[f64; 3]> {
+        let mut joints = [0.0; JOINT_NAMES.len()];
+        (0..ticks)
+            .map(|i| {
+                let t = i as f64;
+                joints[1] = 0.15 * (0.05 * t).sin();
+                joints[2] = 0.30 * (0.07 * t).sin();
+                joints[3] = 0.20 * (0.07 * t).cos();
+                joints[12] = 0.30 * (0.07 * t).cos();
+                joints[13] = 0.20 * (0.07 * t).sin();
+                odo.update(&joints, roll_quat(0.10 * (0.05 * t).sin()));
+                odo.position()
+            })
+            .collect()
+    }
+
+    /// Off, the bridge and the crossing are not there: the estimator is the one upstream ships.
+    #[test]
+    fn the_bridge_and_the_crossing_are_off_by_default() {
+        let plain = wiggle(&mut Odometry::alpha(), 400);
+        let off = wiggle(
+            &mut Odometry::alpha().with_bridge(0).with_crossing(false),
+            400,
+        );
+        assert_eq!(plain, off);
+        let on = wiggle(&mut Odometry::alpha().with_bridge(4), 400);
+        assert_ne!(plain, on, "the wiggle changes feet; the bridge should show");
+    }
+
+    /// A robot standing still has no stance velocity to carry anywhere.
+    #[test]
+    fn the_bridge_leaves_a_standing_robot_where_it_is() {
+        let mut odo = Odometry::alpha().with_bridge(4);
+        let joints = [0.0; JOINT_NAMES.len()];
+        for i in 0..400 {
+            // The trunk rocking a little from foot to foot, as a stand policy does: the anchor
+            // changes feet and nothing travels.
+            odo.update(&joints, roll_quat(0.02 * (0.3 * f64::from(i)).sin()));
+        }
+        let [x, y, _] = odo.position();
+        assert!(x.abs() < 2e-3 && y.abs() < 2e-3, "wandered to ({x}, {y})");
+    }
+
+    /// Bridging replaces a tick's move with the stance's; it must never make the estimate jump.
+    #[test]
+    fn the_bridge_keeps_the_estimate_continuous() {
+        let track = wiggle(&mut Odometry::alpha().with_bridge(4), 400);
+        for pair in track.windows(2) {
+            let step = (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            assert!(step < 0.02, "a tick moved the trunk {step} m");
+            assert!(pair[1].iter().all(|v| v.is_finite()));
+        }
     }
 }
