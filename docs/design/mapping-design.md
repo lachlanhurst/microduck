@@ -193,6 +193,29 @@ with an earlier stop's; two consistent hypotheses — both stops seeing the same
 waiting. On the ground-truth session this turned two "ambiguous" refusals of the right answer
 into a join 23 s sooner.
 
+**The agreeing stops can be asked to be different looks, and more than two** (`reloc_apart_m`,
+`reloc_apart_rad`, `reloc_confirm_stops`; off as shipped). A stop longer than `max_frames` is cut
+into two keyframes of one view, and the second agrees with whatever the first found: a lost robot
+left standing half a minute joined the map on one look, in the wrong place (Dukki, 2026-12-06).
+With the first two set, a candidate is confirmed only by a stop that far away or turned that far.
+Measured on four of that robot's recordings with `examples/reloc_bench` — the map built from every
+other stop, a lost robot shown the rest — 4 of 36 first joins were wrong as shipped and none with
+stops apart. One stop's own best place was right 97 % of the time where the map had a stop near
+it, and wrong 28 % of the time where it did not. In the simulated rooms every wrong join left is a
+half turn out: the far corner of a room that is nearly its own mirror image, which no number of
+agreeing stops tells apart.
+
+**A whole-map join can be put on probation** (`reloc_probation_stops`; off as shipped). Until that
+many later stops, each a different look, are believed against the map *as it was before the join*,
+the join can be undone: by `reloc_probation_strikes` stops the old map wants well away from where
+the join has them, or by `reloc_probation_patience` stops going by with nothing to bear it out.
+The island comes back out of the map, the robot is lost again, and that place is not offered a
+second time. On probation a believed match may move the stop as far as a join can be out by its
+own making, or a right join a few degrees out is refused at every stop after it. Being picked up
+ends a probation the same way. On the recordings it undid 2 of 38 right joins and about half of
+those the reference called wrong; the rest of those the map itself went on to bear out. A join on
+probation is not marked in the saved map: a restart keeps it.
+
 **Pinned means pinned in metres and degrees.** A relocalization is believed when its position is
 pinned to `reloc_max_sigma_xy_m` and its heading either to `reloc_max_sigma_yaw_rad` by the scan or
 by a window already that narrow (`reloc_yaw_prior_rad`): the gyro holds heading through a carry, so

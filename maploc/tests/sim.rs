@@ -326,6 +326,209 @@ fn standing_long_in_one_place_does_not_confirm_itself_when_stops_must_be_apart()
     assert!(e < RELOC_M && a < RELOC_DEG, "{e:.3} m {a:.1}°");
 }
 
+/// Stops about the middle of the room, each a stride from the last: what a lost robot looking
+/// for itself does, for as long as it takes.
+fn look_about() -> Vec<Step> {
+    let mut v = Vec::new();
+    for p in [
+        [2.5, 1.2],
+        [2.0, 1.0],
+        [1.5, 1.2],
+        [1.2, 1.8],
+        [1.5, 2.3],
+        [2.0, 2.0],
+        [2.2, 1.2],
+        [1.6, 0.9],
+        [1.1, 1.3],
+        [1.3, 2.1],
+    ] {
+        v.push(Step::Walk { to: p });
+        v.push(Step::Stop {
+            secs: 4.0,
+            sweep: true,
+        });
+    }
+    v
+}
+
+fn count(events: &[Event], which: fn(&Event) -> bool) -> usize {
+    events.iter().filter(|e| which(e)).count()
+}
+
+/// Asked for three stops to agree, a whole-map search joins after three, not two — and in the
+/// right place.
+#[test]
+fn a_whole_map_join_can_be_made_to_wait_for_a_third_stop() {
+    let r = mapped_room();
+    let moved = Pose2::new(2.8, 1.2, -2.5);
+    let apart = MapperConfig {
+        reloc_apart_m: 0.25,
+        reloc_apart_rad: 1.0,
+        ..MapperConfig::default()
+    };
+    let (mapper, robot) = reboot_with(apart.clone(), &r, moved);
+    let two = run(mapper, robot, &look_about());
+    let n2 = relocalized_after(&two.events).expect("two stops: never relocalized");
+
+    let (mapper, robot) = reboot_with(
+        MapperConfig {
+            reloc_confirm_stops: 3,
+            reloc_candidates: 8,
+            ..apart
+        },
+        &r,
+        moved,
+    );
+    let three = run(mapper, robot, &look_about());
+    let n3 = relocalized_after(&three.events).expect("three stops: never relocalized");
+    assert!(n3 >= 3, "joined after {n3} stops with three asked for");
+    assert!(n3 > n2, "{n3} stops with three asked for, {n2} with two");
+    assert!(
+        three.events.iter().any(|e| matches!(
+            e,
+            Event::Searched { outcome, .. } if outcome.contains("more must")
+        )),
+        "and the log says what it is waiting for"
+    );
+    let (e, a) = err(three.mapper.pose().unwrap(), three.robot.truth);
+    assert!(e < RELOC_M && a < RELOC_DEG, "{e:.3} m {a:.1}°");
+}
+
+/// A whole-map join on probation is borne out by the stops after it, where it was right: it
+/// stays, and the mapper says so.
+#[test]
+fn a_right_join_comes_through_its_probation() {
+    let r = mapped_room();
+    let moved = Pose2::new(2.8, 1.2, -2.5);
+    let cfg = MapperConfig {
+        reloc_apart_m: 0.25,
+        reloc_apart_rad: 1.0,
+        reloc_probation_stops: 2,
+        ..MapperConfig::default()
+    };
+    let (mapper, robot) = reboot_with(cfg, &r, moved);
+    let run = run(mapper, robot, &look_about());
+    assert_eq!(
+        count(&run.events, |e| matches!(e, Event::Relocalized { .. })),
+        1
+    );
+    assert_eq!(
+        count(&run.events, |e| matches!(
+            e,
+            Event::RelocalizationConfirmed { .. }
+        )),
+        1,
+        "borne out"
+    );
+    assert_eq!(
+        count(&run.events, |e| matches!(
+            e,
+            Event::RelocalizationUndone { .. }
+        )),
+        0
+    );
+    let (e, a) = err(run.mapper.pose().unwrap(), run.robot.truth);
+    assert!(e < RELOC_M && a < RELOC_DEG, "{e:.3} m {a:.1}°");
+}
+
+/// A join that is not borne out is undone: the island comes back out of the map, which is left
+/// as it was; the robot is lost again; and the place it was joined at is not taken a second
+/// time. Here nothing could bear it out — more believed stops are asked for than the patience
+/// allows — so it is the undoing itself that is on show, on a join that happened to be right.
+#[test]
+fn a_join_not_borne_out_is_undone_and_not_taken_again() {
+    let r = mapped_room();
+    let before = r.mapper.counts().0;
+    let moved = Pose2::new(2.8, 1.2, -2.5);
+    let cfg = MapperConfig {
+        reloc_apart_m: 0.25,
+        reloc_apart_rad: 1.0,
+        reloc_probation_stops: 99,
+        reloc_probation_patience: 2,
+        ..MapperConfig::default()
+    };
+    let (mapper, robot) = reboot_with(cfg, &r, moved);
+    let run = run(mapper, robot, &look_about());
+    let joined = run
+        .events
+        .iter()
+        .position(|e| matches!(e, Event::Relocalized { .. }))
+        .expect("never relocalized");
+    let undone = run
+        .events
+        .iter()
+        .position(|e| matches!(e, Event::RelocalizationUndone { .. }))
+        .expect("the join was never undone");
+    assert!(undone > joined);
+    assert!(
+        matches!(
+            run.events[undone],
+            Event::RelocalizationUndone { stops: 2, .. }
+        ),
+        "after the two stops its patience allows: {:?}",
+        run.events[undone]
+    );
+    // Not joined there again, and told why.
+    assert!(
+        !run.events[undone..]
+            .iter()
+            .any(|e| matches!(e, Event::Relocalized { .. })),
+        "the same place was taken twice"
+    );
+    assert!(
+        run.events[undone..].iter().any(|e| matches!(
+            e,
+            Event::Searched { outcome, .. } if outcome.contains("joined at before")
+        )),
+        "the search says why it will not have that place"
+    );
+    assert!(run.mapper.lost().is_some(), "lost again");
+    // The map is what it was: the island's stops are on their own again.
+    let (in_map, outside) = run.mapper.counts();
+    assert_eq!(in_map, before, "the map has its own stops and no others");
+    assert!(
+        outside >= 3,
+        "and the island is still there: {outside} stops"
+    );
+}
+
+/// Picked up and carried while a join is still on probation: the join is not kept on trust.
+#[test]
+fn a_join_on_probation_does_not_survive_a_carry() {
+    let r = mapped_room();
+    let before = r.mapper.counts().0;
+    let moved = Pose2::new(2.8, 1.2, -2.5);
+    let cfg = MapperConfig {
+        reloc_apart_m: 0.25,
+        reloc_apart_rad: 1.0,
+        reloc_probation_stops: 99,
+        reloc_probation_patience: 99,
+        ..MapperConfig::default()
+    };
+    let (mapper, robot) = reboot_with(cfg, &r, moved);
+    let mut run = run(mapper, robot, &look_about()[..8]);
+    assert!(
+        relocalized_after(&run.events).is_some(),
+        "never relocalized"
+    );
+    assert!(run.mapper.pose().is_some(), "tracking, on probation");
+    continue_run(
+        &mut run,
+        &[Step::Carry {
+            to: Pose2::new(1.2, 2.2, 0.4),
+        }],
+    );
+    assert_eq!(
+        count(&run.events, |e| matches!(
+            e,
+            Event::RelocalizationUndone { .. }
+        )),
+        1
+    );
+    assert!(run.mapper.lost().is_some());
+    assert_eq!(run.mapper.counts().0, before, "the map is as it was");
+}
+
 #[test]
 fn a_low_box_is_on_the_map_and_a_table_top_is_not() {
     let r = mapped_room();

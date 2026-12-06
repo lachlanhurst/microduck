@@ -415,5 +415,22 @@ fn log_event(e: &Event) {
         Event::EdgeRejected { kind, from, to } => {
             tracing::info!(?kind, from, to, "edge rejected by the optimized map")
         }
+        Event::RelocalizationConfirmed { node, stops } => tracing::info!(
+            node,
+            stops,
+            "relocalization borne out by the stops after it"
+        ),
+        Event::RelocalizationUndone {
+            node,
+            stops,
+            believed,
+            refused,
+        } => tracing::warn!(
+            node,
+            stops,
+            believed,
+            refused,
+            "relocalization undone: the stops after it did not bear it out"
+        ),
     }
 }

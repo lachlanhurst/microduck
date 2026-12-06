@@ -140,6 +140,8 @@ fn kind(e: &Event) -> &'static str {
         Event::Relocalized { .. } => "relocalized",
         Event::EdgeRejected { .. } => "edge_rejected",
         Event::Searched { .. } => "searched",
+        Event::RelocalizationConfirmed { .. } => "relocalization_confirmed",
+        Event::RelocalizationUndone { .. } => "relocalization_undone",
     }
 }
 
@@ -310,7 +312,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Event::Discarded { .. } => discarded += 1,
                 Event::Covered { .. } => covered += 1,
                 Event::MapRestarted { .. } => {}
-                Event::Searched { .. } | Event::Bumped { .. } => {}
+                Event::Searched { .. }
+                | Event::Bumped { .. }
+                | Event::RelocalizationConfirmed { .. }
+                | Event::RelocalizationUndone { .. } => {}
             }
             if !quiet {
                 println!("{ev:?}");

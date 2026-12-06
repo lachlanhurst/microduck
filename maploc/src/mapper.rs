@@ -176,6 +176,29 @@ pub struct MapperConfig {
     /// elsewhere to confirm it.
     pub reloc_apart_m: f64,
     pub reloc_apart_rad: f64,
+    /// How many stops must agree before a search of the whole map is believed, this stop
+    /// included, each a different look by `reloc_apart_*`. Two is the mapper as shipped. One
+    /// view of an indoor map is often not enough to say where it is — a corner and a length of
+    /// wall fit several rooms — and two that agree can still both be wrong; three seldom are. It
+    /// costs a stop. Searches around a place already known (after a sit, a fall, a reboot's
+    /// first stop) keep to two: their window is what makes them safe.
+    pub reloc_confirm_stops: usize,
+    /// After a whole-map join, the join is on probation until this many later stops, each a
+    /// different look, are believed against the map *as it was before the join* — the island's
+    /// own stops cannot vouch for it. Zero, the default, is no probation: a join is final.
+    pub reloc_probation_stops: usize,
+    /// ...and it is undone when this many stops tell against it first: refused where the old
+    /// map knows at least half of what they see (`contradiction_known_frac`), wanting to be
+    /// more than [`PROBATION_OUT_M`] or [`PROBATION_OUT_RAD`] from where the join has them.
+    pub reloc_probation_strikes: usize,
+    /// ...or when this many stops have gone by and it is still not borne out. A right join
+    /// is believed at about seven stops in ten (measured on Dukki's recordings, against a map
+    /// of other standpoints), a wrong one at one or two, and mostly it is not contradicted
+    /// either: it sits where the map knows little. So what undoes a wrong join is that nothing
+    /// bears it out. The island comes back out of the map, the robot is lost again, and that
+    /// place is not offered a second time. A right join walked straight off the map is undone
+    /// too, and found again when the robot comes back.
+    pub reloc_probation_patience: usize,
     /// After a carry, how far the gyro's heading is trusted.
     pub carry_yaw_tol_rad: f64,
     /// A pick-up shorter than this is not a carry. On the robot it is a stumble — the pick-up
@@ -287,6 +310,10 @@ impl Default for MapperConfig {
             agree_rad: 4f64.to_radians(),
             reloc_apart_m: 0.0,
             reloc_apart_rad: 0.0,
+            reloc_confirm_stops: 2,
+            reloc_probation_stops: 0,
+            reloc_probation_strikes: 2,
+            reloc_probation_patience: 6,
             carry_yaw_tol_rad: 8f64.to_radians(),
             // Measured on both ground-truth sessions: every bump was held 0.4 s and moved the
             // robot ≤ 39 cm, every carry 1.5–2.2 s and ≥ 1.2 m. At 2 s a quick 1.25 m carry passed
@@ -416,6 +443,21 @@ pub enum Event {
         pose: Pose2,
         after_keyframes: usize,
     },
+    /// A whole-map join came through its probation: `stops` later stops were believed against
+    /// the map as it was before it.
+    RelocalizationConfirmed {
+        node: usize,
+        stops: usize,
+    },
+    /// A whole-map join did not: the stops after it were refused where the old map knows what
+    /// they should see. The island is out of the map again and the robot is lost.
+    RelocalizationUndone {
+        node: usize,
+        /// Stops since the join, and those of them believed and those that told against it.
+        stops: usize,
+        believed: usize,
+        refused: usize,
+    },
     /// The map was replaced: too young to be searched for when the robot went lost, or outgrown
     /// by the island the robot built since. `kept` keyframes of the island start the new map.
     MapRestarted {
@@ -456,6 +498,23 @@ pub struct MatchSummary {
     pub sigma: [f64; 3],
 }
 
+/// A whole-map join that later stops have yet to bear out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Probation {
+    /// The joined island's first node: it and every node after it are what is on trial, and
+    /// what a stop on probation is *not* matched against.
+    first: usize,
+    /// The map-from-odometry transform the join put the island at.
+    implied: Pose2,
+    /// The odometry pose of the last stop that counted, so the next is a different look.
+    last: Pose2,
+    /// Stops counted since the join, and those of them believed against the old map and
+    /// those that told against the join.
+    stops: usize,
+    believed: usize,
+    refused: usize,
+}
+
 /// A wide match waiting for the next stop to agree with it.
 #[derive(Debug, Clone)]
 struct Pending {
@@ -478,6 +537,12 @@ pub struct Session {
 }
 
 pub const SESSION_VERSION: u32 = 1;
+
+/// A stop on probation tells against the join when the old map wants it this far from where
+/// the join has it. Measured on Dukki's recordings: refused stops after a right join want a
+/// median 0.10 m (three in four under 0.17 m) and 6°; after a wrong one, 0.41 m and 12°.
+pub const PROBATION_OUT_M: f64 = 0.25;
+pub const PROBATION_OUT_RAD: f64 = 0.14;
 
 pub struct Mapper {
     cfg: MapperConfig,
@@ -529,6 +594,11 @@ pub struct Mapper {
     /// The island's latest relocalization candidates, newest last — a few, so one wrong
     /// candidate between two right ones does not stop them agreeing.
     pending_reloc: Vec<Pending>,
+    /// The whole-map join on probation, if one is.
+    probation: Option<Probation>,
+    /// Where this island was joined before and the join undone, as map-from-odometry
+    /// transforms: not offered again while the island lasts.
+    refuted: Vec<Pose2>,
     lost_keyframes: usize,
     last_pose: Option<Pose2>,
     flags: (bool, bool),
@@ -578,6 +648,8 @@ impl Mapper {
             suspect: None,
             pending_loop: None,
             pending_reloc: Vec::new(),
+            probation: None,
+            refuted: Vec::new(),
             lost_keyframes: 0,
             last_pose: None,
             flags: (false, false),
@@ -950,6 +1022,10 @@ impl Mapper {
     }
 
     fn break_chain(&mut self, cause: LostCause) {
+        // A join still on probation is not kept on trust: what would have borne it out is the
+        // stops this ends. Out it comes, and the search starts again from nothing.
+        self.undo_join();
+        self.refuted.clear();
         self.builder = None;
         self.trailing = None;
         self.motion_buf.clear();
@@ -1088,13 +1164,16 @@ impl Mapper {
         let predicted = map_from_odom.compose(kf.odom);
         let main = self.main_island();
 
-        // The map around the prediction, and where in it this stop fits.
+        // The map around the prediction, and where in it this stop fits. On probation after a
+        // whole-map join, that is the map as it was before the join: the island's own stops sit
+        // wherever the join put them and would agree with it, right or wrong.
+        let on_trial = self.probation.map(|p| p.first);
         let local = self.nearby(
             main,
             predicted,
             self.cfg.local_radius_m,
             self.cfg.local_max_keyframes,
-            &|_| false,
+            &|i| on_trial.is_some_and(|first| i >= first),
         );
         // A window three odometry-σ wide since the last match that pinned each direction —
         // never narrower than a few times the precision a match can reach, or a flat direction
@@ -1124,6 +1203,19 @@ impl Mapper {
             .field_of(&local)
             .and_then(|f| match_local(&f, &kf, win, &self.cfg.matcher).map(|m| (m, f)));
 
+        // How far a believed match may move the stop. On probation that is at least as far as a
+        // join can be out by its own making — two stops' places agreeing to `agree_m` and a
+        // search that steps 2° — or a right join a few degrees out is refused at every stop
+        // after it (measured: four in a row wanting 6° with nine tenths of the scan on walls).
+        let (mut limit_m, mut limit_rad) = (
+            self.cfg.track_max_correction_m
+                + self.cfg.track_correction_per_m * self.path_since_match,
+            self.cfg.track_max_correction_rad,
+        );
+        if self.probation.is_some() {
+            limit_m = limit_m.max(PROBATION_OUT_M);
+            limit_rad = limit_rad.max(PROBATION_OUT_RAD);
+        }
         let good = m.as_ref().is_some_and(|(m, _)| {
             m.n_points >= self.cfg.min_match_points
                 && m.known_frac >= self.cfg.min_known_frac
@@ -1132,10 +1224,7 @@ impl Mapper {
                 && m.rank > 0
                 && {
                     let c = predicted.between(m.pose);
-                    c.x.hypot(c.y)
-                        <= self.cfg.track_max_correction_m
-                            + self.cfg.track_correction_per_m * self.path_since_match
-                        && c.yaw.abs() <= self.cfg.track_max_correction_rad
+                    c.x.hypot(c.y) <= limit_m && c.yaw.abs() <= limit_rad
                 }
         });
         let contradicts = m.as_ref().is_some_and(|(m, _)| {
@@ -1144,6 +1233,47 @@ impl Mapper {
                 && (m.hit_frac < self.cfg.contradiction_hit_frac
                     || m.conflict_frac > 2.0 * self.cfg.max_conflict)
         });
+
+        // Probation: each stop that is a different look from the last one counted bears the
+        // join out (believed against the old map), tells against it (the old map knows the
+        // place and wants the stop well away from where the join has it), or says neither.
+        if let Some(mut p) = self.probation
+            && self.apart_poses(p.last, kf.odom)
+        {
+            let against = m.as_ref().is_some_and(|(m, _)| {
+                let c = predicted.between(m.pose);
+                m.n_points >= self.cfg.min_match_points
+                    && m.known_frac >= self.cfg.contradiction_known_frac
+                    && (c.x.hypot(c.y) > PROBATION_OUT_M || c.yaw.abs() > PROBATION_OUT_RAD)
+            });
+            p.last = kf.odom;
+            p.stops += 1;
+            if good {
+                p.believed += 1;
+            } else if against {
+                p.refused += 1;
+            }
+            self.probation = Some(p);
+            if p.believed >= self.cfg.reloc_probation_stops {
+                self.probation = None;
+                self.refuted.clear();
+                self.events.push(Event::RelocalizationConfirmed {
+                    node: self.keyframes.len(),
+                    stops: p.stops,
+                });
+            } else if p.refused >= self.cfg.reloc_probation_strikes.max(1)
+                || p.stops >= self.cfg.reloc_probation_patience.max(1)
+            {
+                self.undo_join();
+                // Lost again: the stop held out as a suspect, if any, and this one carry the
+                // island on.
+                if let Some(prev) = self.suspect.take() {
+                    self.search(prev, LostCause::Contradiction, self.hint());
+                }
+                self.search(kf, LostCause::Contradiction, self.hint());
+                return;
+            }
+        }
 
         if contradicts {
             self.contradictions += 1;
@@ -1320,6 +1450,8 @@ impl Mapper {
         self.suspect = None;
         self.pending_loop = None;
         self.pending_reloc.clear();
+        self.probation = None;
+        self.refuted.clear();
         self.contradictions = 0;
         self.lost_keyframes = 0;
         self.since_full = 0;
@@ -1434,13 +1566,47 @@ impl Mapper {
     /// `reloc_apart_*` asks: far enough apart, or turned far enough from each other, by the
     /// odometry they share. Always, when neither is set.
     fn apart(&self, a: usize, b: usize) -> bool {
+        self.apart_poses(self.keyframes[a].odom, self.keyframes[b].odom)
+    }
+
+    /// The same, for two odometry poses.
+    fn apart_poses(&self, pa: Pose2, pb: Pose2) -> bool {
         let c = &self.cfg;
         if c.reloc_apart_m <= 0.0 && c.reloc_apart_rad <= 0.0 {
             return true;
         }
-        let (pa, pb) = (self.keyframes[a].odom, self.keyframes[b].odom);
         (c.reloc_apart_m > 0.0 && pa.dist(pb) >= c.reloc_apart_m)
             || (c.reloc_apart_rad > 0.0 && wrap(pa.yaw - pb.yaw).abs() >= c.reloc_apart_rad)
+    }
+
+    /// Take a join that is on probation back out of the map: the island's nodes return to
+    /// their own (odometry) frame as a piece of their own, every edge between them and the map
+    /// goes, and the robot is lost. Where the join put the island is remembered, so the same
+    /// answer is not taken twice. Nothing to do when no join is on probation.
+    fn undo_join(&mut self) {
+        let Some(p) = self.probation.take() else {
+            return;
+        };
+        self.graph
+            .edges
+            .retain(|e| (e.from >= p.first) == (e.to >= p.first));
+        for i in p.first..self.keyframes.len() {
+            self.graph.nodes[i] = self.keyframes[i].odom;
+            self.graph.fixed[i] = false;
+        }
+        self.pending_reloc.clear();
+        self.pending_loop = None;
+        self.contradictions = 0;
+        self.refuted.push(p.implied);
+        // Names the piece an island again, holds its oldest node, and says the robot is lost.
+        self.repair_components();
+        self.lost_keyframes = self.keyframes.len() - p.first;
+        self.events.push(Event::RelocalizationUndone {
+            node: self.keyframes.len().saturating_sub(1),
+            stops: p.stops,
+            believed: p.believed,
+            refused: p.refused,
+        });
     }
 
     /// True when it closed a loop.
@@ -1885,6 +2051,7 @@ impl Mapper {
             }
             return false;
         }
+        let offered = hyps.len();
         let these: Vec<Pending> = hyps
             .into_iter()
             .map(|m| Pending {
@@ -1893,41 +2060,83 @@ impl Mapper {
                 ref_node: self.nearby(main, m.pose, f64::INFINITY, 1, &|_| false)[0],
                 m,
             })
+            // Not where this island was joined before and the join undone.
+            .filter(|p| !self.refuted.iter().any(|r| self.agrees(*r, p.implied)))
             .collect();
+        if these.is_empty() {
+            self.events.push(searched(
+                Some(w.best.pose),
+                format!(
+                    "refused — {} it was joined at before, and the stops after did not bear it out",
+                    if offered == 1 { "the place" } else { "places" }
+                ),
+            ));
+            return false;
+        }
         let found = Some(these[0].m.pose);
+        // A search of the whole map asks for more agreement than one around a known place.
+        let wide = matches!(scope, "anywhere" | "heading");
+        let need = if wide {
+            self.cfg.reloc_confirm_stops.max(2)
+        } else {
+            2
+        };
         // Candidates from another island describe another odometry frame: drop them.
         self.pending_reloc.retain(|p| self.island[p.node] == isl);
-        // Which of this stop's hypotheses an earlier stop agrees with.
-        let mut agreeing: Vec<(usize, usize)> = Vec::new();
+        // For each of this stop's hypotheses, the earlier stops that back it, newest first:
+        // they agree, and each is a different look from this stop and from the others.
+        let mut backing: Vec<Vec<usize>> = vec![Vec::new(); these.len()];
         // An earlier stop that agrees but was made from this same place: one look, seen twice.
         let mut same_place = false;
         for (h, this) in these.iter().enumerate() {
-            for (i, p) in self.pending_reloc.iter().enumerate() {
-                if p.node != node && self.agrees(p.implied, this.implied) {
-                    if self.apart(p.node, node) {
-                        agreeing.push((h, i));
-                    } else {
-                        same_place = true;
-                    }
+            for (i, p) in self.pending_reloc.iter().enumerate().rev() {
+                if p.node == node || !self.agrees(p.implied, this.implied) {
+                    continue;
+                }
+                if !self.apart(p.node, node) {
+                    same_place = true;
+                } else if backing[h].iter().all(|&j| {
+                    let other = self.pending_reloc[j].node;
+                    other != p.node && self.apart(other, p.node)
+                }) {
+                    backing[h].push(i);
                 }
             }
         }
-        let mut hs: Vec<usize> = agreeing.iter().map(|&(h, _)| h).collect();
-        hs.dedup();
-        if hs.len() == 1 {
-            let (h, i) = *agreeing.iter().rev().find(|&&(h, _)| h == hs[0]).unwrap();
-            let prev = self.pending_reloc.remove(i);
+        let hs: Vec<usize> = (0..these.len())
+            .filter(|&h| !backing[h].is_empty())
+            .collect();
+        if hs.len() == 1 && backing[hs[0]].len() + 1 >= need {
+            let h = hs[0];
+            let newest = self.pending_reloc[backing[h][0]].node;
+            // Out of the pending list highest index first, so the others stay where they are;
+            // then oldest first for the join.
+            let mut take = backing[h].clone();
+            take.sort_unstable_by(|a, b| b.cmp(a));
+            let mut matches: Vec<Pending> = take
+                .into_iter()
+                .map(|i| self.pending_reloc.remove(i))
+                .collect();
+            matches.reverse();
             let this = these.into_iter().nth(h).unwrap();
             let implied = this.implied;
             self.pending_reloc.clear();
             self.events.push(searched(
                 Some(this.m.pose),
-                format!(
-                    "agrees with the stop {} back — joining the map",
-                    node.saturating_sub(prev.node)
-                ),
+                if matches.len() == 1 {
+                    format!(
+                        "agrees with the stop {} back — joining the map",
+                        node.saturating_sub(newest)
+                    )
+                } else {
+                    format!(
+                        "agrees with {} earlier stops — joining the map",
+                        matches.len()
+                    )
+                },
             ));
-            self.join(isl, implied, &[prev, this]);
+            matches.push(this);
+            self.join(isl, implied, &matches, wide);
         } else {
             let k = these.len();
             let margin = w.margin;
@@ -1935,6 +2144,12 @@ impl Mapper {
                 format!(
                     "{} of its {k} places agree with earlier stops — still ambiguous",
                     hs.len()
+                )
+            } else if hs.len() == 1 {
+                let have = backing[hs[0]].len() + 1;
+                format!(
+                    "{have} stops agree — {} more must before the map is joined",
+                    need - have
                 )
             } else if k > 1 {
                 format!(
@@ -1973,8 +2188,11 @@ impl Mapper {
 
     /// Attach an island to the map: move its nodes into the map frame, link the matched stops,
     /// and resume tracking from its newest stop.
-    fn join(&mut self, isl: u32, map_from_island: Pose2, matches: &[Pending]) {
+    fn join(&mut self, isl: u32, map_from_island: Pose2, matches: &[Pending], wide: bool) {
         let main = self.main_island();
+        let first = (0..self.keyframes.len())
+            .find(|&i| self.island[i] == isl)
+            .unwrap_or(0);
         for i in 0..self.keyframes.len() {
             if self.island[i] == isl {
                 self.island[i] = main;
@@ -1995,13 +2213,29 @@ impl Mapper {
         let node = matches.last().expect("two matches").node;
         self.optimize();
         if self.island[node] != main {
-            // The optimized map refused the match edges: not relocalized after all.
+            // The optimized map refused the match edges: not relocalized after all. The island
+            // is an island again, and an island's poses are its odometry's.
+            let back = self.island[node];
+            for i in first..self.keyframes.len() {
+                if self.island[i] == back {
+                    self.graph.nodes[i] = self.keyframes[i].odom;
+                }
+            }
             return;
         }
         let pose = self.graph.nodes[node];
         self.loc = Loc::Tracking {
             map_from_odom: pose.compose(self.keyframes[node].odom.inverse()),
         };
+        // A join made on a search of the whole map is borne out by what comes after, or undone.
+        self.probation = (wide && self.cfg.reloc_probation_stops > 0).then(|| Probation {
+            first,
+            implied: map_from_island,
+            last: self.keyframes[node].odom,
+            stops: 0,
+            believed: 0,
+            refused: 0,
+        });
         self.path_since_match = 0.0;
         self.turn_since_yaw = 0.0;
         self.t_yaw_ns = self.keyframes[node].t_end_ns;
