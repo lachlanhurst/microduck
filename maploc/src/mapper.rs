@@ -167,6 +167,15 @@ pub struct MapperConfig {
     /// this.
     pub agree_m: f64,
     pub agree_rad: f64,
+    /// ...and, when either of these is set, only when the two stops are different looks at the
+    /// place: by odometry, this far apart or turned this far from each other. Zero, the default,
+    /// asks for neither. A robot that stands longer than `keyframe.max_frames` makes two
+    /// keyframes of one view, and the second agrees with whatever the first found — right or
+    /// wrong — so without this a long stop while lost joins the map on one look (Dukki,
+    /// 2026-12-06: a wrong join from a 20 s stop). A same-place candidate still waits for a stop
+    /// elsewhere to confirm it.
+    pub reloc_apart_m: f64,
+    pub reloc_apart_rad: f64,
     /// After a carry, how far the gyro's heading is trusted.
     pub carry_yaw_tol_rad: f64,
     /// A pick-up shorter than this is not a carry. On the robot it is a stumble — the pick-up
@@ -276,6 +285,8 @@ impl Default for MapperConfig {
             // few cm a stop; 0.15 m refused the one right join on the ground-truth set (0.19 m).
             agree_m: 0.25,
             agree_rad: 4f64.to_radians(),
+            reloc_apart_m: 0.0,
+            reloc_apart_rad: 0.0,
             carry_yaw_tol_rad: 8f64.to_radians(),
             // Measured on both ground-truth sessions: every bump was held 0.4 s and moved the
             // robot ≤ 39 cm, every carry 1.5–2.2 s and ≥ 1.2 m. At 2 s a quick 1.25 m carry passed
@@ -1419,6 +1430,19 @@ impl Mapper {
         a.dist(b) <= self.cfg.agree_m && wrap(a.yaw - b.yaw).abs() <= self.cfg.agree_rad
     }
 
+    /// Whether two stops of one island are different looks at the place, as far as
+    /// `reloc_apart_*` asks: far enough apart, or turned far enough from each other, by the
+    /// odometry they share. Always, when neither is set.
+    fn apart(&self, a: usize, b: usize) -> bool {
+        let c = &self.cfg;
+        if c.reloc_apart_m <= 0.0 && c.reloc_apart_rad <= 0.0 {
+            return true;
+        }
+        let (pa, pb) = (self.keyframes[a].odom, self.keyframes[b].odom);
+        (c.reloc_apart_m > 0.0 && pa.dist(pb) >= c.reloc_apart_m)
+            || (c.reloc_apart_rad > 0.0 && wrap(pa.yaw - pb.yaw).abs() >= c.reloc_apart_rad)
+    }
+
     /// True when it closed a loop.
     fn try_loop(&mut self, node: usize, local: &[usize]) -> bool {
         let main = self.main_island();
@@ -1875,10 +1899,16 @@ impl Mapper {
         self.pending_reloc.retain(|p| self.island[p.node] == isl);
         // Which of this stop's hypotheses an earlier stop agrees with.
         let mut agreeing: Vec<(usize, usize)> = Vec::new();
+        // An earlier stop that agrees but was made from this same place: one look, seen twice.
+        let mut same_place = false;
         for (h, this) in these.iter().enumerate() {
             for (i, p) in self.pending_reloc.iter().enumerate() {
                 if p.node != node && self.agrees(p.implied, this.implied) {
-                    agreeing.push((h, i));
+                    if self.apart(p.node, node) {
+                        agreeing.push((h, i));
+                    } else {
+                        same_place = true;
+                    }
                 }
             }
         }
@@ -1909,6 +1939,10 @@ impl Mapper {
             } else if k > 1 {
                 format!(
                     "ambiguous between {k} places (margin {margin:.1}) — a later stop must pick one"
+                )
+            } else if same_place {
+                format!(
+                    "candidate (margin {margin:.1}), as from this same place before — a stop somewhere else must agree"
                 )
             } else {
                 format!("candidate (margin {margin:.1}) — a later stop must agree")

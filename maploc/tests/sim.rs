@@ -222,9 +222,13 @@ fn a_carried_robot_finds_itself_again() {
 }
 
 fn reboot(r: &Run, truth: Pose2) -> (Mapper, Robot) {
+    reboot_with(MapperConfig::default(), r, truth)
+}
+
+fn reboot_with(cfg: MapperConfig, r: &Run, truth: Pose2) -> (Mapper, Robot) {
     let session: maploc::mapper::Session =
         serde_json::from_str(&serde_json::to_string(&r.mapper.session()).unwrap()).unwrap();
-    let mapper = Mapper::resume(MapperConfig::default(), session);
+    let mapper = Mapper::resume(cfg, session);
     let mut robot = Robot::new(living_room(), truth, realistic_drift());
     // A fresh odometry frame: wherever it boots is the origin, facing an arbitrary way.
     robot.odom = Pose2::IDENTITY;
@@ -257,6 +261,68 @@ fn after_a_power_cycle_somewhere_else_it_searches_the_whole_map() {
     let n = relocalized_after(&r2.events).expect("never relocalized after being moved while off");
     let (e, a) = err(r2.mapper.pose().unwrap(), r2.robot.truth);
     eprintln!("relocalized after {n} stops, error {e:.3} m {a:.1}°");
+    assert!(e < RELOC_M && a < RELOC_DEG, "{e:.3} m {a:.1}°");
+}
+
+/// A lost robot left standing makes several keyframes of one view — a stop is closed and a fresh
+/// one opened every `keyframe.max_frames` — and the second agrees with whatever the first found.
+/// As shipped that joins the map on one look. With `reloc_apart_m` set, the look only stays a
+/// candidate however long the robot stands, and a stop somewhere else is what confirms it.
+#[test]
+fn standing_long_in_one_place_does_not_confirm_itself_when_stops_must_be_apart() {
+    let r = mapped_room();
+    let moved = Pose2::new(2.8, 1.2, -2.5);
+    // Half a minute on the spot: three keyframes and more, all one view.
+    let long_stop = [Step::Stop {
+        secs: 32.0,
+        sweep: true,
+    }];
+    let searches = |events: &[Event]| {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Searched { .. }))
+            .count()
+    };
+
+    // As shipped: the long stop relocalizes by itself.
+    let (mapper, robot) = reboot(&r, moved);
+    let shipped = run(mapper, robot, &long_stop);
+    assert!(
+        searches(&shipped.events) >= 2,
+        "it made more than one keyframe"
+    );
+    assert!(
+        relocalized_after(&shipped.events).is_some(),
+        "the shipped mapper lets one view confirm itself"
+    );
+
+    // Asked for stops apart: it does not, and says why.
+    let cfg = MapperConfig {
+        reloc_apart_m: 0.25,
+        reloc_apart_rad: 1.0,
+        ..MapperConfig::default()
+    };
+    let (mapper, robot) = reboot_with(cfg, &r, moved);
+    let mut apart = run(mapper, robot, &long_stop);
+    assert!(searches(&apart.events) >= 2);
+    assert!(
+        relocalized_after(&apart.events).is_none(),
+        "one view, however long, is one view"
+    );
+    assert!(
+        apart.events.iter().any(|e| matches!(
+            e,
+            Event::Searched { outcome, .. } if outcome.contains("somewhere else")
+        )),
+        "and the log says what it is waiting for"
+    );
+    // Then it walks a little and stops: that confirms it, in the right place.
+    continue_run(&mut apart, &wander([moved.x, moved.y])[1..]);
+    assert!(
+        relocalized_after(&apart.events).is_some(),
+        "a stop somewhere else confirms it"
+    );
+    let (e, a) = err(apart.mapper.pose().unwrap(), apart.robot.truth);
     assert!(e < RELOC_M && a < RELOC_DEG, "{e:.3} m {a:.1}°");
 }
 
