@@ -652,6 +652,12 @@ struct Stats {
     wrong: f64,
     end_err: f64,
     relocs: usize,
+    /// After a kidnap: joins, those more than 30 cm or 15° from the truth as they were made,
+    /// joins undone, and the right ones among those.
+    joins: usize,
+    wrong_joins: usize,
+    undone: usize,
+    undone_right: usize,
     lost_events: usize,
     precision: f64,
     recall: f64,
@@ -750,6 +756,7 @@ fn run_one(room: &Room, seed: u64, hops: usize, v: &Variant, opts: &Opts, detail
     (v.robot)(&mut robot);
     let mut steps = route(room, seed, hops, v.look);
     let kidnap_at = steps.len();
+    let mut reboot_to: Option<Pose2> = None;
     if let Some(kind) = &opts.kidnap {
         // Where the drive ended, and somewhere else in the room to be put down.
         let end = steps
@@ -799,6 +806,19 @@ fn run_one(room: &Room, seed: u64, hops: usize, v: &Variant, opts: &Opts, detail
                 },
                 end,
             ),
+            // Switched off, carried, switched on: nothing is known but the map. The swap of
+            // robot and mapper is made in the loop below, at this step.
+            "reboot" | "reboot-stand" => {
+                reboot_to = Some(pose);
+                (
+                    Step::Stop {
+                        // Left standing half a minute first, or walked off at once.
+                        secs: if kind == "reboot-stand" { 32.0 } else { 0.5 },
+                        sweep: matches!(v.look, Look::Sweep | Look::SweepSpin),
+                    },
+                    to,
+                )
+            }
             other => panic!("unknown kidnap {other}"),
         };
         steps.push(step);
@@ -814,9 +834,18 @@ fn run_one(room: &Room, seed: u64, hops: usize, v: &Variant, opts: &Opts, detail
     let mut track: Vec<(usize, Pose2, Pose2, Option<Pose2>)> = Vec::new();
     // The sink cannot borrow the robot while it runs, so the truth is read from the samples it
     // logs: run the script a step at a time.
+    // Whether the join now standing was made in the wrong place.
+    let mut standing_wrong = false;
     for (step_no, step) in steps.iter().enumerate() {
         if opts.clutter {
             clutter(&mut robot, room, seed, step_no);
+        }
+        if let (true, Some(to)) = (step_no == kidnap_at, reboot_to) {
+            // The map as saved; a robot somewhere else, in a fresh odometry frame.
+            mapper = Mapper::resume(cfg.clone(), mapper.session());
+            robot.truth = to;
+            robot.odom = Pose2::IDENTITY;
+            last_truth = to;
         }
         let mut outs = Vec::new();
         robot.run(std::slice::from_ref(step), &mut |o| outs.push(o));
@@ -908,7 +937,30 @@ fn run_one(room: &Room, seed: u64, hops: usize, v: &Variant, opts: &Opts, detail
                         }
                     }
                     Event::LoopClosed { .. } => s.loops += 1,
-                    Event::Relocalized { .. } => s.relocs += 1,
+                    Event::Relocalized { .. } => {
+                        s.relocs += 1;
+                        if opts.kidnap.is_some() && step_no >= kidnap_at {
+                            s.joins += 1;
+                            standing_wrong = mapper.pose().is_some_and(|p| {
+                                p.dist(last_truth) > 0.30
+                                    || wrap(p.yaw - last_truth.yaw).abs() > 15f64.to_radians()
+                            });
+                            s.wrong_joins += usize::from(standing_wrong);
+                            if standing_wrong && std::env::var_os("WRONG_JOINS").is_some() {
+                                let p = mapper.pose().expect("just joined");
+                                eprintln!(
+                                    "wrong join: {} seed {seed}: {:.2} m, {:.0}° from the truth",
+                                    room.name,
+                                    p.dist(last_truth),
+                                    wrap(p.yaw - last_truth.yaw).abs().to_degrees()
+                                );
+                            }
+                        }
+                    }
+                    Event::RelocalizationUndone { .. } => {
+                        s.undone += 1;
+                        s.undone_right += usize::from(!standing_wrong);
+                    }
                     Event::Lost { .. } => s.lost_events += 1,
                     _ => {}
                 }
@@ -1063,8 +1115,16 @@ fn main() {
             "{kind}: found% is tracking within 20 cm of the truth at the end; wrong% is the time after spent tracking 40 cm or more off"
         );
         println!(
-            "{:<13} {:>6} {:>8} {:>7} {:>8}  settings",
-            "variant", "found%", "after s", "wrong%", "end cm"
+            "{:<13} {:>6} {:>8} {:>7} {:>8} {:>6} {:>6} {:>7} {:>7}  settings",
+            "variant",
+            "found%",
+            "after s",
+            "wrong%",
+            "end cm",
+            "joins",
+            "wrong",
+            "undone",
+            "(right)"
         );
         for v in variants() {
             if only
@@ -1085,12 +1145,16 @@ fn main() {
                 .filter(|x| x.is_finite())
                 .collect();
             println!(
-                "{:<13} {:6.0} {:8.0} {:7.1} {:8.1} {}",
+                "{:<13} {:6.0} {:8.0} {:7.1} {:8.1} {:6} {:6} {:7} {:7} {}",
                 v.name,
                 100.0 * runs.iter().filter(|r| r.found).count() as f64 / runs.len() as f64,
                 pct(&mut found_s, 0.5),
                 100.0 * mean(runs.iter().map(|r| r.wrong)),
                 100.0 * mean(runs.iter().filter(|r| r.found).map(|r| r.end_err)),
+                runs.iter().map(|r| r.joins).sum::<usize>(),
+                runs.iter().map(|r| r.wrong_joins).sum::<usize>(),
+                runs.iter().map(|r| r.undone).sum::<usize>(),
+                runs.iter().map(|r| r.undone_right).sum::<usize>(),
                 label
             );
         }
