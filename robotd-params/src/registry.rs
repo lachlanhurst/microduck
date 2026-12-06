@@ -659,6 +659,21 @@ pub const REGISTRY: &[Entry] = &[
         Kind::Float,
         "How far a yawn tips the head, radians; negative is up",
     ),
+    entry(
+        "idle.survey_yaw",
+        Kind::Float,
+        "A head sweep this far each way when it stops walking, radians, for the map; 0 is none",
+    ),
+    entry(
+        "idle.survey_s",
+        Kind::Float,
+        "How long that sweep takes, seconds",
+    ),
+    entry(
+        "idle.survey_after_s",
+        Kind::Float,
+        "Seconds still before that sweep starts",
+    ),
     // ── [pickup] ─────────────────────────────────────────────────────────────
     feature(
         "pickup.enabled",

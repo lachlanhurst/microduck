@@ -18,6 +18,15 @@
 //!   and smaller its glances get, as if dozing off, and now and then it **yawns** — the beak
 //!   opens slowly and the head tips back. Silent. Any motion wakes it.
 //!
+//! And, when asked to (`[idle] survey_yaw`, off by default), it **surveys first**: a robot that
+//! has just stopped walking sweeps its head once — out to one side, across to the other, back to
+//! the middle — before any of the above. That one is not for show. The onboard map grows where
+//! the robot stops (`mapping-design.md` §2), and the ToF's 45° wedge swept ±0.9 rad sees ~150° of
+//! the place where a glance or two sees a third of it. The autonomous duck asks for the same
+//! sweep itself at each goal; this is what gives it to a robot driven by hand. One per stop: the
+//! caller says when the robot has moved ([`IdleHead::moved`]), and a robot that only looked
+//! around, or had its head steered, does not sweep again.
+//!
 //! It looks around the straight head, not wherever the head was last left: a head the pad parked
 //! off to one side is eased back to the middle as the behaviour fades in ([`IdleOffset::takeover`])
 //! and handed back as it fades out. The breath is added on top of whatever the body was asked to
@@ -85,6 +94,11 @@ pub struct IdleHead {
     yawn: Option<f64>,
     /// Random phases for the drift and the breath, so two robots side by side do not move in step.
     phases: [f64; 4],
+    /// The robot has moved since its last whole survey, so the next stop starts with one.
+    survey_due: bool,
+    /// The survey in progress: which side it went to first (±1), and which leg it is on — out,
+    /// across, back.
+    survey: Option<(f64, u8)>,
 }
 
 impl IdleHead {
@@ -102,12 +116,32 @@ impl IdleHead {
             glance: None,
             yawn: None,
             phases,
+            // A robot that has just been switched on has not seen where it is either.
+            survey_due: true,
+            survey: None,
         }
     }
 
-    /// How long the robot has to be still before this starts.
+    /// How long the robot has to be still before this starts: sooner when a survey is due, which
+    /// wants the stop's first seconds rather than the moment the robot starts to look bored.
     pub fn after(&self) -> Duration {
-        Duration::from_secs_f64(self.tuning.after_s)
+        Duration::from_secs_f64(if self.survey_wanted() {
+            self.tuning.survey_after_s
+        } else {
+            self.tuning.after_s
+        })
+    }
+
+    /// The robot moved, or was moved: walked, fell, was picked up, played a scripted move. Its
+    /// next stop is somewhere new and starts with a survey — and one cut short by the move starts
+    /// over. Looking around is not moving, and neither is a head somebody steered.
+    pub fn moved(&mut self) {
+        self.survey_due = true;
+        self.survey = None;
+    }
+
+    fn survey_wanted(&self) -> bool {
+        self.survey_due && self.tuning.survey_yaw > 0.0
     }
 
     /// One tick. `still` says nothing is asking for motion right now — the caller decides what
@@ -149,6 +183,7 @@ impl IdleHead {
             self.look = None;
             self.glance = None;
             self.yawn = None;
+            self.survey = None;
             return IdleOffset::default();
         }
 
@@ -172,16 +207,46 @@ impl IdleHead {
             .yawn
             .map_or(0.0, |start| yawn_shape((t - start) / p.yawn_s));
 
-        // Moves only while idle, and not mid-yawn: fading out, the current one is simply let go
-        // of; yawning, it is held.
-        if idle && self.yawn.is_none() && self.glance.is_none_or(|g| t >= g.until) {
-            let from = self.glance.map_or([0.0; 5], |g| g.to);
-            self.glance = Some(self.next_glance(from, t, energy));
-        }
-        let [yaw, pitch, roll, neck, beak] = self.glance.map_or([0.0; 5], |g| {
+        // Where a move has the head at `t`.
+        let at = |g: Glance| {
             let s = ease((t - g.start) / g.travel);
             [0, 1, 2, 3, 4].map(|i| g.from[i] + (g.to[i] - g.from[i]) * s)
-        });
+        };
+        // Moves only while idle, and not mid-yawn: fading out, the current one is simply let go
+        // of; yawning, it is held.
+        if idle && self.yawn.is_none() {
+            if self.survey.is_none() && self.survey_wanted() {
+                // A survey that is due starts now, from wherever the head is — mid-glance too,
+                // when the robot stopped again before the last spell had faded out.
+                let from = self.glance.map_or([0.0; 5], at);
+                let side = self.rng.sign();
+                self.survey = Some((side, 0));
+                self.look = None;
+                self.glance = Some(self.survey_leg(from, side * p.survey_yaw, t));
+                tracing::info!("idle survey started");
+            } else if self.glance.is_none_or(|g| t >= g.until) {
+                let from = self.glance.map_or([0.0; 5], |g| g.to);
+                self.glance = Some(match self.survey {
+                    Some((side, 0)) => {
+                        self.survey = Some((side, 1));
+                        self.survey_leg(from, -side * p.survey_yaw, t)
+                    }
+                    Some((side, 1)) => {
+                        self.survey = Some((side, 2));
+                        self.survey_leg(from, 0.0, t)
+                    }
+                    Some(_) => {
+                        // Back in the middle: this place has been looked at.
+                        self.survey = None;
+                        self.survey_due = false;
+                        tracing::info!("idle survey done");
+                        self.next_glance(from, t, energy)
+                    }
+                    None => self.next_glance(from, t, energy),
+                });
+            }
+        }
+        let [yaw, pitch, roll, neck, beak] = self.glance.map_or([0.0; 5], at);
 
         // The drift: two incommensurate slow waves per axis, so it never visibly repeats.
         let drift = |phase: f64, f: f64| {
@@ -202,6 +267,23 @@ impl IdleHead {
             body_z: g * breath,
             mouth: g * (beak + p.yawn_open * yawn).min(1.0),
             takeover: g,
+        }
+    }
+
+    /// One leg of the survey, from `from` to the straight head turned `yaw`, at spell time `t`:
+    /// no tilt, no lean, beak shut, and no pause at the end of it. It takes its share of
+    /// `survey_s` — a quarter out, half across, a quarter back — so every leg turns at the same
+    /// speed, and one that starts from a glance rather than the middle takes what its distance
+    /// asks for.
+    fn survey_leg(&self, from: [f64; 5], yaw: f64, t: f64) -> Glance {
+        let p = self.tuning;
+        let travel = (p.survey_s * (yaw - from[0]).abs() / (4.0 * p.survey_yaw)).max(p.move_min_s);
+        Glance {
+            from,
+            to: [yaw, 0.0, 0.0, 0.0, 0.0],
+            start: t,
+            travel,
+            until: t + travel,
         }
     }
 
@@ -533,6 +615,156 @@ mod tests {
         let mut idle = IdleHead::new(never, 17);
         let (_, all) = run(&mut idle, t0, 600.0, true);
         assert!(all.iter().all(|o| o.mouth == 0.0), "0 is never");
+    }
+
+    /// The survey's tuning: everything else as shipped.
+    fn surveying() -> IdleParams {
+        IdleParams {
+            survey_yaw: 0.9,
+            ..IdleParams::default()
+        }
+    }
+
+    /// With `survey_yaw` set, a stop starts — sooner than the glances would — with one sweep: all
+    /// the way to one side, all the way to the other, and back, the head otherwise straight and
+    /// the beak shut. Then the glances, and no second sweep however long it stands there.
+    #[test]
+    fn a_stop_starts_with_one_sweep_and_then_the_glances() {
+        let p = surveying();
+        let mut idle = IdleHead::new(p, 7);
+        let t0 = Instant::now();
+        let (now, early) = run(&mut idle, t0, p.survey_after_s - 0.1, true);
+        assert!(early.iter().all(|o| *o == IdleOffset::default()), "not yet");
+
+        let (now, sweep) = run(&mut idle, now, p.survey_s, true);
+        let yaw = |o: &IdleOffset| o.head[2];
+        let (lo, hi) = sweep
+            .iter()
+            .map(yaw)
+            .fold((0.0, 0.0), |(lo, hi): (f64, f64), y| (lo.min(y), hi.max(y)));
+        assert!(hi > p.survey_yaw - p.drift - 0.02, "one side: {hi}");
+        assert!(lo < -p.survey_yaw + p.drift + 0.02, "and the other: {lo}");
+        assert!(hi.max(-lo) <= p.survey_yaw + p.drift + 1e-9, "no further");
+        for o in &sweep {
+            for i in [0, 1, 3] {
+                assert!(
+                    o.head[i].abs() <= p.drift + 1e-9,
+                    "straight but for the turn"
+                );
+            }
+            assert_eq!(o.mouth, 0.0, "beak shut");
+        }
+        assert!(
+            yaw(sweep.last().unwrap()).abs() < 0.1,
+            "it ends in the middle"
+        );
+        let (now, _) = run(&mut idle, now, 0.3, true);
+        assert!(idle.survey.is_none() && !idle.survey_due, "done");
+        assert_eq!(
+            idle.after().as_secs_f64(),
+            p.after_s,
+            "the usual wait again"
+        );
+
+        let (_, later) = run(&mut idle, now, 120.0, true);
+        let reach = p.glance_yaw + p.nudge_yaw + p.drift + 1e-9;
+        assert!(later.iter().all(|o| yaw(o).abs() <= reach), "glances only");
+        assert!(
+            later.iter().any(|o| yaw(o).abs() > 0.2),
+            "and it does glance"
+        );
+        assert!(later.iter().any(|o| o.mouth > 0.02), "beak and all");
+    }
+
+    /// One survey per place: a head somebody steered, or anything else that is not the robot
+    /// moving, brings back the glances after the usual wait. Walking brings back the sweep.
+    #[test]
+    fn it_sweeps_again_only_after_the_robot_has_moved() {
+        let p = surveying();
+        let mut idle = IdleHead::new(p, 9);
+        let reach = p.glance_yaw + p.nudge_yaw + p.drift + 1e-9;
+        let widest = |all: &[IdleOffset]| all.iter().map(|o| o.head[2].abs()).fold(0.0, f64::max);
+        let t0 = Instant::now();
+        let (now, first) = run(&mut idle, t0, p.survey_after_s + p.survey_s + 0.2, true);
+        assert!(widest(&first) > reach, "the first stop sweeps");
+
+        // The head is steered for a while: not still, but not moved either.
+        let (now, _) = run(&mut idle, now, p.fade_s + 1.0, false);
+        let (now, wait) = run(&mut idle, now, p.after_s - 0.1, true);
+        assert!(
+            wait.iter().all(|o| *o == IdleOffset::default()),
+            "the usual wait"
+        );
+        let (now, same_place) = run(&mut idle, now, 30.0, true);
+        assert!(
+            widest(&same_place) <= reach,
+            "no sweep: it has seen this place"
+        );
+
+        // It walks off and stops.
+        let (now, _) = run(&mut idle, now, p.fade_s + 1.0, false);
+        idle.moved();
+        let (now, wait) = run(&mut idle, now, p.survey_after_s - 0.1, true);
+        assert!(
+            wait.iter().all(|o| *o == IdleOffset::default()),
+            "the short wait"
+        );
+        let (_, new_place) = run(&mut idle, now, p.survey_s + 0.2, true);
+        assert!(widest(&new_place) > reach, "a new place, a new sweep");
+    }
+
+    /// A sweep cut short by walking fades out like anything else, and the next stop starts a whole
+    /// one — from wherever the head is, when the robot stops again before the fade has finished.
+    /// No jump anywhere in that.
+    #[test]
+    fn an_interrupted_sweep_starts_over_without_a_jump() {
+        let p = surveying();
+        let mut idle = IdleHead::new(p, 21);
+        let t0 = Instant::now();
+        // Stop, and walk off a third of the way through the sweep.
+        let (now, a) = run(&mut idle, t0, p.survey_after_s + p.survey_s / 3.0, true);
+        idle.moved();
+        assert!(
+            idle.survey.is_none() && idle.survey_due,
+            "cut short: still owed"
+        );
+        // Half a second of walking — not long enough to fade out — and it stops again.
+        let (now, b) = run(&mut idle, now, 0.5, false);
+        idle.moved();
+        assert!(b.last().unwrap().takeover > 0.0, "still fading");
+        let (_, c) = run(&mut idle, now, p.survey_after_s + 2.0 * p.survey_s, true);
+        assert!(!idle.survey_due, "and this time it finished");
+        let yaws: Vec<f64> = c.iter().map(|o| o.head[2]).collect();
+        let (lo, hi) = yaws.iter().fold((0.0, 0.0), |(lo, hi): (f64, f64), y| {
+            (lo.min(*y), hi.max(*y))
+        });
+        assert!(
+            hi > 0.8 && lo < -0.8,
+            "a whole sweep, both sides: {lo} {hi}"
+        );
+
+        let all: Vec<_> = a.into_iter().chain(b).chain(c).collect();
+        for pair in all.windows(2) {
+            for i in 0..4 {
+                let step = (pair[1].head[i] - pair[0].head[i]).abs();
+                assert!(step < 0.03, "a {step} rad step on axis {i}");
+            }
+        }
+    }
+
+    /// Off unless asked for: as shipped, a stop is the glances and nothing else, after the usual
+    /// wait, whatever the robot did before.
+    #[test]
+    fn no_survey_unless_asked_for() {
+        let p = IdleParams::default();
+        assert_eq!(p.survey_yaw, 0.0);
+        let mut idle = IdleHead::new(p, 7);
+        idle.moved();
+        assert_eq!(idle.after().as_secs_f64(), p.after_s);
+        let (_, all) = run(&mut idle, Instant::now(), 60.0, true);
+        assert!(idle.survey.is_none());
+        let reach = p.glance_yaw + p.nudge_yaw + p.drift + 1e-9;
+        assert!(all.iter().all(|o| o.head[2].abs() <= reach));
     }
 
     #[test]

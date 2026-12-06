@@ -4116,15 +4116,24 @@ async fn control_loop<T: RobotIo>(
         // chorale owns the head then). The mode is asked every tick because `robot.setMode`
         // changes it under the loop — and the roller has it off by default, its network folding
         // under a head command it was not trained with (`IdleParams::enabled_in`).
-        let still = params.idle.enabled_in(policy_cfg.mode)
-            && was_driving
+        //
+        // The first half of that is the robot staying where it is. When it does not — it walked,
+        // fell, was picked up, played a scripted move — its next stop is somewhere new, and
+        // starts with the survey when `[idle] survey_yaw` asks for one. A steered head or a
+        // song is not that: the robot has not moved.
+        let in_place = was_driving
             && !in_limp_fall
             && !pickup_paused
             && twist_target == [0.0; 3]
             && twist_ema.iter().all(|v| v.abs() < 1e-3)
-            && snapshot.head_age >= idle_head.after()
-            && chorale_head.iter().all(|v| v.abs() < 1e-3)
             && controller.as_ref().is_some_and(|c| !c.busy());
+        if !in_place {
+            idle_head.moved();
+        }
+        let still = params.idle.enabled_in(policy_cfg.mode)
+            && in_place
+            && snapshot.head_age >= idle_head.after()
+            && chorale_head.iter().all(|v| v.abs() < 1e-3);
         let idle = idle_head.tick(tick_start, still, period);
         // The breath moves the body pose, which only the standing network is trained on — and
         // only while no client holds the body pose itself.

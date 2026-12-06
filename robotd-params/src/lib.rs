@@ -1153,6 +1153,13 @@ pub struct ChoraleParams {
 /// the head further than `glance_yaw` + `nudge_yaw` + `drift` from where it was asked to be, or
 /// pitch it further than `yawn_pitch` beyond that.
 ///
+/// The one knob that is not taste is the **survey** (`survey_yaw`, off at zero): a robot that has
+/// just stopped walking first sweeps its head once, left then right then back, before the glances
+/// begin. That is for the map — a stop is a keyframe, and the ToF's 45° wedge swept ±0.9 rad sees
+/// ~150° of the place where a glance or two sees a third of that (`mapping-design.md` §2 and §8).
+/// The autonomous duck asks for the same sweep itself at each goal; this gives it to a robot
+/// driven by hand. Then the head goes as far as `survey_yaw` + `drift`.
+///
 /// Angles are radians, durations seconds. Read once at startup.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -1217,6 +1224,15 @@ pub struct IdleParams {
     pub yawn_s: f64,
     pub yawn_open: f64,
     pub yawn_pitch: f64,
+    /// The survey: how far the head sweeps to each side when the robot has just stopped walking,
+    /// once per stop, before the glances. Zero is no survey.
+    pub survey_yaw: f64,
+    /// How long the whole sweep takes: a quarter out to one side, half across to the other, a
+    /// quarter back.
+    pub survey_s: f64,
+    /// Still for this long before the survey starts — in place of `after_s`, which is how long
+    /// a robot waits before it looks bored; a survey wants the stop's first seconds.
+    pub survey_after_s: f64,
 }
 
 impl Default for IdleParams {
@@ -1252,6 +1268,9 @@ impl Default for IdleParams {
             yawn_s: 3.0,
             yawn_open: 0.6,
             yawn_pitch: -0.15,
+            survey_yaw: 0.0,
+            survey_s: 6.0,
+            survey_after_s: 0.8,
         }
     }
 }
@@ -1299,6 +1318,9 @@ impl IdleParams {
             ("yawn_every_s", self.yawn_every_s),
             ("yawn_s", self.yawn_s),
             ("yawn_open", self.yawn_open),
+            ("survey_yaw", self.survey_yaw),
+            ("survey_s", self.survey_s),
+            ("survey_after_s", self.survey_after_s),
         ];
         if let Some((key, _)) = finite.iter().find(|(_, v)| !(v.is_finite() && *v >= 0.0)) {
             return Some((key, "must be finite and nonnegative"));
@@ -1314,6 +1336,7 @@ impl IdleParams {
             ("doze_tau_s", self.doze_tau_s),
             ("doze_floor", self.doze_floor),
             ("yawn_s", self.yawn_s),
+            ("survey_s", self.survey_s),
         ] {
             if value == 0.0 {
                 return Some((key, "must be above zero"));

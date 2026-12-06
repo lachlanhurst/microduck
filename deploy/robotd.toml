@@ -897,6 +897,16 @@ mode = "walk"
 # yawn_open = 0.6
 # yawn_pitch = -0.15
 
+# The survey, for the map: a robot that has just stopped walking sweeps its head once, survey_yaw
+# to the left, then to the right, then back, over survey_s, starting survey_after_s after it
+# stopped — and only then do the glances begin. The onboard map grows where the robot stops, and
+# the ToF's 45 degree wedge swept +-0.9 rad sees about 150 degrees of the place where the glances
+# see a third of that. The autonomous duck sweeps like this by itself; this is for a robot driven
+# by hand. One sweep per stop: looking around without walking does not start another. 0 is off.
+# survey_yaw = 0.0
+# survey_s = 6.0
+# survey_after_s = 0.8
+
 [media]
 # What mediad streams: the camera, and at what quality. Read by mediad at startup, so a change
 # here needs `systemctl restart mediad` — not robotd. `robotctl configure` offers the right one.
