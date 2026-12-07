@@ -153,6 +153,44 @@ impl Grid {
     pub fn has_floor(&self) -> bool {
         self.cells.contains(&b'.')
     }
+
+    /// Metres a cell.
+    pub fn res(&self) -> f64 {
+        self.res
+    }
+
+    /// Cells across and up.
+    pub fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    /// What cell `(i, j)` says: `i` across, `j` up. Unknown off the grid.
+    pub fn cell(&self, i: usize, j: usize) -> Cell {
+        if i >= self.width || j >= self.height {
+            return Cell::Unknown;
+        }
+        match self.cells[j * self.width + i] {
+            b'.' => Cell::Free,
+            b'#' => Cell::Wall,
+            _ => Cell::Unknown,
+        }
+    }
+
+    /// The cell holding map point `p`, if it is on the grid.
+    pub fn index_of(&self, p: [f64; 2]) -> Option<(usize, usize)> {
+        let i = ((p[0] - self.origin[0]) / self.res).floor();
+        let j = ((p[1] - self.origin[1]) / self.res).floor();
+        (i >= 0.0 && j >= 0.0 && i < self.width as f64 && j < self.height as f64)
+            .then_some((i as usize, j as usize))
+    }
+
+    /// The middle of cell `(i, j)`, in the map.
+    pub fn centre(&self, i: usize, j: usize) -> [f64; 2] {
+        [
+            self.origin[0] + (i as f64 + 0.5) * self.res,
+            self.origin[1] + (j as f64 + 0.5) * self.res,
+        ]
+    }
 }
 
 #[cfg(test)]

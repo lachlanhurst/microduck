@@ -16,6 +16,7 @@
 
 use crate::map::{self, Grid, Se2};
 use crate::obstacle::{FRESH_S, Obstacle, REACT_M, STALE_S, STOP_M};
+use crate::plan::{Field, Route};
 
 /// What the microphone heard this tick, already cleared of the duck's own voice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,7 +248,7 @@ const BLOCKED_M: f64 = 0.4;
 /// there, which is a duck that stops for no visible reason and gives up on its goal.
 const MIN_WALK_VX: f64 = 0.15;
 /// A walk starts with this long at full speed, which is what gets the gait going.
-const START_KICK_S: f64 = 0.6;
+pub const START_KICK_S: f64 = 0.6;
 
 /// Novelty grid cell size (metres). Coarse on purpose: "have I hung around this half-metre
 /// patch" is the right granularity for boredom.
@@ -285,6 +286,46 @@ const BALL_FORGET_S: f64 = 1200.0;
 /// this place (`mapping-design.md` §2: the map grows only where the robot stops and looks).
 const SURVEY_S: (f64, f64) = (4.0, 6.0);
 const SURVEY_YAW: f64 = 0.9;
+/// With [`Options::survey_stops`]: a stand this far from the last survey, or turned this far from
+/// it, is a new place to the map, and is surveyed.
+/// With [`Options::clear_turns`]: the way ahead must read clear for this long before the turn
+/// ends, so one frame between two chair legs is not an opening.
+const CLEAR_HOLD_S: f64 = 0.3;
+/// With [`Options::clear_turns`]: a walk cut short goes on after the turn while it has more than
+/// this left of what it set out to cover, and for at most this many turns.
+const OUTING_LEFT_M: f64 = 0.3;
+const OUTING_TURNS: u8 = 8;
+/// With [`Options::plan`]: a corner of a route counts as passed this close to it.
+const WAYPOINT_M: f64 = 0.2;
+/// Goals nearer than this, as the crow flies, are not worth a walk; and a goal further than
+/// `PLAN_FAR_M` by its route earns nothing more for being further — a walk of a metre and a half
+/// and a look around maps a room better than one long walk across it.
+const PLAN_MIN_M: f64 = 0.4;
+const PLAN_FAR_M: f64 = 1.5;
+/// Where an obstacle stopped the duck, the floor this far round is shut to routes.
+const PLAN_SHUT_M: f64 = 0.2;
+/// An obstacle stop on a route is answered with a new route this many times in one walk.
+const MAX_REPLANS: u8 = 3;
+/// A goal whose route an obstacle ended, and the floor this far round it, is not a goal again for
+/// as long as the obstacle is remembered: the way there is not what the map says it is.
+const PLAN_FAILED_M: f64 = 0.4;
+/// How long the planner keeps off the ground where an obstacle stopped the duck, and off the
+/// goals of routes that failed. Much shorter than [`BLOCKED_S`]: a wall the map holds shuts the
+/// way by itself, so what this remembers is what the map does not — a person's feet, a misread —
+/// and in a small room a few minutes of those close every way out (Dukki, 2026-12-07: 31 stops
+/// in three and a half minutes left the flood four cells of a map with 5 m² of floor).
+const PLAN_SHUT_S: f64 = 60.0;
+/// On a route, an obstacle inside the stop distance while the next corner is further than this
+/// off the nose is not on the way: the duck turns to the corner on the spot and judges what is
+/// ahead of it then.
+const ROUTE_FACING_RAD: f64 = 0.3;
+/// With `survey_stops`, a walk an obstacle ended is followed by a survey when the last one was at
+/// least this long ago (and the duck has moved since): what stopped it is news for the map.
+const SURVEY_GAP_S: f64 = 15.0;
+/// Under this energy a keen duck ([`Options::keen`]) rests like any other.
+const KEEN_MIN_E: f64 = 0.25;
+const SURVEY_MOVED_M: f64 = 0.3;
+const SURVEY_TURNED_RAD: f64 = 1.0;
 /// Lost, the duck stays put and surveys — turning a little between surveys — rather than walking
 /// off and making the search harder. For this long at most: a map that never recognises the place
 /// is not a reason to stop living, and stops made while lost still become an island the map can
@@ -347,6 +388,77 @@ impl Rng {
     /// Uniform in [-a, a].
     fn sym(&mut self, a: f64) -> f64 {
         self.range(-a, a)
+    }
+}
+
+/// What a robot can leave out of the brain, or ask more of it. The default is the brain as it has
+/// always been; `autod`'s arguments set these (`docs/design/autonomous.md` §7).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Options {
+    /// Pose the body: Stretch, Ruffle and Dance, and the sway of Petted. Off, those three states
+    /// are never entered and no body pose is asked for — for a robot whose standing network was
+    /// not trained to take one.
+    pub body_pose: bool,
+    /// Go looking for the ball. Off, autonomous soccer is never switched on.
+    pub ball: bool,
+    /// Chase a laser dot. Off, laser tracking is kept off.
+    pub laser: bool,
+    /// Survey wherever the duck comes to a stand having moved [`SURVEY_MOVED_M`] or turned
+    /// [`SURVEY_TURNED_RAD`] since its last survey — not only at a goal it reached. For a mapper
+    /// that needs the wide view at every stop to believe it.
+    pub survey_stops: bool,
+    /// Lost, the turn between two surveys goes on until odometry has turned this far, always the
+    /// same way round. Zero is the turn as shipped: a second or two, either way. For a mapper
+    /// that wants the confirming stop turned at least so far from the first.
+    pub lost_turn_rad: f64,
+    /// Stopped by an obstacle, turn until the way ahead reads clear — the head looking where the
+    /// body points, so that it can — and, if the duck then walks, walk that way. And a walk an
+    /// obstacle cut short goes on after the turn until it has covered the ground it set out to
+    /// (its goal's distance, by the path walked), so that a small room gets as much walking as a
+    /// large one. As shipped the turn lasts a second or two whatever is ahead at the end of it,
+    /// the next goal is picked without a look, and a walk ends at the first wall. For a room
+    /// where a wall is never far: there the shipped turn ends facing another wall as often as
+    /// not, and the duck spends its bouts turning.
+    pub clear_turns: bool,
+    /// Walk to goals by a route over the map's grid: any floor the map has seen clear that the
+    /// body can reach is a goal, and the way there goes round what the map knows is in the way
+    /// (`plan.rs`). Without a map that knows where the duck is, and whenever no route is found,
+    /// the brain's own straight-line goals are used. As shipped, goals are always straight lines.
+    pub plan: bool,
+    /// Sit down for a nap. Off, the duck never sits itself down — for a robot whose map loses it
+    /// at every sit. A robot somebody else sat down is still stood back up.
+    pub nap: bool,
+    /// The obstacle gate's two distances, from the beak: inside `react_m` the duck slows and
+    /// steers away, inside `stop_m` it stops and turns. As shipped, [`REACT_M`] and [`STOP_M`].
+    pub react_m: f64,
+    pub stop_m: f64,
+    /// How long every start from standing is at full speed, whatever the gate says. As shipped,
+    /// [`START_KICK_S`], for a gait that does not start at a low command.
+    pub start_kick_s: f64,
+    /// How often, from 0 to 1, a walk that has ended, or the survey after it, is followed
+    /// straight away by another walk, before the pick of what comes next gets its say. As
+    /// shipped, 0: four walks in ten lead to another, and the rest of the time goes on looking
+    /// about and standing. For a robot that is out to see the rest of the house. A tired duck
+    /// (under [`KEEN_MIN_E`]) rests first all the same.
+    pub keen: f64,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            body_pose: true,
+            ball: true,
+            laser: true,
+            survey_stops: false,
+            lost_turn_rad: 0.0,
+            clear_turns: false,
+            plan: false,
+            nap: true,
+            react_m: REACT_M,
+            stop_m: STOP_M,
+            start_kick_s: START_KICK_S,
+            keen: 0.0,
+        }
     }
 }
 
@@ -508,6 +620,34 @@ pub struct Brain {
     backing_logged: bool,
     /// Last tick's body pose was active — for the log line that says why the duck backed up.
     was_posing: bool,
+    /// What this robot leaves out or asks for. `autod` sets it once, before the first step.
+    pub options: Options,
+    /// Where (odometry) the duck last surveyed, for [`Options::survey_stops`].
+    surveyed_at: Option<[f64; 3]>,
+    /// When, on the brain's clock.
+    surveyed_clock: f64,
+    /// A lost duck's turn between surveys, by [`Options::lost_turn_rad`]: how much of it is left,
+    /// and which way round every such turn goes while this spell of being lost lasts.
+    turn_left: Option<f64>,
+    lost_side: f64,
+    /// A turn away from an obstacle, by [`Options::clear_turns`]: how far it has turned, and for
+    /// how long the way ahead has now read clear.
+    seek: Option<(f64, f64)>,
+    /// That turn found clear floor: a walk that starts now goes straight ahead.
+    goal_ahead: bool,
+    /// The walk under way, by [`Options::clear_turns`]: how much of the ground it set out to
+    /// cover is left, and how many times an obstacle has turned it.
+    outing_m: f64,
+    outing_turns: u8,
+    /// The corners still to come of the route being walked, after `goal`; whether this walk is
+    /// on a route at all; and how many times an obstacle has made it plan again.
+    route: Vec<[f64; 2]>,
+    planned: bool,
+    replans: u8,
+    /// Goals of routes an obstacle ended, `(point, clock)`: not planned to again for a while.
+    failed: Vec<([f64; 2], f64)>,
+    /// The nap about to be entered is somebody else's sit, adopted: allowed even with naps off.
+    adopting: bool,
 }
 
 impl Brain {
@@ -580,13 +720,28 @@ impl Brain {
             back_v: 0.0,
             backing_logged: false,
             was_posing: false,
+            options: Options::default(),
+            surveyed_at: None,
+            surveyed_clock: f64::NEG_INFINITY,
+            turn_left: None,
+            lost_side: 1.0,
+            seek: None,
+            goal_ahead: false,
+            outing_m: 0.0,
+            outing_turns: 0,
+            route: Vec::new(),
+            planned: false,
+            replans: 0,
+            failed: Vec::new(),
+            adopting: false,
         }
     }
 
     /// A turn's forward speed: zero, except with a wall close behind and clear floor ahead, where
     /// the slowest walk keeps the policy's backward drift off the wall.
     fn creep(&mut self, obstacle: &Option<Obstacle>, dt: f64) -> f64 {
-        let clear = obstacle.is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > REACT_M);
+        let react = self.options.react_m;
+        let clear = obstacle.is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > react);
         if clear && self.wall_behind(CREEP_REAR_M) {
             self.walkable(MIN_WALK_VX.min(self.max_speed), dt)
         } else {
@@ -693,6 +848,7 @@ impl Brain {
                 if self.lost_since.is_none() {
                     tracing::info!("lost in the map — surveying where it stands");
                     self.lost_since = Some(self.clock);
+                    self.lost_side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
                 }
             }
             MapFix::Unsure => {
@@ -773,6 +929,7 @@ impl Brain {
         // away. Adopt it as a nap, so the brain stands it back up eventually instead of animating
         // a seated duck forever as if it were standing.
         if world.sitting && self.state != State::Nap {
+            self.adopting = true;
             self.enter(State::Nap);
             self.nap_sit_sent = true;
         }
@@ -791,6 +948,8 @@ impl Brain {
             State::Nap => dt / 40.0,
             State::Petted => dt / 60.0,
             State::Dance => -dt / 45.0,
+            // A duck that may not nap rests on its feet, or it is tired for good.
+            State::Chill if !self.options.nap => dt / 40.0,
             State::Chill => dt / 120.0,
             // Chasing is running: twice the cost of a walk, so a long laser session ends in a nap.
             State::Laser => -dt / 50.0,
@@ -811,16 +970,29 @@ impl Brain {
         // Novelty grid: dwell time in the current cell, capped so old haunts are not infinitely
         // repulsive, and decayed slowly so places become fresh again.
         if self.state == State::Wander {
-            self.bout.path_m +=
+            let stepped =
                 (world.pose[0] - self.last_pose[0]).hypot(world.pose[1] - self.last_pose[1]);
+            self.bout.path_m += stepped;
+            self.outing_m -= stepped;
             self.bout.asked_m += self.cmd[0] * dt;
         }
-        if let Some(prev) = self.back_prev {
-            let (dx, dy) = (world.pose[0] - prev[0], world.pose[1] - prev[1]);
-            let forward = (dx * world.pose[2].cos() + dy * world.pose[2].sin()) / dt.max(1e-3);
-            self.back_v += (dt / BACK_TAU).min(1.0) * (forward - self.back_v);
+        if world.sitting || self.state == State::Nap {
+            // Sitting down carries the trunk back over its heels, and standing up brings it
+            // forward again: that is not walking backwards, and a seated duck has nowhere to
+            // step away to. (On Dukki, by a wall, every tick of the sit braced, and the brace
+            // was at once taken for somebody having sat the robot down: a new nap, again and
+            // again.) The speed restarts once it is back on its feet.
+            self.back_prev = None;
+            self.back_v = 0.0;
+        } else {
+            if let Some(prev) = self.back_prev {
+                let (dx, dy) = (world.pose[0] - prev[0], world.pose[1] - prev[1]);
+                let forward = (dx * world.pose[2].cos() + dy * world.pose[2].sin()) / dt.max(1e-3);
+                self.back_v += (dt / BACK_TAU).min(1.0) * (forward - self.back_v);
+            }
+            self.back_prev = Some(world.pose);
         }
-        self.back_prev = Some(world.pose);
+        let turned = wrap_angle(world.pose[2] - self.last_pose[2]);
         self.last_pose = world.pose;
         self.take_fix(world.map);
         // Backing up: said once per stretch, with what was moving the robot, and stopped at once
@@ -1006,13 +1178,27 @@ impl Brain {
                     }
                 };
                 let here = self.here();
+                // On a route: past this corner, on to the next.
+                let mut goal = goal;
+                while !self.route.is_empty()
+                    && (goal[0] - here[0]).hypot(goal[1] - here[1]) < WAYPOINT_M
+                {
+                    goal = self.route.remove(0);
+                    self.goal = Some(goal);
+                    self.bout.best_left_m = (goal[0] - here[0]).hypot(goal[1] - here[1]);
+                    self.bout.progress_at = self.t_state;
+                }
+                let last_leg = self.route.is_empty();
                 let (dx, dy) = (goal[0] - here[0], goal[1] - here[1]);
                 let distance = dx.hypot(dy);
                 if distance < self.bout.best_left_m - GOAL_PROGRESS_M {
                     self.bout.best_left_m = distance;
                     self.bout.progress_at = self.t_state;
                 }
-                if distance < GOAL_REACHED_M {
+                // A walk that walls have turned has no one goal to arrive at: it has arrived when
+                // it has covered the ground it set out to.
+                let covered = self.options.clear_turns && !self.planned && self.outing_m <= 0.0;
+                if (distance < GOAL_REACHED_M && last_leg) || covered {
                     self.bout.reached = true;
                     self.survey_next = self.fix != MapFix::Off;
                     // The bout is over; the transition below picks what comes next.
@@ -1022,7 +1208,16 @@ impl Brain {
                     self.t_state = self.state_dur;
                 }
                 let heading_delta = wrap_angle(dy.atan2(dx) - here[2]);
-                let pivoting = heading_delta.abs() > 0.7;
+                // On a route, what is inside the stop distance but not towards the next corner
+                // is not in the way (after a replan it is the very thing the new route goes
+                // round): turn to the corner first.
+                let stop_m = self.options.stop_m;
+                let off_leg = self.planned
+                    && heading_delta.abs() > ROUTE_FACING_RAD
+                    && world
+                        .obstacle
+                        .is_some_and(|o| o.age_s <= STALE_S && o.ahead_m < stop_m);
+                let pivoting = heading_delta.abs() > 0.7 || off_leg;
                 self.wander_wz = if pivoting {
                     // Far off the goal's bearing: pivot first, walk after. Crawling the turn at
                     // the walking yaw clamp wasted seconds at the start of every bout.
@@ -1058,14 +1253,33 @@ impl Brain {
                     }
                 }
                 // Slow into the goal rather than overshoot it and circle back.
-                let approach = (distance / GOAL_SLOW_M).clamp(0.3, 1.0);
-                let base_vx = if pivoting {
+                let approach = if last_leg {
+                    (distance / GOAL_SLOW_M).clamp(0.3, 1.0)
+                } else {
+                    1.0
+                };
+                let base_vx = if off_leg {
+                    0.0
+                } else if pivoting {
                     self.creep(&world.obstacle, dt)
+                } else if self.planned {
+                    // On a route the line matters: off the corner's bearing, slower, so the turn
+                    // is made in less ground than a corridor is wide.
+                    self.wander_vx * approach * (1.0 - 0.6 * heading_delta.abs() / 0.7).max(0.4)
                 } else {
                     self.wander_vx * approach
                 };
-                let (vx, wz, gate) =
-                    self.apply_obstacle_gate(base_vx, self.wander_wz, &world.obstacle);
+                // Turning on the spot towards the goal walks into nothing: in a small room, where
+                // some wall is always inside the stop distance of a beak swinging past it, that
+                // must not count as being stopped by an obstacle (as shipped it does, and the
+                // walk is over before its first step).
+                let turning_only =
+                    pivoting && base_vx <= 0.0 && (self.options.clear_turns || self.options.plan);
+                let (vx, wz, gate) = if turning_only {
+                    (0.0, self.wander_wz, Gate::Clear)
+                } else {
+                    self.apply_obstacle_gate(base_vx, self.wander_wz, &world.obstacle)
+                };
                 if base_vx > 0.0 {
                     self.bout.count(gate, dt);
                 }
@@ -1078,6 +1292,40 @@ impl Brain {
                 // Lead the turn with the whole head, as if it cannot wait to see what is there.
                 let side = self.turn_rate.signum();
                 self.head = [0.0, 0.10, 0.7 * side, 0.15 * side];
+                // A lost duck's turn ends when odometry says it has turned far enough, not on the
+                // clock: the gait takes its time to start turning.
+                if let Some(left) = self.turn_left {
+                    let left = left - turned * side;
+                    if left <= 0.0 {
+                        self.turn_left = None;
+                        self.t_state = self.state_dur;
+                    } else {
+                        self.turn_left = Some(left);
+                    }
+                }
+                // Turning away from an obstacle until there is somewhere to go. The head looks
+                // where the body points: led into the turn, it never sees the path the body
+                // will walk, and the way ahead stays unobserved for the whole turn.
+                if let Some((gone, clear_s)) = self.seek {
+                    self.head = [0.0, -0.05, 0.0, 0.0];
+                    let gone = gone + turned.abs();
+                    let react = self.options.react_m;
+                    let clear = world
+                        .obstacle
+                        .is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > react);
+                    let clear_s = if clear { clear_s + dt } else { 0.0 };
+                    if clear_s >= CLEAR_HOLD_S {
+                        self.seek = None;
+                        self.goal_ahead = true;
+                        self.t_state = self.state_dur;
+                    } else if gone >= std::f64::consts::TAU {
+                        tracing::info!("turned right round and nowhere is clear");
+                        self.seek = None;
+                        self.t_state = self.state_dur;
+                    } else {
+                        self.seek = Some((gone, clear_s));
+                    }
+                }
             }
             State::Zoomies => {
                 // Excited scamper: full speed, quick jerky heading changes, head low and locked
@@ -1435,9 +1683,10 @@ impl Brain {
             State::Brace => {
                 self.head = [0.0; 4];
                 // Forward only onto floor the ToF has just seen clear; otherwise stand.
+                let react = self.options.react_m;
                 let clear = world
                     .obstacle
-                    .is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > REACT_M);
+                    .is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > react);
                 let vx = if clear {
                     self.walkable(MIN_WALK_VX.min(self.max_speed), dt)
                 } else {
@@ -1575,23 +1824,60 @@ impl Brain {
             let can_zoom = world
                 .obstacle
                 .is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > 1.2);
-            let can_nap = world.can_sit_stand && !world.sitting;
-            let can_ball = self.clock >= self.ball_next_try && self.energy > BALL_MIN_E;
+            let can_nap = self.options.nap && world.can_sit_stand && !world.sitting;
+            let can_ball =
+                self.options.ball && self.clock >= self.ball_next_try && self.energy > BALL_MIN_E;
+            let lost = self.lost_mode();
             let next = if std::mem::take(&mut self.survey_next) {
                 State::Survey
-            } else if self.lost_mode() {
+            } else if lost {
                 // Lost: survey, turn a little, survey again — never walk off.
                 if self.state == State::Survey {
                     State::TurnInPlace
                 } else {
                     State::Survey
                 }
+            } else if self.goal_ahead
+                && self.outing_m > OUTING_LEFT_M
+                && self.outing_turns < OUTING_TURNS
+            {
+                // Turned away from a wall onto clear floor, with ground still to cover: on it goes.
+                self.outing_turns += 1;
+                State::Wander
             } else {
                 self.pick_next_state(world.can_ground_pick, can_zoom, can_nap, can_ball)
             };
+            // Coming to a stand somewhere new: the wide look first, then whatever it was.
+            let next = if self.options.survey_stops
+                && self.fix != MapFix::Off
+                && self.moved_since_survey()
+                && !matches!(
+                    next,
+                    State::Wander
+                        | State::TurnInPlace
+                        | State::Zoomies
+                        | State::Survey
+                        | State::Brace
+                        | State::Laser
+                        | State::BallPlay
+                ) {
+                State::Survey
+            } else {
+                next
+            };
             self.enter(next);
+            if lost && next == State::TurnInPlace && self.options.lost_turn_rad > 0.0 {
+                // Far enough that the next survey is a different look to the map, and always the
+                // same way round, so the looks add up to the whole place. The clock is only the
+                // limit for a gait that will not turn.
+                let rate = self.turn_rate.abs().max(0.1);
+                self.turn_rate = rate * self.lost_side;
+                self.turn_left = Some(self.options.lost_turn_rad);
+                self.state_dur = 2.0 * self.options.lost_turn_rad / rate + 2.0;
+            }
         }
 
+        let body_active = body_active && self.options.body_pose;
         self.was_posing = body_active;
         Step {
             cmd: self.cmd,
@@ -1615,7 +1901,8 @@ impl Brain {
     /// not run beside it anyway. On through a nap, so a dot can wake it — unless the nap is the
     /// rest after a chase, which `laser_tired` already keeps the laser off for.
     fn wants_laser(&self) -> bool {
-        !self.laser_tired
+        self.options.laser
+            && !self.laser_tired
             && !matches!(
                 self.state,
                 State::Petted | State::BallPlay | State::GroundPick
@@ -1624,7 +1911,16 @@ impl Brain {
 
     /// Whether a duck now standing up would chase: `wants_laser` without the state it is leaving.
     fn wants_laser_standing(&self) -> bool {
-        !self.laser_tired
+        self.options.laser && !self.laser_tired
+    }
+
+    /// The duck stands somewhere the map has not had a survey from: never surveyed yet, or
+    /// [`SURVEY_MOVED_M`] or [`SURVEY_TURNED_RAD`] from where it last did, by odometry.
+    fn moved_since_survey(&self) -> bool {
+        self.surveyed_at.is_none_or(|at| {
+            (self.last_pose[0] - at[0]).hypot(self.last_pose[1] - at[1]) > SURVEY_MOVED_M
+                || wrap_angle(self.last_pose[2] - at[2]).abs() > SURVEY_TURNED_RAD
+        })
     }
 
     /// The head target with its animation overlays: each quack throws the head up with the open
@@ -1676,15 +1972,140 @@ impl Brain {
     /// near — with a small cost for turning, and jitter so ties break randomly. With the map's
     /// grid, a path that passes a known wall is shut too, and a goal with unseen floor around it
     /// is worth more: the duck goes where there is something to discover.
+    /// A route over the map's grid to the best floor the duck can reach: little visited, near
+    /// floor nobody has seen, about a metre and a half's walk away. `None` without the option,
+    /// without a map that knows where the duck is, or when nothing is reachable.
+    fn plan_route(&mut self, heed_all: bool) -> Option<Route> {
+        if !self.options.plan || !self.in_map || !matches!(self.fix, MapFix::Known(_)) {
+            return None;
+        }
+        let grid = self.grid.clone().filter(|g| g.has_floor())?;
+        let now = self.clock;
+        self.blocked.retain(|(_, at)| now - at <= BLOCKED_S);
+        self.failed.retain(|(_, at)| now - at <= PLAN_SHUT_S);
+        let shut: Vec<[f64; 2]> = self
+            .blocked
+            .iter()
+            .filter(|(_, at)| now - at <= PLAN_SHUT_S)
+            .map(|(p, _)| *p)
+            .collect();
+        let found = match self.route_to_best(&grid, &shut, true) {
+            // Shut in by what stopped the duck lately, with a map that says there is a way out:
+            // the map's word against a memory of stops, and standing in a pocket for a minute
+            // serves nobody. Not for a replan, which is asked the moment an obstacle stops the
+            // duck: that one must go round it.
+            Err(why) if !heed_all && !(shut.is_empty() && self.failed.is_empty()) => {
+                tracing::info!(
+                    why,
+                    stops = shut.len(),
+                    "no route round the last stops — planning without them"
+                );
+                self.route_to_best(&grid, &[], false)
+            }
+            other => other,
+        };
+        match found {
+            Ok((route, reachable)) => {
+                tracing::info!(
+                    length_m = format!("{:.2}", route.length_m),
+                    legs = route.waypoints.len(),
+                    reachable,
+                    "route planned"
+                );
+                Some(route)
+            }
+            Err(why) => {
+                tracing::info!(why, "no route");
+                None
+            }
+        }
+    }
+
+    /// The route to the best goal the flood reaches, and how many cells it reached; or why not.
+    fn route_to_best(
+        &mut self,
+        grid: &Grid,
+        shut: &[[f64; 2]],
+        heed_failed: bool,
+    ) -> Result<(Route, usize), &'static str> {
+        let [x, y, yaw] = self.here();
+        let field = Field::flood(grid, [x, y], shut, PLAN_SHUT_M)
+            .ok_or("no floor the duck fits on near where it stands")?;
+        // Goals on a lattice of about 15 cm: neighbours a cell apart are the same goal.
+        let every = ((0.15 / grid.res()).round() as usize).max(1);
+        let mut best: Option<(f64, usize)> = None;
+        for (k, p) in field.reached() {
+            let Some((i, j)) = grid.index_of(p) else {
+                continue;
+            };
+            if i % every != 0
+                || j % every != 0
+                || (p[0] - x).hypot(p[1] - y) < PLAN_MIN_M
+                || (heed_failed
+                    && self
+                        .failed
+                        .iter()
+                        .any(|(f, _)| (f[0] - p[0]).hypot(f[1] - p[1]) < PLAN_FAILED_M))
+            {
+                continue;
+            }
+            let walk = field.walk_m(k);
+            let dwell = f64::from(self.visit_at(p[0], p[1]));
+            let discover = grid.unknown_near(p, DISCOVER_M);
+            let turn = wrap_angle((p[1] - y).atan2(p[0] - x) - yaw).abs() / std::f64::consts::PI;
+            let score = dwell - 0.5 * walk.min(PLAN_FAR_M)
+                + 0.15 * (walk - PLAN_FAR_M).max(0.0)
+                + 0.6 * turn
+                - 1.5 * DISCOVER_WEIGHT * discover
+                + self.rng.range(0.0, 0.5);
+            if best.is_none_or(|(s, _)| score < s) {
+                best = Some((score, k));
+            }
+        }
+        let (_, goal) = best.ok_or("nowhere to go within reach")?;
+        let route = field
+            .route(goal)
+            .ok_or("no way to the goal on the floor the duck fits on")?;
+        Ok((route, field.len()))
+    }
+
+    /// Start walking `route`: its first corner is the goal, the rest wait their turn.
+    fn begin_route(&mut self, route: Route) {
+        let here = self.here();
+        let mut corners = route.waypoints;
+        let last = *corners.last().unwrap_or(&[here[0], here[1]]);
+        let first = if corners.is_empty() {
+            last
+        } else {
+            corners.remove(0)
+        };
+        self.goal = Some(first);
+        self.route = corners;
+        self.planned = true;
+        self.bout = Bout::starting(here, last);
+        self.bout.best_left_m = (first[0] - here[0]).hypot(first[1] - here[1]);
+        // A route planned in the middle of a walk starts its patience now, not when the walk did.
+        self.bout.progress_at = self.t_state;
+        self.outing_m = route.length_m;
+        self.outing_turns = 0;
+    }
+
     fn pick_goal(&mut self) -> [f64; 2] {
+        let offset = self.rng.range(0.0, std::f64::consts::TAU);
+        let headings: Vec<f64> = (0..GOAL_DIRECTIONS)
+            .map(|k| offset + std::f64::consts::TAU * k as f64 / GOAL_DIRECTIONS as f64)
+            .collect();
+        self.pick_goal_among(&headings)
+    }
+
+    /// The best goal along one of `headings`, at 1, 2 or 3 m.
+    fn pick_goal_among(&mut self, headings: &[f64]) -> [f64; 2] {
         let [x, y, yaw] = self.here();
         let grid = self.grid.clone().filter(|g| self.in_map && g.has_floor());
         let now = self.clock;
         self.blocked.retain(|(_, at)| now - at <= BLOCKED_S);
-        let offset = self.rng.range(0.0, std::f64::consts::TAU);
         let mut best = (f64::MAX, [x + yaw.cos(), y + yaw.sin()]);
-        for k in 0..GOAL_DIRECTIONS {
-            let heading = offset + std::f64::consts::TAU * k as f64 / GOAL_DIRECTIONS as f64;
+        for &heading in headings {
             let (s, c) = heading.sin_cos();
             for d in GOAL_DISTANCES {
                 // Dwell along the path, sampled every quarter metre: the duck walks the whole of
@@ -1733,7 +2154,7 @@ impl Brain {
             return 0.0;
         }
         self.walking_s += dt;
-        if self.walking_s < START_KICK_S {
+        if self.walking_s < self.options.start_kick_s {
             self.max_speed
         } else {
             vx.max(MIN_WALK_VX.min(self.max_speed))
@@ -1762,7 +2183,8 @@ impl Brain {
                     vx *= 0.5;
                 }
                 let away = o.away;
-                if o.ahead_m < STOP_M {
+                let (stop_m, react_m) = (self.options.stop_m, self.options.react_m);
+                if o.ahead_m < stop_m {
                     tracing::info!(ahead_m = o.ahead_m, "obstacle ahead — turning away");
                     if self.state == State::Wander {
                         // Remember where the way was shut, so the next goal is not behind the same
@@ -1771,6 +2193,32 @@ impl Brain {
                         let reach = crate::obstacle::BEAK_M + o.ahead_m + 0.1;
                         self.blocked
                             .push(([x + reach * yaw.cos(), y + reach * yaw.sin()], self.clock));
+                        // On a route, something the map did not know is in the way: now it is
+                        // known, plan round it and walk on, rather than turn and start again.
+                        // Not to where this route was going: the map is wrong about the way.
+                        if self.planned {
+                            self.failed.push((self.bout.goal, self.clock));
+                        }
+                        if self.planned
+                            && self.replans < MAX_REPLANS
+                            && let Some(route) = self.plan_route(true)
+                        {
+                            self.replans += 1;
+                            self.bout.log(self.here());
+                            self.begin_route(route);
+                            return (0.0, 0.0, Gate::Stopped);
+                        }
+                    }
+                    if self.state == State::Wander
+                        && self.options.survey_stops
+                        && self.fix != MapFix::Off
+                        && self.moved_since_survey()
+                        && self.clock - self.surveyed_clock >= SURVEY_GAP_S
+                    {
+                        // Stopped somewhere the map has no look from: look, and the map and the
+                        // next plan have what stopped the duck.
+                        self.enter(State::Survey);
+                        return (0.0, 0.0, Gate::Stopped);
                     }
                     self.enter(State::TurnInPlace);
                     self.turn_rate = self.turn_rate.abs() * away;
@@ -1786,9 +2234,17 @@ impl Brain {
                         self.turn_rate = self.max_turn * away;
                         self.state_dur = self.state_dur.max(1.8);
                     }
+                    if self.options.clear_turns {
+                        // Until the way ahead is clear, or right round once; the clock is only
+                        // the limit for a gait that will not turn.
+                        self.seek = Some((0.0, 0.0));
+                        let rate = self.turn_rate.abs().max(0.1);
+                        self.state_dur = 1.5 * std::f64::consts::TAU / rate + 2.0;
+                    }
                     (0.0, self.turn_rate, Gate::Stopped)
-                } else if o.ahead_m < REACT_M {
-                    let closeness = ((REACT_M - o.ahead_m) / (REACT_M - STOP_M)).clamp(0.0, 1.0);
+                } else if o.ahead_m < react_m {
+                    let closeness =
+                        ((react_m - o.ahead_m) / (react_m - stop_m).max(0.01)).clamp(0.0, 1.0);
                     (
                         vx * (1.0 - 0.8 * closeness),
                         wz + away * 0.6 * closeness,
@@ -1834,6 +2290,31 @@ impl Brain {
         if self.state == State::Wander {
             self.bout.log(self.here());
         }
+        // A robot that does not pose its body looks around instead.
+        let next = if !self.options.body_pose
+            && matches!(next, State::Stretch | State::Ruffle | State::Dance)
+        {
+            State::LookAround
+        } else {
+            next
+        };
+        // A robot that does not nap chills instead — unless the sit is somebody else's.
+        let adopting = std::mem::take(&mut self.adopting);
+        let next = if next == State::Nap && !self.options.nap && !adopting {
+            State::Chill
+        } else {
+            next
+        };
+        self.turn_left = None;
+        self.seek = None;
+        self.route.clear();
+        self.planned = false;
+        self.replans = 0;
+        let ahead = std::mem::take(&mut self.goal_ahead);
+        if next == State::Survey {
+            self.surveyed_at = Some(self.last_pose);
+            self.surveyed_clock = self.clock;
+        }
         self.state = next;
         self.t_state = 0.0;
         self.retarget_in = 0.0;
@@ -1848,9 +2329,25 @@ impl Brain {
                 // forward-looking pose at once.
                 self.glancing = true;
                 self.glance_in = 0.0;
-                let goal = self.pick_goal();
-                self.goal = Some(goal);
-                self.bout = Bout::starting(self.here(), goal);
+                if let Some(route) = self.plan_route(false) {
+                    // The map knows a way to somewhere worth going: walk it.
+                    self.begin_route(route);
+                } else {
+                    let goal = if ahead {
+                        // Just turned to face clear floor: that is the way to go.
+                        let yaw = self.here()[2];
+                        self.pick_goal_among(&[yaw])
+                    } else {
+                        self.pick_goal()
+                    };
+                    self.goal = Some(goal);
+                    self.bout = Bout::starting(self.here(), goal);
+                    if !(ahead && self.outing_m > OUTING_LEFT_M) {
+                        // A new walk: this much ground to cover, however the walls turn it.
+                        self.outing_m = self.bout.best_left_m;
+                        self.outing_turns = 0;
+                    }
+                }
                 // Ends on arrival, or when it stops getting closer (see `GOAL_PATIENCE_S`).
                 BOUT_MAX_S
             }
@@ -1938,12 +2435,24 @@ impl Brain {
         can_nap: bool,
         can_ball: bool,
     ) -> State {
+        if self.options.keen > 0.0
+            && matches!(self.state, State::Wander | State::Survey)
+            && self.energy > KEEN_MIN_E
+            && self.rng.chance(self.options.keen)
+        {
+            return State::Wander;
+        }
         let r = self.rng.unit();
         match self.state {
             State::Wander => {
                 // Keep exploring more often than settling; a walk often ends with a shake.
                 if r < 0.20 {
-                    State::TurnInPlace
+                    // A route sets its own heading: a turn first is a turn for nothing.
+                    if self.options.plan {
+                        State::Wander
+                    } else {
+                        State::TurnInPlace
+                    }
                 } else if r < 0.30 && can_zoom {
                     State::Zoomies
                 } else if r < 0.50 {
@@ -2599,6 +3108,158 @@ mod tests {
         assert!(walked, "past its patience, the duck walks again");
     }
 
+    /// A robot that does not pose its body, look for the ball or chase a dot never does: ten
+    /// minutes without a body pose, a Stretch, a Ruffle, a Dance, a ball game or the laser — and
+    /// it still walks, naps and looks around.
+    #[test]
+    fn what_a_robot_leaves_out_stays_out() {
+        let mut bench = Bench::new(0x5eed);
+        bench.brain.options = Options {
+            body_pose: false,
+            ball: false,
+            laser: false,
+            ..Options::default()
+        };
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..(10 * 60 * 50) {
+            // A dot in view the whole time: it is not chased.
+            let out = bench.tick(|w| {
+                w.laser = Laser {
+                    on: true,
+                    dot: true,
+                }
+            });
+            seen.insert(bench.brain.state());
+            assert!(!out.body_active, "posed its body");
+            assert!(!out.soccer, "asked for the ball");
+            assert!(!out.laser, "asked for the laser");
+        }
+        for state in [
+            State::Stretch,
+            State::Ruffle,
+            State::Dance,
+            State::BallPlay,
+            State::Laser,
+        ] {
+            assert!(!seen.contains(&state), "entered {state:?}");
+        }
+        for state in [State::Wander, State::LookAround, State::Chill, State::Nap] {
+            assert!(seen.contains(&state), "never entered {state:?}");
+        }
+        // Petted keeps its head and loses its sway.
+        bench.brain.enter(State::Chill);
+        let mut petted = false;
+        for _ in 0..200 {
+            let out = bench.tick(|w| w.petting = true);
+            petted |= bench.brain.state() == State::Petted;
+            assert!(!out.body_active, "posed its body while petted");
+        }
+        assert!(petted, "a hand is still felt");
+    }
+
+    /// Asked to survey every stop, the duck never settles into standing somewhere new without the
+    /// wide look first — whether the bout reached its goal or gave up on it — and does not survey
+    /// the same spot twice.
+    #[test]
+    fn every_new_stand_is_surveyed_when_asked() {
+        let standing = |s: State| {
+            matches!(
+                s,
+                State::Chill
+                    | State::LookAround
+                    | State::Sneeze
+                    | State::Nap
+                    | State::GroundPick
+                    | State::Stretch
+                    | State::Ruffle
+                    | State::Dance
+            )
+        };
+        let fix = |w: &mut World| w.map = MapFix::Known(map::IDENTITY);
+        let run = |ask: bool| {
+            let mut bench = Bench::new(77);
+            bench.brain.options.survey_stops = ask;
+            let mut surveyed: Option<[f64; 3]> = None;
+            let (mut surveys, mut unsurveyed) = (0, 0);
+            let mut last = bench.brain.state();
+            for _ in 0..(10 * 60 * 50) {
+                bench.tick(fix);
+                let state = bench.brain.state();
+                if state != last {
+                    let far = surveyed.is_none_or(|at| {
+                        (bench.pose[0] - at[0]).hypot(bench.pose[1] - at[1]) > SURVEY_MOVED_M + 0.05
+                            || wrap_angle(bench.pose[2] - at[2]).abs() > SURVEY_TURNED_RAD + 0.1
+                    });
+                    if state == State::Survey {
+                        if ask {
+                            assert!(far || bench.brain.bout.reached, "surveyed one spot twice");
+                        }
+                        surveyed = Some(bench.pose);
+                        surveys += 1;
+                    } else if standing(state) && far {
+                        unsurveyed += 1;
+                    }
+                }
+                last = state;
+            }
+            (surveys, unsurveyed)
+        };
+        let (surveys, unsurveyed) = run(true);
+        assert_eq!(unsurveyed, 0, "stood somewhere new without a survey");
+        let (shipped, shipped_unsurveyed) = run(false);
+        assert!(
+            shipped_unsurveyed > 0,
+            "as shipped, some stands go unsurveyed"
+        );
+        assert!(surveys > shipped, "{surveys} surveys against {shipped}");
+    }
+
+    /// Lost, with a turn asked for: every turn between two surveys goes that far by odometry, all
+    /// the same way round, even when the gait is slow to start turning — and the duck still stays
+    /// where it was lost.
+    #[test]
+    fn a_lost_duck_turns_as_far_as_asked_between_surveys() {
+        const ASKED: f64 = 1.2;
+        let mut bench = Bench::new(10);
+        bench.brain.options.lost_turn_rad = ASKED;
+        bench.brain.energy = 1.0;
+        bench.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+        bench.brain.enter(State::Wander);
+        bench.tick(|w| w.map = MapFix::Lost);
+        assert_eq!(bench.brain.state(), State::Survey);
+        let start = bench.pose;
+        // A gait that turns at 60 % of what is asked: the clock alone would stop short.
+        let mut yaw = 0.0f64;
+        let mut at_survey: Option<f64> = None;
+        let mut turns: Vec<f64> = Vec::new();
+        let mut last = State::Survey;
+        for _ in 0..(50.0 * (LOST_PATIENCE_S - 5.0)) as usize {
+            let before = bench.pose[2];
+            let out = bench.tick(|w| w.map = MapFix::Lost);
+            // Take back 40 % of the turn the bench integrated.
+            bench.pose[2] = wrap_angle(bench.pose[2] - 0.4 * out.cmd[2] * 0.02);
+            yaw += wrap_angle(bench.pose[2] - before);
+            let state = bench.brain.state();
+            if state == State::Survey && last != State::Survey {
+                if let Some(from) = at_survey {
+                    turns.push(yaw - from);
+                }
+                at_survey = Some(yaw);
+            } else if at_survey.is_none() && state == State::TurnInPlace {
+                at_survey = Some(yaw);
+            }
+            last = state;
+        }
+        assert!(turns.len() >= 4, "{} turns", turns.len());
+        for t in &turns {
+            assert!(t.abs() >= ASKED - 0.02, "turned only {t:.2} rad");
+            assert!(t.abs() < ASKED + 0.3, "turned {t:.2} rad");
+            assert!(t.signum() == turns[0].signum(), "turned back the other way");
+        }
+        let moved = (bench.pose[0] - start[0]).hypot(bench.pose[1] - start[1]);
+        assert!(moved < 0.3, "stayed where it was lost: {moved:.2} m");
+    }
+
     /// With a grid, goals keep off the walls it knows, and lean to where there is floor nobody has
     /// seen.
     #[test]
@@ -2715,6 +3376,855 @@ mod tests {
         assert!(at > 0.1 + 0.2, "with room to spare: stopped at x = {at:.2}");
     }
 
+    /// A duck in a square pen, `half` metres from the middle to each wall: the obstacle summary is
+    /// a ray from the trunk along its heading, as the model would give it — and only while the
+    /// head is looking roughly where the body points, as on the robot, where a head led 0.7 rad
+    /// into a turn sees nothing of the path ahead.
+    struct Pen {
+        bench: Bench,
+        half: f64,
+        head_yaw: f64,
+        /// When the way ahead was last observed, and the heading it was observed at.
+        seen: Option<(f64, f64)>,
+        t: f64,
+        walked: f64,
+        /// Wander bouts, and those that ended without a step.
+        bouts: usize,
+        stillborn: usize,
+        bout_from: Option<[f64; 3]>,
+        walking_ticks: usize,
+        ticks: usize,
+        /// Ticks spent walking forward with the beak already at the wall.
+        into_wall: usize,
+    }
+
+    impl Pen {
+        fn new(seed: u64, half: f64, options: Options) -> Self {
+            let mut bench = Bench::new(seed);
+            bench.brain.options = options;
+            Self {
+                bench,
+                half,
+                head_yaw: 0.0,
+                seen: None,
+                t: 0.0,
+                walked: 0.0,
+                bouts: 0,
+                stillborn: 0,
+                bout_from: None,
+                walking_ticks: 0,
+                ticks: 0,
+                into_wall: 0,
+            }
+        }
+
+        /// Trunk to the wall along `heading`, metres.
+        fn ray(&self, heading: f64) -> f64 {
+            self.ray_from(0.0, heading)
+        }
+
+        /// To the wall along `heading`, from a point `side` metres to the trunk's left. Nothing,
+        /// from a point already through the wall.
+        fn ray_from(&self, side: f64, heading: f64) -> f64 {
+            let yaw = self.bench.pose[2];
+            let x = self.bench.pose[0] - side * yaw.sin();
+            let y = self.bench.pose[1] + side * yaw.cos();
+            if x.abs() >= self.half || y.abs() >= self.half {
+                return 0.0;
+            }
+            let (s, c) = heading.sin_cos();
+            let along = |p: f64, d: f64| {
+                if d > 1e-9 {
+                    (self.half - p) / d
+                } else if d < -1e-9 {
+                    (-self.half - p) / d
+                } else {
+                    f64::INFINITY
+                }
+            };
+            along(x, c).min(along(y, s))
+        }
+
+        fn tick(&mut self) {
+            let yaw = self.bench.pose[2];
+            // The 45° wedge reaches the walking corridor only with the head within about half a
+            // radian of straight ahead.
+            if self.head_yaw.abs() < 0.5 {
+                self.seen = Some((self.t, yaw));
+            }
+            // The corridor the body sweeps: the nearest wall along its middle and its two edges.
+            let half_width = crate::obstacle::HALF_WIDTH_M;
+            let corridor = self
+                .ray(yaw)
+                .min(self.ray_from(half_width, yaw))
+                .min(self.ray_from(-half_width, yaw));
+            let obstacle = self.seen.map(|(at, from)| Obstacle {
+                ahead_m: (corridor - crate::obstacle::BEAK_M).max(0.0),
+                away: if self.ray(yaw + 0.6) >= self.ray(yaw - 0.6) {
+                    1.0
+                } else {
+                    -1.0
+                },
+                age_s: if wrap_angle(yaw - from).abs() > 0.45 {
+                    f64::INFINITY
+                } else {
+                    self.t - at
+                },
+            });
+            let before = self.bench.pose;
+            let was = self.bench.brain.state();
+            let out = self.bench.tick(|w| w.obstacle = obstacle);
+            self.head_yaw += 0.3 * (out.head[2] - self.head_yaw);
+            self.t += 0.02;
+            self.ticks += 1;
+            let [x, y, _] = self.bench.pose;
+            // Walking forward with the beak at the wall: the gate let it through.
+            self.into_wall += usize::from(
+                out.cmd[0] > 0.01 && self.ray(self.bench.pose[2]) < crate::obstacle::BEAK_M - 0.02,
+            );
+            self.walked += (x - before[0]).hypot(y - before[1]);
+            self.walking_ticks += usize::from(out.cmd[0] > 0.01);
+            let now = self.bench.brain.state();
+            if now == State::Wander && was != State::Wander {
+                self.bouts += 1;
+                self.bout_from = Some(before);
+            } else if now != State::Wander
+                && was == State::Wander
+                && let Some(from) = self.bout_from.take()
+            {
+                self.stillborn += usize::from((x - from[0]).hypot(y - from[1]) < 0.05);
+            }
+        }
+    }
+
+    /// A pen 1.4 m across, ten minutes. As shipped, the turn away from a wall is a second or two
+    /// with the head leading it, a third of the walks end before a step, and every walk ends at
+    /// its first wall: the duck walks a tenth of the time. Asked to turn until the way is clear,
+    /// it walks off down clear floor nearly every time and carries on until it has covered what
+    /// it set out to: several times the ground, and never with its beak at the wall.
+    #[test]
+    fn in_a_small_room_turning_until_clear_gets_the_duck_walking() {
+        let run = |clear_turns: bool| {
+            let mut pen = Pen::new(
+                0xd0c,
+                0.7,
+                Options {
+                    clear_turns,
+                    ..Options::default()
+                },
+            );
+            for _ in 0..(10 * 60 * 50) {
+                pen.tick();
+            }
+            eprintln!(
+                "clear turns {clear_turns}: {} bouts, {} without a step, walked {:.1} m, walking {:.0} % of the time, {} ticks walking into a wall",
+                pen.bouts,
+                pen.stillborn,
+                pen.walked,
+                100.0 * pen.walking_ticks as f64 / pen.ticks as f64,
+                pen.into_wall
+            );
+            assert_eq!(pen.into_wall, 0, "walked on with its beak at the wall");
+            pen
+        };
+        let shipped = run(false);
+        let asked = run(true);
+        assert!(shipped.bouts > 20 && asked.bouts > 20);
+        let share = |p: &Pen| p.stillborn as f64 / p.bouts as f64;
+        assert!(
+            share(&asked) < 0.5 * share(&shipped),
+            "bouts without a step: {:.0} % against {:.0} %",
+            100.0 * share(&asked),
+            100.0 * share(&shipped)
+        );
+        assert!(
+            asked.walked > 2.0 * shipped.walked,
+            "walked {:.1} m against {:.1} m",
+            asked.walked,
+            shipped.walked
+        );
+    }
+
+    /// A duck in rooms drawn as a grid: a corridor 0.7 m wide and 4.4 m long with three rooms off
+    /// it through 0.6 m doorways — the kind of place Dukki's first runs on its own were in. The
+    /// map starts empty and grows as `mapd`'s does: by what the sensor's 45° wedge sees, out to
+    /// 2.5 m, wherever the head points while the duck stands still, and by the floor walked on.
+    /// So a survey maps a wide fan, a glance a narrow one, and a walk nothing but its own track.
+    /// The obstacle summary is three rays over the drawing, seen only while the head looks
+    /// roughly ahead, as in [`Pen`].
+    struct Rooms {
+        bench: Bench,
+        /// The rooms as they are.
+        grid: std::sync::Arc<Grid>,
+        /// What the map has of them so far, as the bytes of a grid, and whether it has grown
+        /// since the brain was last handed it.
+        known: Vec<u8>,
+        grown: bool,
+        head_yaw: f64,
+        seen: Option<(f64, f64)>,
+        t: f64,
+        walked: f64,
+        stops: usize,
+        /// Which of the four spaces the duck has stood in: corridor, lower right, upper right,
+        /// left.
+        been: [bool; 4],
+        into_wall: usize,
+        /// Walks that arrived where they were going.
+        reached: usize,
+        /// Stops for nothing, per second of walking: the floor ahead read as a low obstacle, a
+        /// person's foot gone the next moment. Zero is a sensor that only ever sees the walls.
+        phantoms_per_s: f64,
+        phantom_until: f64,
+        dice: Rng,
+    }
+
+    impl Rooms {
+        const RES: f64 = 0.1;
+
+        fn drawing() -> Grid {
+            let (w, h) = (40usize, 48usize);
+            let mut cells = vec![b'#'; w * h];
+            let mut carve = |i0: usize, i1: usize, j0: usize, j1: usize| {
+                for j in j0..=j1 {
+                    for i in i0..=i1 {
+                        cells[j * w + i] = b'.';
+                    }
+                }
+            };
+            carve(16, 22, 2, 45); // the corridor
+            carve(24, 37, 2, 15); // lower right
+            carve(23, 23, 6, 11); // its doorway
+            carve(24, 37, 28, 43); // upper right
+            carve(23, 23, 33, 38);
+            carve(2, 14, 14, 30); // left
+            carve(15, 15, 19, 24);
+            let rows: Vec<String> = cells
+                .chunks(w)
+                .map(|r| String::from_utf8(r.to_vec()).unwrap())
+                .collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            map::tests::grid(&rows, Self::RES)
+        }
+
+        /// `speeds` are the brain's top walking and turning speeds: the tests' own, or a robot's.
+        fn new(seed: u64, options: Options, speeds: (f64, f64)) -> Self {
+            let mut bench = Bench::new(seed);
+            bench.brain = Brain::new(speeds.0, speeds.1, seed);
+            bench.brain.options = options;
+            bench.pose = [1.95, 2.35, std::f64::consts::FRAC_PI_2];
+            let grid = std::sync::Arc::new(Self::drawing());
+            let (w, h) = grid.size();
+            let mut rooms = Self {
+                bench,
+                grid,
+                known: vec![b'?'; w * h],
+                grown: false,
+                head_yaw: 0.0,
+                seen: None,
+                t: 0.0,
+                walked: 0.0,
+                stops: 0,
+                been: [false; 4],
+                into_wall: 0,
+                reached: 0,
+                phantoms_per_s: 0.0,
+                phantom_until: 0.0,
+                dice: Rng::new(seed ^ 0x9e37_79b9),
+            };
+            rooms.look();
+            rooms
+        }
+
+        /// What the sensor adds to the map this instant: every cell a ray of its wedge reaches
+        /// within 2.5 m, and the wall that ends each ray.
+        fn look(&mut self) {
+            let [x, y, yaw] = self.bench.pose;
+            let (w, _) = self.grid.size();
+            for step in -7..=7 {
+                let bearing = yaw + self.head_yaw + (3.0 * f64::from(step)).to_radians();
+                let (s, c) = bearing.sin_cos();
+                let mut r = 0.0;
+                while r < 2.5 {
+                    let p = [x + r * c, y + r * s];
+                    let Some((i, j)) = self.grid.index_of(p) else {
+                        break;
+                    };
+                    let wall = self.grid.cell(i, j) != map::Cell::Free;
+                    let seen = if wall { b'#' } else { b'.' };
+                    self.grown |= self.known[j * w + i] != seen;
+                    self.known[j * w + i] = seen;
+                    if wall {
+                        break;
+                    }
+                    r += 0.03;
+                }
+            }
+        }
+
+        /// The share of the rooms' floor the map has seen.
+        fn mapped(&self) -> f64 {
+            let (w, h) = self.grid.size();
+            let floor = (0..w * h)
+                .filter(|k| self.grid.cell(k % w, k / w) == map::Cell::Free)
+                .count();
+            self.known.iter().filter(|&&c| c == b'.').count() as f64 / floor as f64
+        }
+
+        /// To the first wall along `heading` from a point `side` metres to the trunk's left.
+        fn ray(&self, side: f64, heading: f64) -> f64 {
+            let yaw = self.bench.pose[2];
+            let x = self.bench.pose[0] - side * yaw.sin();
+            let y = self.bench.pose[1] + side * yaw.cos();
+            let (s, c) = heading.sin_cos();
+            let mut r = 0.0;
+            while r < 4.0 {
+                if self.grid.at([x + r * c, y + r * s]) != map::Cell::Free {
+                    return r;
+                }
+                r += 0.02;
+            }
+            r
+        }
+
+        fn tick(&mut self) {
+            let yaw = self.bench.pose[2];
+            if self.head_yaw.abs() < 0.5 {
+                self.seen = Some((self.t, yaw));
+            }
+            let half_width = crate::obstacle::HALF_WIDTH_M;
+            let corridor = self
+                .ray(0.0, yaw)
+                .min(self.ray(half_width, yaw))
+                .min(self.ray(-half_width, yaw));
+            if self.bench.brain.cmd[0] > 0.01
+                && self.t >= self.phantom_until
+                && self.dice.chance(self.phantoms_per_s * 0.02)
+            {
+                self.phantom_until = self.t + 0.6;
+            }
+            let phantom = self.t < self.phantom_until;
+            let obstacle = self.seen.map(|(at, from)| Obstacle {
+                ahead_m: if phantom {
+                    0.08
+                } else {
+                    (corridor - crate::obstacle::BEAK_M).max(0.0)
+                },
+                away: if self.ray(0.0, yaw + 0.6) >= self.ray(0.0, yaw - 0.6) {
+                    1.0
+                } else {
+                    -1.0
+                },
+                age_s: if wrap_angle(yaw - from).abs() > 0.45 {
+                    f64::INFINITY
+                } else {
+                    self.t - at
+                },
+            });
+            // The floor under the duck is floor, as `mapd` has it; and the brain gets the map
+            // when it has grown, as `main.rs` hands it over.
+            let (w, _) = self.grid.size();
+            if let Some((i, j)) = self.grid.index_of([self.bench.pose[0], self.bench.pose[1]]) {
+                self.grown |= self.known[j * w + i] != b'.';
+                self.known[j * w + i] = b'.';
+            }
+            if std::mem::take(&mut self.grown) {
+                let rows: Vec<String> = self
+                    .known
+                    .chunks(w)
+                    .map(|r| String::from_utf8(r.to_vec()).unwrap())
+                    .collect();
+                let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+                self.bench
+                    .brain
+                    .set_grid(std::sync::Arc::new(map::tests::grid(&rows, Self::RES)));
+            }
+            let before = self.bench.pose;
+            let was = self.bench.brain.state();
+            let out = self.bench.tick(|w| {
+                w.obstacle = obstacle;
+                w.map = MapFix::Known(map::IDENTITY);
+            });
+            self.reached += usize::from(
+                was == State::Wander
+                    && self.bench.brain.state() != State::Wander
+                    && self.bench.brain.bout.reached,
+            );
+            self.head_yaw += 0.3 * (out.head[2] - self.head_yaw);
+            self.t += 0.02;
+            // Standing still, what the head is pointed at goes into the map.
+            if out.cmd == [0.0; 3] {
+                self.look();
+            }
+            let [x, y, _] = self.bench.pose;
+            self.walked += (x - before[0]).hypot(y - before[1]);
+            self.into_wall += usize::from(
+                out.cmd[0] > 0.01
+                    && self.ray(0.0, self.bench.pose[2]) < crate::obstacle::BEAK_M - 0.02,
+            );
+            self.stops += usize::from(
+                was == State::Wander
+                    && matches!(self.bench.brain.state(), State::TurnInPlace | State::Survey)
+                    && !self.bench.brain.bout.reached,
+            );
+            let space = if (1.6..2.3).contains(&x) {
+                0
+            } else if x >= 2.4 && y < 1.6 {
+                1
+            } else if x >= 2.4 {
+                2
+            } else {
+                3
+            };
+            self.been[space] = true;
+        }
+    }
+
+    /// Ten minutes in the corridor and its rooms, the map growing from what each survey sees. On
+    /// straight-line goals most walks end at a wall and the duck sees half the place; on routes
+    /// over the map nearly every walk arrives, it walks into every room, and the map has most
+    /// of the floor.
+    #[test]
+    fn routes_over_the_map_take_the_duck_into_every_room() {
+        let run = |name: &str, options: Options| {
+            let mut rooms = Rooms::new(0xd0c, options, (MAX_SPEED, MAX_TURN));
+            for _ in 0..(10 * 60 * 50) {
+                rooms.tick();
+            }
+            eprintln!(
+                "{name}: walked {:.1} m, {} walks arrived, {} ended by an obstacle, spaces {:?}, {:.0} % of the floor mapped",
+                rooms.walked,
+                rooms.reached,
+                rooms.stops,
+                rooms.been,
+                100.0 * rooms.mapped()
+            );
+            assert_eq!(
+                rooms.into_wall, 0,
+                "{name}: walked on with its beak at the wall"
+            );
+            rooms
+        };
+        let shipped = run("as shipped", Options::default());
+        let routed = run(
+            "on routes",
+            Options {
+                survey_stops: true,
+                clear_turns: true,
+                plan: true,
+                nap: false,
+                react_m: 0.35,
+                stop_m: 0.10,
+                start_kick_s: 0.0,
+                ..Options::default()
+            },
+        );
+        assert_eq!(routed.been, [true; 4], "a room never visited");
+        assert!(
+            routed.mapped() > 0.85,
+            "{:.0} % mapped",
+            100.0 * routed.mapped()
+        );
+        assert!(routed.mapped() > shipped.mapped() + 0.15);
+        assert!(routed.reached >= 15, "{} walks arrived", routed.reached);
+        assert!(
+            4 * routed.stops < shipped.stops,
+            "{} walks ended by an obstacle, against {} as shipped",
+            routed.stops,
+            shipped.stops
+        );
+    }
+
+    /// A sensor that now and then stops the duck for nothing — the floor read as a low obstacle,
+    /// someone's foot — must not shut it in: each such stop is remembered as ground to keep off,
+    /// and with enough of them remembered for long enough no way out of a small place is left
+    /// (Dukki, 2026-12-07). With a stop for nothing every ten seconds of walking the duck still
+    /// gets about and maps the place.
+    #[test]
+    fn stops_for_nothing_do_not_shut_the_duck_in() {
+        let options = Options {
+            survey_stops: true,
+            clear_turns: true,
+            plan: true,
+            nap: false,
+            react_m: 0.35,
+            stop_m: 0.10,
+            start_kick_s: 0.0,
+            ..Options::default()
+        };
+        // One room's luck is not the measure: every seed gets about, and together they map it.
+        let seeds = [0xd0c, 7, 13, 21, 34];
+        let mut mapped = 0.0;
+        for seed in seeds {
+            let mut rooms = Rooms::new(seed, options, (MAX_SPEED, MAX_TURN));
+            rooms.phantoms_per_s = 0.1;
+            for _ in 0..(10 * 60 * 50) {
+                rooms.tick();
+            }
+            eprintln!(
+                "seed {seed}: walked {:.1} m, {} walks arrived, {} ended by an obstacle, spaces {:?}, {:.0} % mapped",
+                rooms.walked,
+                rooms.reached,
+                rooms.stops,
+                rooms.been,
+                100.0 * rooms.mapped()
+            );
+            assert!(
+                rooms.been.iter().filter(|b| **b).count() >= 3,
+                "seed {seed}: stayed in {:?}",
+                rooms.been
+            );
+            // A duck shut in maps a third of the place; one seed's luck moves this by tens of
+            // points, so the bar for each is low and the bar for all of them is the measure.
+            assert!(
+                rooms.mapped() > 0.6,
+                "seed {seed}: {:.0} % mapped",
+                100.0 * rooms.mapped()
+            );
+            mapped += rooms.mapped() / seeds.len() as f64;
+        }
+        assert!(mapped > 0.85, "{:.0} % mapped", 100.0 * mapped);
+    }
+
+    /// An open room four metres square, in the map's frame, and a duck in the middle of it that
+    /// knows where it is.
+    fn in_an_open_room(seed: u64, options: Options) -> Bench {
+        let rows: Vec<String> = (0..40)
+            .map(|j| {
+                (0..40)
+                    .map(|i| {
+                        if i == 0 || j == 0 || i == 39 || j == 39 {
+                            '#'
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let mut bench = Bench::new(seed);
+        bench.brain.options = options;
+        bench.brain.next_quack_in = 1e9;
+        bench.pose = [2.0, 2.0, 0.0];
+        bench
+            .brain
+            .set_grid(std::sync::Arc::new(map::tests::grid(&rows, 0.1)));
+        bench.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+        bench
+    }
+
+    /// Ringed by the memory of stops, with a map that shows floor all round: a replan, asked
+    /// with the obstacle still in front of the beak, finds no way; the next walk goes by the map.
+    /// And a minute on, the stops no longer shut anything.
+    #[test]
+    fn shut_in_by_remembered_stops_the_next_walk_goes_by_the_map() {
+        let mut bench = in_an_open_room(
+            5,
+            Options {
+                plan: true,
+                ..Options::default()
+            },
+        );
+        let now = bench.brain.clock;
+        for k in 0..12 {
+            let a = std::f64::consts::TAU * f64::from(k) / 12.0;
+            bench
+                .brain
+                .blocked
+                .push(([2.0 + 0.3 * a.cos(), 2.0 + 0.3 * a.sin()], now));
+        }
+        assert!(
+            bench.brain.plan_route(true).is_none(),
+            "a way through a stop"
+        );
+        let route = bench.brain.plan_route(false).expect("the map's way out");
+        assert!(route.length_m >= PLAN_MIN_M);
+
+        bench.brain.clock += PLAN_SHUT_S + 1.0;
+        assert!(
+            bench.brain.plan_route(true).is_some(),
+            "stops a minute old still shut the way"
+        );
+    }
+
+    /// On a route, an obstacle at the beak with the next corner off to one side is turned from
+    /// on the spot, not stopped for: no ground is shut, the walk is not over. Square on to the
+    /// corner, it is an obstacle on the route.
+    #[test]
+    fn on_a_route_an_obstacle_off_the_way_is_turned_from() {
+        let at_the_beak = |w: &mut World| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.obstacle = Some(Obstacle {
+                ahead_m: 0.05,
+                away: -1.0,
+                age_s: 0.0,
+            });
+        };
+        let mut bench = in_an_open_room(
+            6,
+            Options {
+                plan: true,
+                clear_turns: true,
+                ..Options::default()
+            },
+        );
+        bench.brain.enter(State::Wander);
+        assert!(bench.brain.planned, "no route in an open room");
+        // The next corner: a metre off, 0.6 rad to the left.
+        let corner = |bench: &Bench, off: f64| {
+            let [x, y, yaw] = bench.pose;
+            [x + (yaw + off).cos(), y + (yaw + off).sin()]
+        };
+        bench.brain.route.clear();
+        bench.brain.goal = Some(corner(&bench, 0.6));
+        let shut = bench.brain.blocked.len();
+        for _ in 0..5 {
+            let out = bench.tick(at_the_beak);
+            assert_eq!(bench.brain.state(), State::Wander);
+            assert_eq!(out.cmd[0], 0.0, "walked at what is at its beak");
+            assert!(out.cmd[2] > 0.5, "not turning to the corner: {:?}", out.cmd);
+        }
+        assert_eq!(
+            bench.brain.blocked.len(),
+            shut,
+            "shut ground it never walked at"
+        );
+
+        bench.brain.route.clear();
+        bench.brain.goal = Some(corner(&bench, 0.0));
+        bench.tick(at_the_beak);
+        assert_eq!(bench.brain.blocked.len(), shut + 1, "walked on into it");
+    }
+
+    /// A route planned round an obstacle late in a walk is a new walk to be patient with: it is
+    /// not given up on at once because the walk it replaces had been going a while.
+    #[test]
+    fn a_route_planned_mid_walk_is_not_given_up_on_at_once() {
+        let mut bench = in_an_open_room(
+            6,
+            Options {
+                plan: true,
+                clear_turns: true,
+                ..Options::default()
+            },
+        );
+        bench.brain.enter(State::Wander);
+        assert!(bench.brain.planned, "no route in an open room");
+        // Well into the walk, square on to the next corner, something the map did not hold.
+        bench.brain.t_state = GOAL_PATIENCE_S + 5.0;
+        bench.brain.bout.progress_at = bench.brain.t_state;
+        let [x, y, yaw] = bench.pose;
+        bench.brain.route.clear();
+        bench.brain.goal = Some([x + yaw.cos(), y + yaw.sin()]);
+        bench.tick(|w| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.obstacle = Some(Obstacle {
+                ahead_m: 0.05,
+                away: -1.0,
+                age_s: 0.0,
+            });
+        });
+        assert_eq!(bench.brain.replans, 1, "did not plan round it");
+        for _ in 0..10 {
+            bench.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+            assert_eq!(bench.brain.state(), State::Wander, "gave the new route up");
+            assert!(bench.brain.planned);
+        }
+    }
+
+    /// Asked to survey its stops, a duck an obstacle has stopped somewhere new looks round before
+    /// it turns away — but not again a few seconds later.
+    #[test]
+    fn a_walk_an_obstacle_ended_is_followed_by_a_survey() {
+        let at_the_beak = |w: &mut World| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.obstacle = Some(Obstacle {
+                ahead_m: 0.05,
+                away: -1.0,
+                age_s: 0.0,
+            });
+        };
+        let walk_into_it = |bench: &mut Bench| {
+            bench.brain.enter(State::Wander);
+            let [x, y, yaw] = bench.pose;
+            bench.brain.goal = Some([x + yaw.cos(), y + yaw.sin()]);
+            bench.brain.wander_vx = MAX_SPEED;
+            bench.brain.retarget_in = 1e9;
+            bench.tick(at_the_beak);
+        };
+        let mut bench = in_an_open_room(
+            8,
+            Options {
+                survey_stops: true,
+                clear_turns: true,
+                ..Options::default()
+            },
+        );
+        walk_into_it(&mut bench);
+        assert_eq!(bench.brain.state(), State::Survey);
+        // Somewhere else, moments later: no second look yet.
+        bench.pose[0] += 0.5;
+        bench.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+        walk_into_it(&mut bench);
+        assert_eq!(bench.brain.state(), State::TurnInPlace);
+        // And a quarter of a minute on, again.
+        bench.brain.clock += SURVEY_GAP_S;
+        bench.pose[0] += 0.5;
+        bench.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+        walk_into_it(&mut bench);
+        assert_eq!(bench.brain.state(), State::Survey);
+    }
+
+    /// Not a test: the rooms over several seeds, for tuning. `cargo test -p autod --release --
+    /// --ignored rooms_survey --nocapture`.
+    #[test]
+    #[ignore = "a survey for tuning, not a check"]
+    fn rooms_survey() {
+        let dukki = Options {
+            body_pose: false,
+            ball: false,
+            laser: false,
+            survey_stops: true,
+            lost_turn_rad: 1.2,
+            clear_turns: true,
+            plan: false,
+            nap: false,
+            react_m: 0.35,
+            stop_m: 0.10,
+            start_kick_s: 0.0,
+            keen: 0.0,
+        };
+        // Dukki's pad speeds, which its brain walks at: faster and slower-turning than the tests'.
+        let speeds = (0.5, 1.0);
+        for (name, options) in [
+            ("as shipped", Options::default()),
+            ("dukki, bouncing", dukki),
+            (
+                "dukki, on routes",
+                Options {
+                    plan: true,
+                    ..dukki
+                },
+            ),
+            (
+                "dukki, on routes, a stop for nothing every 10 s of walking",
+                Options {
+                    plan: true,
+                    ..dukki
+                },
+            ),
+            (
+                "dukki, bouncing, a stop for nothing every 10 s of walking",
+                dukki,
+            ),
+            (
+                "dukki, on routes, keen 0.6",
+                Options {
+                    plan: true,
+                    keen: 0.6,
+                    ..dukki
+                },
+            ),
+            (
+                "dukki, on routes, keen 0.6, a stop for nothing every 10 s of walking",
+                Options {
+                    plan: true,
+                    keen: 0.6,
+                    ..dukki
+                },
+            ),
+        ] {
+            let (mut walked, mut stops, mut mapped, mut spaces, mut reached) = (0.0, 0, 0.0, 0, 0);
+            let mut at5 = 0.0;
+            let seeds: u64 = std::env::var("SEEDS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(8);
+            for seed in 1..=seeds {
+                let mut rooms = Rooms::new(seed * 7919, options, speeds);
+                if name.contains("for nothing") {
+                    rooms.phantoms_per_s = 0.1;
+                }
+                for tick in 0..(10 * 60 * 50) {
+                    rooms.tick();
+                    if tick == 5 * 60 * 50 {
+                        at5 += rooms.mapped();
+                    }
+                }
+                reached += rooms.reached;
+                walked += rooms.walked;
+                stops += rooms.stops;
+                mapped += rooms.mapped();
+                spaces += rooms.been.iter().filter(|b| **b).count();
+            }
+            let n = seeds as f64;
+            eprintln!(
+                "{name}: walked {:.1} m, {:.1} walks arrived, {:.1} ended by an obstacle, mapped {:.0} % at 5 min and {:.0} % at 10, {:.1} of 4 spaces",
+                walked / n,
+                reached as f64 / n,
+                stops as f64 / n,
+                100.0 * at5 / n,
+                100.0 * mapped / n,
+                spaces as f64 / n
+            );
+        }
+    }
+
+    /// Walled in on every side, the turn gives up after once round rather than spinning for good.
+    #[test]
+    fn nowhere_clear_ends_the_turn_after_once_round() {
+        let mut bench = Bench::new(4);
+        bench.brain.options.clear_turns = true;
+        bench.brain.next_quack_in = 1e9;
+        bench.brain.enter(State::Wander);
+        let wall = Some(Obstacle {
+            ahead_m: 0.05,
+            away: 1.0,
+            age_s: 0.0,
+        });
+        bench.tick(|w| w.obstacle = wall);
+        assert_eq!(bench.brain.state(), State::TurnInPlace);
+        let mut turned = 0.0;
+        let mut ticks = 0;
+        while bench.brain.state() == State::TurnInPlace {
+            let before = bench.pose[2];
+            let out = bench.tick(|w| w.obstacle = wall);
+            assert_eq!(out.cmd[0], 0.0, "no advancing at a wall");
+            assert!(
+                out.head[2].abs() < 0.05,
+                "the head looks where the body points"
+            );
+            turned += wrap_angle(bench.pose[2] - before).abs();
+            ticks += 1;
+            assert!(ticks < 50 * 30, "still turning after 30 s");
+        }
+        assert!(
+            turned > std::f64::consts::TAU - 0.1 && turned < std::f64::consts::TAU + 0.3,
+            "turned {turned:.2} rad"
+        );
+    }
+
+    /// Sitting down by a wall moves the trunk back over its heels. That is not walking backwards:
+    /// the nap goes on as one nap, with no brace and no second sit asked for.
+    #[test]
+    fn sitting_down_by_a_wall_is_not_backing_into_it() {
+        let (mut brain, mut w) = by_the_wall(0.35);
+        brain.next_quack_in = 1e9;
+        brain.enter(State::Nap);
+        let mut sits = 0;
+        for i in 0..400 {
+            // The sit: asked for at the first tick, the robot seated from then on, and the trunk
+            // sliding 6 cm back over the first second of it.
+            w.sitting = i > 0;
+            w.pose[0] = 0.35 - 0.06 * (f64::from(i) * 0.02).min(1.0);
+            let out = brain.step(0.02, &w);
+            sits += usize::from(out.sit_toggle);
+            assert_eq!(brain.state(), State::Nap, "tick {i}");
+            assert_eq!(out.cmd, [0.0; 3], "a seated duck asks for no walking");
+        }
+        assert_eq!(sits, 1, "one nap, one sit");
+    }
+
     /// Without a map nothing knows what is behind, so backing up is only logged.
     #[test]
     fn without_a_map_backing_up_is_only_logged() {
@@ -2727,6 +4237,53 @@ mod tests {
             assert_ne!(brain.state(), State::Brace);
         }
         assert!(brain.backing_logged);
+    }
+
+    /// A keen duck goes from a walk, and from the survey after one, to the next walk as often
+    /// as it was told to, where the brain as shipped does so four times in ten; a tired one
+    /// picks like any other. And a duck on routes does not follow a walk with a turn on the spot.
+    #[test]
+    fn a_keen_duck_walks_on_and_a_route_needs_no_turn_first() {
+        let share = |options: Options, from: State, energy: f64, of: State| {
+            let mut brain = Brain::new(MAX_SPEED, MAX_TURN, 11);
+            brain.options = options;
+            let n = 4000;
+            (0..n)
+                .filter(|_| {
+                    brain.state = from;
+                    brain.energy = energy;
+                    brain.pick_next_state(false, false, false, false) == of
+                })
+                .count() as f64
+                / f64::from(n)
+        };
+        let keen = Options {
+            keen: 0.6,
+            ..Options::default()
+        };
+        for from in [State::Wander, State::Survey] {
+            let shipped = share(Options::default(), from, 0.8, State::Wander);
+            let asked = share(keen, from, 0.8, State::Wander);
+            assert!(shipped < 0.5, "{from:?}: {shipped}");
+            assert!(asked > 0.7, "{from:?}: {asked}");
+            let tired = share(keen, from, 0.1, State::Wander);
+            let tired_shipped = share(Options::default(), from, 0.1, State::Wander);
+            assert!(
+                (tired - tired_shipped).abs() < 0.05,
+                "{tired} {tired_shipped}"
+            );
+        }
+        // Standing about is not walking on: a keen duck that was looking round picks as before.
+        let idle = share(keen, State::LookAround, 0.8, State::Wander);
+        let idle_shipped = share(Options::default(), State::LookAround, 0.8, State::Wander);
+        assert!((idle - idle_shipped).abs() < 0.05, "{idle} {idle_shipped}");
+
+        let routes = Options {
+            plan: true,
+            ..Options::default()
+        };
+        assert!(share(Options::default(), State::Wander, 0.8, State::TurnInPlace) > 0.15);
+        assert_eq!(share(routes, State::Wander, 0.8, State::TurnInPlace), 0.0);
     }
 
     /// With a wall close behind: no body pose that leans, and a turn creeps forward rather than

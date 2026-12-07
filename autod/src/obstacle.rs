@@ -66,6 +66,113 @@ pub const TRUSTED: [u8; 7] = [4, 5, 6, 9, 10, 12, 13];
 /// "No target": the beam saw nothing in range. That is *observed clear*, not unknown.
 const NO_TARGET: u8 = 255;
 
+/// A second reading of what is floor, for a robot whose sensor does not sit quite where the
+/// head's kinematics put it. [`Reprojector`]'s own rule calls a return an obstacle once it lands
+/// more than 15 % of the sensor's height above the floor: about 3 cm. A sensor tipped down 3° more
+/// than the kinematics say puts the floor 0.65 m ahead at 3.4 cm, and a distance that is really
+/// along the optical axis adds up to another 2 cm in the corner zones — so the floor ahead comes
+/// back as a low obstacle, and the duck stops for it. The mapper met the same sensor and settled
+/// these numbers (`maploc::project::ProjectConfig`); its maps are what vouch for them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FloorRule {
+    /// The sensor tips down this much more than the head's kinematics say.
+    pub pitch_offset_rad: f64,
+    /// The sensor's distance is along its optical axis, not along each zone's beam.
+    pub range_is_axial: bool,
+    /// A return lower than `margin_m + margin_per_m × horizontal range` is the floor: pitch error
+    /// grows into height error with range.
+    pub margin_m: f64,
+    pub margin_per_m: f64,
+}
+
+impl FloorRule {
+    /// The mapper's reading: `maploc::project::ProjectConfig`'s defaults.
+    pub fn mapper() -> Self {
+        Self {
+            pitch_offset_rad: 3f64.to_radians(),
+            range_is_axial: true,
+            margin_m: 0.03,
+            margin_per_m: 0.03,
+        }
+    }
+
+    /// Whether the return `raw_m` of the zone looking along `beam` (the sensor's frame) is the
+    /// floor. `sensor` is the sensor in the trunk frame, `gravity` the measured one in the same
+    /// frame, `trunk_height_m` the trunk's height above the floor.
+    pub fn is_floor(
+        &self,
+        sensor: &kinematics::Pose,
+        beam: [f64; 3],
+        raw_m: f64,
+        gravity: [f64; 3],
+        trunk_height_m: f64,
+    ) -> bool {
+        let (height, horizontal) = self.reading(sensor, beam, raw_m, gravity, trunk_height_m);
+        height < self.margin_m + self.margin_per_m * horizontal
+    }
+
+    /// Where this rule puts the same return: its height above the floor and its distance from
+    /// the sensor along the floor, metres.
+    pub fn reading(
+        &self,
+        sensor: &kinematics::Pose,
+        beam: [f64; 3],
+        raw_m: f64,
+        gravity: [f64; 3],
+        trunk_height_m: f64,
+    ) -> (f64, f64) {
+        let norm =
+            (gravity[0] * gravity[0] + gravity[1] * gravity[1] + gravity[2] * gravity[2]).sqrt();
+        let up = if norm > 1e-6 {
+            [-gravity[0] / norm, -gravity[1] / norm, -gravity[2] / norm]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        let along_up = |v: [f64; 3]| v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
+        let quat =
+            sensor.quat * kinematics::Quat::from_axis_angle([0.0, 1.0, 0.0], self.pitch_offset_rad);
+        let r = if self.range_is_axial && beam[0] > 1e-6 {
+            raw_m / beam[0]
+        } else {
+            raw_m
+        };
+        let rise = r * along_up(quat.rotate(beam));
+        let height = trunk_height_m + along_up(sensor.pos) + rise;
+        (height, (r * r - rise * rise).max(0.0).sqrt())
+    }
+}
+
+/// Which returns may be an obstacle, by the sensor's own word on them. [`TRUSTED`] and the
+/// neighbour rule let through the weak, noisy returns an 8×8 sensor gives off a floor it looks
+/// along: a top row that grazes the floor a metre off comes back short, a few centimetres to a
+/// few tens above the floor half a metre ahead, two or three zones together and frame after
+/// frame, and each one stops a walk across an empty room. They are told from a wall by the
+/// sensor's sigma (a wall's is a millimetre or two, theirs ten or twenty) and by its status.
+/// Only what is taken for an obstacle is gated: a return the rule turns away still says the
+/// beam was looked along.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Quality {
+    /// Statuses whose range may be an obstacle.
+    pub statuses: Vec<u8>,
+    /// A range the sensor gives a sigma above this, millimetres, is not one. Zero is no such
+    /// limit; it applies only to frames that carry sigma (`tofd` built with `quality`).
+    pub max_sigma_mm: f64,
+    /// A range from a return weaker than this, kcps per SPAD, is not one. Zero is no such limit.
+    pub min_signal_kcps: f64,
+}
+
+impl Quality {
+    fn passes(&self, frame: &proto::TofFrame, i: usize, n: usize) -> bool {
+        self.statuses.contains(&frame.status[i])
+            && (self.max_sigma_mm <= 0.0
+                || frame.sigma_mm.len() != n
+                || f64::from(frame.sigma_mm[i]) <= self.max_sigma_mm)
+            && (self.min_signal_kcps <= 0.0
+                || frame.signal_kcps.len() != n
+                || f64::from(frame.signal_kcps[i]) >= self.min_signal_kcps)
+    }
+}
+
 /// The brain's view of the path ahead, in the current body frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Obstacle {
@@ -162,6 +269,10 @@ struct Seen {
 
 pub struct Model {
     reprojector: Reprojector,
+    /// A second opinion on what is floor; `None` is the reprojector's word alone.
+    pub floor: Option<FloorRule>,
+    /// Which returns may be an obstacle; `None` is every [`TRUSTED`] one.
+    pub quality: Option<Quality>,
     hazards: Vec<Hazard>,
     /// The previous frame's hits, `[x, y, height]` in the odometry frame, for confirmation.
     previous: Vec<[f64; 3]>,
@@ -172,6 +283,8 @@ impl Default for Model {
     fn default() -> Self {
         Self {
             reprojector: Reprojector::alpha(),
+            floor: None,
+            quality: None,
             hazards: Vec::new(),
             previous: Vec::new(),
             seen: None,
@@ -239,6 +352,19 @@ impl Model {
             } = *zone
                 && height <= MAX_HEIGHT_M
                 && range <= MAX_RANGE_M
+                && self.quality.as_ref().is_none_or(|q| q.passes(frame, i, n))
+                && !self.floor.is_some_and(|rule| {
+                    ranges[i].is_some_and(|raw| {
+                        rule.is_floor(
+                            &sensor,
+                            self.reprojector.beams()[i],
+                            raw,
+                            at.gravity,
+                            at.trunk_height_m
+                                .unwrap_or_else(|| kinematics::Model::alpha().trunk_height_m()),
+                        )
+                    })
+                })
             {
                 let xy = to_world(at.pose, [point[0], point[1]]);
                 hits.push([xy[0], xy[1], height]);
@@ -463,6 +589,118 @@ mod tests {
         }
         model.observe(&f, &at);
         assert_eq!(model.summary(&at).unwrap().away, 1.0);
+    }
+
+    /// A wall patch straight ahead whose returns the sensor itself calls poor — a sigma of
+    /// centimetres, as the floor gives a row that grazes it — is no obstacle to a model told to
+    /// ask; the same patch with a wall's millimetre of sigma is, and so is the poor one to the
+    /// model as shipped, and to a frame from a `tofd` that reports no sigma at all.
+    #[test]
+    fn a_return_the_sensor_calls_poor_is_no_obstacle_when_asked() {
+        let at = upright(1000 * MS, [0.0; 3]);
+        let patch = |sigma: Option<u16>, status: u8| {
+            let mut f = wall_ahead(at.t_ns, 400);
+            for st in f.status.iter_mut().filter(|st| **st == 5) {
+                *st = status;
+            }
+            if let Some(sigma) = sigma {
+                f.sigma_mm = vec![sigma; 64];
+                f.signal_kcps = vec![40; 64];
+            }
+            f
+        };
+        let asked = || Model {
+            quality: Some(Quality {
+                statuses: vec![5, 9],
+                max_sigma_mm: 5.0,
+                min_signal_kcps: 0.0,
+            }),
+            ..Model::default()
+        };
+        let ahead = |mut model: Model, f: &proto::TofFrame| {
+            model.observe(f, &at);
+            model.summary(&at).unwrap().ahead_m
+        };
+
+        assert!(ahead(Model::default(), &patch(Some(15), 5)) < 0.3);
+        assert_eq!(ahead(asked(), &patch(Some(15), 5)), f64::INFINITY);
+        assert!(ahead(asked(), &patch(Some(2), 5)) < 0.3);
+        assert!(ahead(asked(), &patch(None, 5)) < 0.3, "no sigma, no gate");
+        // A status ST does not call valid, however sure the sensor is of the range.
+        assert!(ahead(Model::default(), &patch(Some(2), 4)) < 0.3);
+        assert_eq!(ahead(asked(), &patch(Some(2), 4)), f64::INFINITY);
+        // The beam was still looked along: the path counts as seen.
+        let mut model = asked();
+        model.observe(&patch(Some(15), 5), &at);
+        assert!(model.summary(&at).unwrap().age_s < FRESH_S);
+    }
+
+    /// What a sensor sees of a flat floor, and of a wall across it `wall_m` ahead of the trunk if
+    /// there is one, when it sits `tip` further down than the head's kinematics say and reports
+    /// its distance along the optical axis — as Dukki's does.
+    fn tipped_view(at: &Sample, tip: f64, wall_m: Option<f64>) -> proto::TofFrame {
+        let reprojector = Reprojector::alpha();
+        let sensor = reprojector.sensor_in_trunk(at.head);
+        let quat = sensor.quat * kinematics::Quat::from_axis_angle([0.0, 1.0, 0.0], tip);
+        let height = sensor.pos[2] + at.trunk_height_m.unwrap();
+        let mut f = frame(at.t_ns, 0, NO_TARGET);
+        for (i, beam) in reprojector.beams().iter().enumerate() {
+            let d = quat.rotate(*beam);
+            let to_floor = if d[2] < -1e-3 {
+                height / -d[2]
+            } else {
+                f64::INFINITY
+            };
+            let to_wall = wall_m.map_or(f64::INFINITY, |x| (x - sensor.pos[0]) / d[0]);
+            let r = to_floor.min(to_wall);
+            if r < 1.4 {
+                f.distance_mm[i] = (1000.0 * r * beam[0]).round() as i16;
+                f.status[i] = 5;
+            }
+        }
+        f
+    }
+
+    /// The floor ahead of a sensor tipped 3° down reads as low obstacles a stride away, and the
+    /// duck stops for them; with the mapper's reading of the floor it does not — and a wall is
+    /// still a wall.
+    #[test]
+    fn the_floor_is_floor_to_a_sensor_tipped_down_when_read_as_the_mapper_reads_it() {
+        let tip = 3f64.to_radians();
+        let mut at = upright(1000 * MS, [0.0; 3]);
+        at.trunk_height_m = Some(0.12);
+        let floor = tipped_view(&at, tip, None);
+
+        let mut shipped = Model::default();
+        shipped.observe(&floor, &at);
+        assert!(
+            !shipped.hazards.is_empty(),
+            "the phenomenon: bare floor leaves hazards in the shipped model"
+        );
+
+        let mut ruled = Model {
+            floor: Some(FloorRule::mapper()),
+            ..Model::default()
+        };
+        ruled.observe(&floor, &at);
+        assert!(
+            ruled.hazards.is_empty(),
+            "{} hazards on bare floor",
+            ruled.hazards.len()
+        );
+        assert_eq!(ruled.summary(&at).unwrap().ahead_m, f64::INFINITY);
+
+        let wall = tipped_view(&at, tip, Some(0.6));
+        let mut ruled = Model {
+            floor: Some(FloorRule::mapper()),
+            ..Model::default()
+        };
+        ruled.observe(&wall, &at);
+        let ahead = ruled.summary(&at).unwrap().ahead_m;
+        assert!(
+            (ahead - (0.6 - BEAK_M)).abs() < 0.06,
+            "a wall 0.6 m ahead reads {ahead:.2} m from the beak"
+        );
     }
 
     #[test]

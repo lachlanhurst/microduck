@@ -349,6 +349,7 @@ dependencies = [
  "clap",
  "duck-ipc-proto",
  "kinematics",
+ "maploc",
  "robotd-params",
  "serde",
  "serde_json",

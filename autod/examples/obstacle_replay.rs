@@ -1,0 +1,561 @@
+//! The obstacle model over a recorded session: what the brain's gate saw, and which returns made it
+//! say so.
+//!
+//! ```text
+//! cargo run -p autod --release --example obstacle_replay -- <session dir> [--hits] [--dump FILE] [--trace FILE]
+//!     [--zones FILE] [--floor-like-mapper] [--react-m M] [--stop-m M]
+//! ```
+//!
+//! The session is the recorder's: `state.jsonl` holds `robot.state` notifications and `tof.jsonl`
+//! holds `tof.frame` ones, each `{"arrival_ns", "params"}`. Every depth frame is paired with the
+//! state nearest its `t_ns` and folded into [`obstacle::Model`], exactly as `autod` does, and the
+//! summary is read at every state sample. Printed: how long the corridor ahead read clear, inside
+//! the reaction distance and inside the stop distance; and for the returns that put something in
+//! the corridor, where on the sensor they came from (row 0 is the top), how far, how high above
+//! the floor, and where the head was pointing. `--hits` lists them one by one; `--dump FILE` writes
+//! every return the model could act on, in the odometry frame, for plotting or measuring a room;
+//! `--trace FILE` writes the summary the brain was given, ten times a second, with the robot's
+//! pose, its head's yaw and the twist asked for.
+//!
+//! It answers one question a log cannot: when the duck keeps turning away from nothing, is the
+//! nothing the floor, the robot, or a wall.
+
+#[path = "../src/obstacle.rs"]
+#[allow(dead_code)]
+mod obstacle;
+
+/// The one thing `obstacle.rs` takes from the brain.
+mod brain {
+    pub fn wrap_angle(a: f64) -> f64 {
+        let two_pi = std::f64::consts::TAU;
+        (a + std::f64::consts::PI).rem_euclid(two_pi) - std::f64::consts::PI
+    }
+}
+
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+
+use duck_ipc_proto::{RobotState, TofFrame};
+use kinematics::tof::{COLS, Posture, ROWS, Reprojector, Zone};
+
+#[derive(serde::Deserialize)]
+struct Line<T> {
+    params: T,
+}
+
+fn load<T: serde::de::DeserializeOwned>(path: &Path) -> std::io::Result<Vec<T>> {
+    let mut out = Vec::new();
+    for line in BufReader::new(std::fs::File::open(path)?).lines() {
+        if let Ok(l) = serde_json::from_str::<Line<T>>(&line?) {
+            out.push(l.params);
+        }
+    }
+    Ok(out)
+}
+
+/// One return that landed in the walking corridor.
+struct Hit {
+    t_s: f64,
+    row: usize,
+    col: usize,
+    /// In the trunk frame, metres.
+    x: f64,
+    y: f64,
+    height: f64,
+    range: f64,
+    raw_mm: i16,
+    status: u8,
+    head: [f64; 4],
+    trunk_height: Option<f64>,
+    walking: bool,
+    /// What the mapper's projection makes of the same return (`maploc::project`).
+    mapper: Mapper,
+}
+
+/// The mapper reads the same sensor more strictly: only statuses 5 and 9, the distance taken as
+/// along the optical axis, the sensor 3° further down than the head's kinematics say, and a floor
+/// margin of 3 cm plus 3 cm per metre. Its maps are what vouch for those numbers.
+#[derive(Clone, Copy, PartialEq)]
+enum Mapper {
+    /// A status the mapper does not believe.
+    Untrusted,
+    Floor,
+    Obstacle,
+}
+
+/// The mapper's verdict on one return, from the trunk frame: `up` is the measured gravity turned
+/// round, `trunk_height` the odometry's.
+fn mapper_view(
+    sensor: kinematics::Pose,
+    beam: [f64; 3],
+    raw_mm: i16,
+    status: u8,
+    up: [f64; 3],
+    trunk_height: f64,
+) -> Mapper {
+    if ![5u8, 9].contains(&status) {
+        return Mapper::Untrusted;
+    }
+    let gravity = [-up[0], -up[1], -up[2]];
+    if obstacle::FloorRule::mapper().is_floor(
+        &sensor,
+        beam,
+        f64::from(raw_mm) / 1000.0,
+        gravity,
+        trunk_height,
+    ) {
+        Mapper::Floor
+    } else {
+        Mapper::Obstacle
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    let mut args = std::env::args().skip(1);
+    let dir = args
+        .next()
+        .expect("usage: obstacle_replay <session dir> [--hits] [--dump FILE] [--trace FILE]");
+    let rest: Vec<String> = args.collect();
+    let list = rest.iter().any(|a| a == "--hits");
+    // Every return the model could act on (not floor, under the height and range limits), in the
+    // odometry frame, with the robot's pose: `t_s,x,y,height,robot_x,robot_y,robot_yaw`.
+    let mut dump = rest
+        .iter()
+        .position(|a| a == "--dump")
+        .and_then(|i| rest.get(i + 1))
+        .map(|f| std::io::BufWriter::new(std::fs::File::create(f).expect("cannot write the dump")));
+    // Every return of a status the model believes, floor or not, in the trunk frame:
+    // `t_s,row,col,status,raw_mm,class,x,y,height,walking,head_pitch,wz_asked,sigma_mm,signal_kcps,
+    // robot_x,robot_y,robot_yaw`, the height by `--floor-like-mapper`'s rule where it is given,
+    // with class `F` the floor, `R` the floor by `--floor-like-mapper`'s rule, `H` a hit.
+    let mut zones_out = rest
+        .iter()
+        .position(|a| a == "--zones")
+        .and_then(|i| rest.get(i + 1))
+        .map(|f| {
+            std::io::BufWriter::new(std::fs::File::create(f).expect("cannot write the zones"))
+        });
+    let dir = Path::new(&dir);
+    let states: Vec<RobotState> = load(&dir.join("state.jsonl"))?;
+    let frames: Vec<TofFrame> = load(&dir.join("tof.jsonl"))?;
+    println!("{} states, {} depth frames", states.len(), frames.len());
+    let Some(first) = states.first() else {
+        return Ok(());
+    };
+    let t0 = first.t_ns;
+    let secs = |t_ns: u64| (t_ns.saturating_sub(t0)) as f64 * 1e-9;
+
+    let reprojector = Reprojector::alpha();
+    let mut model = obstacle::Model::default();
+    // `--floor-like-mapper`: the model as `autod --floor-like-mapper` runs it. `--react-m` and
+    // `--stop-m`: the gate's distances as the robot was given them, for the accounting below.
+    let floor_rule = rest
+        .iter()
+        .any(|a| a == "--floor-like-mapper")
+        .then(obstacle::FloorRule::mapper);
+    model.floor = floor_rule;
+    // `--statuses 5,9`, `--max-sigma-mm S`, `--min-signal-kcps K`: which returns may be an
+    // obstacle (`obstacle::Quality`), for trying a rule on a recording before the robot gets it.
+    let value = |name: &str| {
+        rest.iter()
+            .position(|a| a == name)
+            .and_then(|i| rest.get(i + 1))
+    };
+    let statuses: Option<Vec<u8>> =
+        value("--statuses").map(|v| v.split(',').filter_map(|s| s.parse().ok()).collect());
+    let max_sigma_mm: f64 = value("--max-sigma-mm")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    let min_signal_kcps: f64 = value("--min-signal-kcps")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    if statuses.is_some() || max_sigma_mm > 0.0 || min_signal_kcps > 0.0 {
+        model.quality = Some(obstacle::Quality {
+            statuses: statuses.unwrap_or_else(|| obstacle::TRUSTED.to_vec()),
+            max_sigma_mm,
+            min_signal_kcps,
+        });
+    }
+    let gap = |name: &str, default: f64| {
+        rest.iter()
+            .position(|a| a == name)
+            .and_then(|i| rest.get(i + 1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let (react_m, stop_m) = (
+        gap("--react-m", obstacle::REACT_M),
+        gap("--stop-m", obstacle::STOP_M),
+    );
+    // `--frame-lag-ms L`: pair each frame with the robot as it was L ms before the frame's stamp,
+    // to measure how late the stamp is (a frame is a measurement over the tens of ms before it).
+    let frame_lag_ns = (gap("--frame-lag-ms", 0.0) * 1e6) as u64;
+    let mut history = obstacle::History::default();
+    let mut hits: Vec<Hit> = Vec::new();
+    // The summary at every fifth state: `t_s,x,y,yaw,head_yaw,vx_asked,wz_asked,ahead_m,age_s`.
+    let mut trace = rest
+        .iter()
+        .position(|a| a == "--trace")
+        .and_then(|i| rest.get(i + 1))
+        .map(|f| {
+            std::io::BufWriter::new(std::fs::File::create(f).expect("cannot write the trace"))
+        });
+    let mut n_state = 0usize;
+    let (mut clear_s, mut react_s, mut stop_s, mut unseen_s) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    let mut stops_while_walking = 0usize;
+    let mut was_stop = false;
+    // Zones by what the projection made of them, over the whole session.
+    let (mut n_floor, mut n_hit, mut n_empty, mut n_close) = (0usize, 0usize, 0usize, 0usize);
+    let mut next_frame = 0usize;
+    let mut last_t = t0;
+
+    for state in &states {
+        let sample = obstacle::Sample::of(state);
+        history.push(sample);
+        // Frames up to this state, each paired with the sample nearest its own time.
+        while next_frame < frames.len() && frames[next_frame].t_ns <= state.t_ns {
+            let frame = &frames[next_frame];
+            next_frame += 1;
+            let Some(at) = history.nearest(frame.t_ns.saturating_sub(frame_lag_ns)) else {
+                continue;
+            };
+            model.observe(frame, &at);
+            let n = frame.distance_mm.len().min(frame.status.len());
+            if n != ROWS * COLS {
+                continue;
+            }
+            let mut ranges = [None; ROWS * COLS];
+            for (i, slot) in ranges.iter_mut().enumerate() {
+                if obstacle::TRUSTED.contains(&frame.status[i]) && frame.distance_mm[i] > 0 {
+                    *slot = Some(f64::from(frame.distance_mm[i]) / 1000.0);
+                }
+            }
+            let posture = Posture {
+                gravity: at.gravity,
+                trunk_height_m: at.trunk_height_m,
+            };
+            let sensor = reprojector.sensor_in_trunk(at.head);
+            let g = at.gravity;
+            let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt().max(1e-6);
+            let up = [-g[0] / norm, -g[1] / norm, -g[2] / norm];
+            let walking = state.policy == "walk" && state.movement.requested[0] > 0.01;
+            for (i, zone) in reprojector
+                .project(&ranges, at.head, &posture)
+                .iter()
+                .enumerate()
+            {
+                if let Some(out) = zones_out.as_mut() {
+                    use std::io::Write;
+                    let ruled = floor_rule.is_some_and(|rule| {
+                        ranges[i].is_some_and(|raw| {
+                            rule.is_floor(
+                                &sensor,
+                                reprojector.beams()[i],
+                                raw,
+                                at.gravity,
+                                at.trunk_height_m.unwrap_or(0.12),
+                            )
+                        })
+                    });
+                    let seen = match *zone {
+                        Zone::Floor { point } => Some(('F', point, None)),
+                        Zone::Hit { point, height, .. } => {
+                            Some((if ruled { 'R' } else { 'H' }, point, Some(height)))
+                        }
+                        _ => None,
+                    };
+                    if let Some((class, p, height)) = seen {
+                        // The height by the rule in force, where there is one.
+                        let ruled_height = floor_rule.zip(ranges[i]).map(|(rule, raw)| {
+                            rule.reading(
+                                &sensor,
+                                reprojector.beams()[i],
+                                raw,
+                                at.gravity,
+                                at.trunk_height_m.unwrap_or(0.12),
+                            )
+                            .0
+                        });
+                        let height = ruled_height.or(height).unwrap_or_else(|| {
+                            at.trunk_height_m.unwrap_or(0.12)
+                                + up[0] * p[0]
+                                + up[1] * p[1]
+                                + up[2] * p[2]
+                        });
+                        writeln!(
+                            out,
+                            "{:.2},{},{},{},{},{},{:.3},{:.3},{:.3},{},{:.2},{:.2},{},{},{:.3},{:.3},{:.3}",
+                            secs(frame.t_ns),
+                            i / COLS,
+                            i % COLS,
+                            frame.status[i],
+                            frame.distance_mm[i],
+                            class,
+                            p[0],
+                            p[1],
+                            height,
+                            u8::from(walking),
+                            at.head[1],
+                            state.movement.requested[2],
+                            frame.sigma_mm.get(i).copied().unwrap_or(0),
+                            frame.signal_kcps.get(i).copied().unwrap_or(0),
+                            at.pose[0],
+                            at.pose[1],
+                            at.pose[2],
+                        )?;
+                    }
+                }
+                match *zone {
+                    Zone::Empty => n_empty += 1,
+                    Zone::TooClose => n_close += 1,
+                    Zone::Floor { .. } => n_floor += 1,
+                    Zone::Hit { .. }
+                        if floor_rule.is_some_and(|rule| {
+                            ranges[i].is_some_and(|raw| {
+                                rule.is_floor(
+                                    &sensor,
+                                    reprojector.beams()[i],
+                                    raw,
+                                    at.gravity,
+                                    at.trunk_height_m.unwrap_or(0.12),
+                                )
+                            })
+                        }) =>
+                    {
+                        n_floor += 1
+                    }
+                    Zone::Hit {
+                        point,
+                        range,
+                        height,
+                    } => {
+                        n_hit += 1;
+                        if let Some(out) = dump.as_mut()
+                            && height <= obstacle::MAX_HEIGHT_M
+                            && range <= obstacle::MAX_RANGE_M
+                        {
+                            use std::io::Write;
+                            let (s, c) = at.pose[2].sin_cos();
+                            writeln!(
+                                out,
+                                "{:.2},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}",
+                                secs(frame.t_ns),
+                                at.pose[0] + c * point[0] - s * point[1],
+                                at.pose[1] + s * point[0] + c * point[1],
+                                height,
+                                at.pose[0],
+                                at.pose[1],
+                                at.pose[2]
+                            )?;
+                        }
+                        if height <= obstacle::MAX_HEIGHT_M
+                            && range <= obstacle::MAX_RANGE_M
+                            && point[0] > 0.0
+                            && point[1].abs() < obstacle::HALF_WIDTH_M
+                            && point[0] - obstacle::BEAK_M < react_m
+                        {
+                            hits.push(Hit {
+                                t_s: secs(frame.t_ns),
+                                row: i / COLS,
+                                col: i % COLS,
+                                x: point[0],
+                                y: point[1],
+                                height,
+                                range,
+                                raw_mm: frame.distance_mm[i],
+                                status: frame.status[i],
+                                head: at.head,
+                                trunk_height: at.trunk_height_m,
+                                walking,
+                                mapper: mapper_view(
+                                    sensor,
+                                    reprojector.beams()[i],
+                                    frame.distance_mm[i],
+                                    frame.status[i],
+                                    up,
+                                    at.trunk_height_m.unwrap_or(0.12),
+                                ),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        let dt = (state.t_ns.saturating_sub(last_t)) as f64 * 1e-9;
+        last_t = state.t_ns;
+        n_state += 1;
+        if let Some(out) = trace.as_mut()
+            && n_state.is_multiple_of(5)
+        {
+            use std::io::Write;
+            let (ahead, age) = model
+                .summary(&sample)
+                .map_or((f64::NAN, f64::NAN), |o| (o.ahead_m, o.age_s));
+            writeln!(
+                out,
+                "{:.2},{:.3},{:.3},{:.3},{:.2},{:.2},{:.2},{:.2},{:.2}",
+                secs(state.t_ns),
+                sample.pose[0],
+                sample.pose[1],
+                sample.pose[2],
+                sample.head[2],
+                state.movement.requested[0],
+                state.movement.requested[2],
+                ahead,
+                age
+            )?;
+        }
+        let stop = match model.summary(&sample) {
+            None => {
+                unseen_s += dt;
+                false
+            }
+            Some(o) if o.age_s > obstacle::STALE_S => {
+                unseen_s += dt;
+                false
+            }
+            Some(o) if o.ahead_m < stop_m => {
+                stop_s += dt;
+                true
+            }
+            Some(o) if o.ahead_m < react_m => {
+                react_s += dt;
+                false
+            }
+            Some(_) => {
+                clear_s += dt;
+                false
+            }
+        };
+        if stop && !was_stop {
+            stops_while_walking += 1;
+        }
+        was_stop = stop;
+    }
+
+    let total = clear_s + react_s + stop_s + unseen_s;
+    println!(
+        "corridor ahead: clear {clear_s:.0} s, inside {:.2} m {react_s:.0} s, inside {:.2} m {stop_s:.0} s, \
+         unseen {unseen_s:.0} s (of {total:.0} s); {stops_while_walking} times it went inside the stop distance",
+        react_m, stop_m
+    );
+    let zones = (n_floor + n_hit + n_empty + n_close).max(1) as f64;
+    println!(
+        "zones: floor {:.0} %, hit {:.0} %, empty {:.0} %, too close {:.0} %",
+        100.0 * n_floor as f64 / zones,
+        100.0 * n_hit as f64 / zones,
+        100.0 * n_empty as f64 / zones,
+        100.0 * n_close as f64 / zones
+    );
+
+    println!(
+        "\n{} returns in the corridor within {:.2} m of the beak ({} while a walk was asked for)",
+        hits.len(),
+        react_m,
+        hits.iter().filter(|h| h.walking).count()
+    );
+    if hits.is_empty() {
+        return Ok(());
+    }
+    let share = |n: usize| 100.0 * n as f64 / hits.len() as f64;
+    println!("by sensor row (0 is the top):");
+    for row in 0..ROWS {
+        let of: Vec<&Hit> = hits.iter().filter(|h| h.row == row).collect();
+        if of.is_empty() {
+            continue;
+        }
+        let mut heights: Vec<f64> = of.iter().map(|h| h.height).collect();
+        let mut gaps: Vec<f64> = of.iter().map(|h| h.x - obstacle::BEAK_M).collect();
+        heights.sort_by(f64::total_cmp);
+        gaps.sort_by(f64::total_cmp);
+        println!(
+            "  row {row}: {:5.1} %  height median {:+.3} m ({:+.3} to {:+.3}), gap to the beak median {:+.2} m",
+            share(of.len()),
+            heights[heights.len() / 2],
+            heights[0],
+            heights[heights.len() - 1],
+            gaps[gaps.len() / 2]
+        );
+    }
+    println!("by height above the floor:");
+    for (lo, hi) in [
+        (f64::NEG_INFINITY, 0.0),
+        (0.0, 0.02),
+        (0.02, 0.05),
+        (0.05, 0.10),
+        (0.10, 0.20),
+        (0.20, 0.36),
+    ] {
+        let n = hits
+            .iter()
+            .filter(|h| h.height >= lo && h.height < hi)
+            .count();
+        println!("  {lo:+.2} to {hi:+.2} m: {:5.1} %", share(n));
+    }
+    println!("by gap to the beak:");
+    for (lo, hi) in [
+        (f64::NEG_INFINITY, 0.0),
+        (0.0, 0.05),
+        (0.05, 0.15),
+        (0.15, 0.30),
+        (0.30, 0.45),
+    ] {
+        let n = hits
+            .iter()
+            .filter(|h| h.x - obstacle::BEAK_M >= lo && h.x - obstacle::BEAK_M < hi)
+            .count();
+        println!("  {lo:+.2} to {hi:+.2} m: {:5.1} %", share(n));
+    }
+    println!("what the mapper's projection makes of the same returns:");
+    for (name, which) in [
+        ("an obstacle", Mapper::Obstacle),
+        ("the floor", Mapper::Floor),
+        ("a status it does not believe", Mapper::Untrusted),
+    ] {
+        let of: Vec<&Hit> = hits.iter().filter(|h| h.mapper == which).collect();
+        let near = of
+            .iter()
+            .filter(|h| h.x - obstacle::BEAK_M < obstacle::STOP_M)
+            .count();
+        println!(
+            "  {name}: {:5.1} %  ({near} of them inside the stop distance)",
+            share(of.len())
+        );
+    }
+    println!("by status:");
+    let mut statuses: Vec<u8> = hits.iter().map(|h| h.status).collect();
+    statuses.sort_unstable();
+    statuses.dedup();
+    for st in statuses {
+        println!(
+            "  {st:3}: {:5.1} %",
+            share(hits.iter().filter(|h| h.status == st).count())
+        );
+    }
+    if list {
+        println!(
+            "\n    t_s row col      x      y height  range raw_mm st  neck  pitch    yaw   roll trunk_h walk"
+        );
+        for h in &hits {
+            println!(
+                "{:7.2} {:3} {:3} {:+.3} {:+.3} {:+.3} {:6.3} {:6} {:2} {:+.2} {:+.2} {:+.2} {:+.2} {:>7} {}",
+                h.t_s,
+                h.row,
+                h.col,
+                h.x,
+                h.y,
+                h.height,
+                h.range,
+                h.raw_mm,
+                h.status,
+                h.head[0],
+                h.head[1],
+                h.head[2],
+                h.head[3],
+                h.trunk_height.map_or("-".to_owned(), |v| format!("{v:.3}")),
+                u8::from(h.walking)
+            );
+        }
+    }
+    Ok(())
+}

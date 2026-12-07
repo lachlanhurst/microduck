@@ -338,7 +338,142 @@ chooses where to go, never whether the way ahead is clear.
 running rate (3 % per 30 s): yesterday's haunts are new again, the last hour's are not. It is merged
 at the first fix, when the map's frame is known to be the same one.
 
-## 7. What is not here yet
+## 7. What a robot can leave out, or ask for
+
+The brain's speeds, thresholds and states are constants. A handful of things are `autod` arguments, for a
+robot that is not the one the constants were found on. With none of them given, the brain is as
+this page describes it. They are arguments, not `[autonomous]` keys, so that a robot that needs
+one does not need every daemon that reads `robotd.toml` rebuilt for it; a unit drop-in sets them.
+
+| argument | what it does |
+|---|---|
+| `--no-body-pose` | Stretch, Ruffle and Dance are never entered (the duck looks around instead), and no `robot.pose` is sent, Petted's sway included. `robotd` hands a posed robot to its stand network whether or not that network stands the robot day to day (`[policy] stand_only_to_get_up`), so this is for a robot whose stand network only gets it up. |
+| `--no-ball` | BallPlay is never picked: autonomous soccer is not switched on. |
+| `--no-laser` | Laser tracking is kept off, and a dot wakes nobody. |
+| `--survey-every-stop` | A survey (§6) wherever the duck comes to a stand 0.3 m from its last survey or turned 1 rad from it, before the standing state it was going to: after a bout that gave up on its goal or was turned away by an obstacle, after zoomies, before a nap. And where an obstacle ends a walk, before the turn away, when the last survey was at least 15 s ago: a duck going from wall to wall never comes to a stand by itself, and what stopped it is news for the map. For a mapper that believes a stop only with the wide view. |
+| `--lost-turn-rad R` | Lost, the turn between two surveys ends when odometry has turned `R`, not on the clock, and every turn of one spell goes the same way round. For a mapper that wants the stop confirming a place to be a different look from the first (`reloc_apart_rad`, `mapping-design.md` §4): as shipped the turn is 0.4 to 2.2 rad asked for, either way, and two surveys a short turn apart confirm nothing. Give `R` some margin over the mapper's figure. |
+| `--turn-until-clear` | Stopped by an obstacle, the duck turns until the corridor ahead reads fresh and clear beyond the reaction distance for 0.3 s, or right round once, with the head looking where the body points (led 0.7 rad into the turn, as shipped, the sensor never sees the path the body will walk). If it then walks, it walks that way. And a walk an obstacle cut short carries on after the turn until the path walked matches the distance of the goal it set out for, at most eight turns: it then counts as arrived (and is surveyed, §6). As shipped the turn lasts 0.8 to 2.2 s whatever is ahead at the end of it, the next goal is picked without a look, and a walk ends at its first wall. For a room where a wall is never far. |
+| `--plan-routes` | Goals come from the map's grid, not from straight lines (`plan.rs`). The floor the map has seen clear is flooded from where the duck stands, keeping 19 cm off every wall cell (room for the body to turn on the spot) and off where the ToF stopped it in the last minute; any cell the flood reached is a goal, scored as the straight-line goals are (little visited, unseen floor near it, about 1.5 m of walking, not behind the duck), and the flood's own way there, pulled straight wherever that takes it no nearer a wall, is the route. The duck walks it corner to corner, slower when off a corner's bearing, and surveys on arrival. Stopped by an obstacle on a route, it plans again round it (three times in one walk) and does not plan to that goal again for a minute. Something inside the stop distance while the next corner is more than 0.3 rad off the nose is not on the route: the duck turns to the corner on the spot and is stopped, or not, by what is ahead of it then (a new route starts with the obstacle that ended the last one still at the beak). A walk that finds itself shut in by the last minute's stops, on a map that shows a way out, goes by the map: the stops are a memory of what the map does not hold, a foot or a misread, and a wall the map holds shuts the way by itself. With no map that knows where the duck is, or no route, the straight-line goals are used, and the log says why there was no route. The grid is then fetched at 5 cm every 3 s, not 10 cm every 20: at 10 cm a wall shares its cell with the floor in front of it and is outvoted wherever more stops saw the floor than the wall. Also, with this or `--turn-until-clear`: turning on the spot towards a goal is not an obstacle stop, whatever the beak swings past. And a walk is not followed by a turn on the spot for its own sake (one walk in five as shipped): a route sets its own heading. |
+| `--no-nap` | The duck never sits itself down. Standing up from a sit, `mapd` cannot know the robot was not carried, and has to find it again (§6); on a robot where that costs half a minute every time, naps cost the map more than they are worth. A robot somebody else sat down is still stood back up. A duck that may not nap gets its energy back standing (Chill restores as a nap does), or it is tired for good after two minutes. |
+| `--react-m`, `--stop-m` | The obstacle gate's two distances from the beak (§5), 0.45 and 0.15 m as shipped. In a room where every wall is within the reaction distance the duck is always reacting. |
+| `--floor-like-mapper` | A return the mapper would call floor is floor to the obstacle model too (`obstacle::FloorRule`): the sensor taken as 3° further down than the head's kinematics say, its distance as along the optical axis, and floor as anything under 3 cm plus 3 cm per metre of range. As shipped, floor is what lands within 15 % of the sensor's height of the ground by the kinematics alone, about 3 cm; a sensor that sits 3° low puts the floor 0.65 m ahead above that, and the duck stops for it. The price is the mapper's: nothing under about 5 cm high is seen half a metre off. |
+| `--hit-statuses`, `--hit-max-sigma-mm` | Which returns may be an obstacle (`obstacle::Quality`): the statuses named (as shipped 4, 5, 6, 9, 10, 12 and 13; ST calls 5 and 9 valid), and a sigma, by the sensor's own figure, no higher than the limit (as shipped none; it needs `tofd` built with `quality`, and a frame without sigma is taken as before). A row of an 8×8 sensor that grazes the floor a metre off comes back short and weak, and lands 5 to 30 cm above clear floor half a metre ahead, two or three zones together and frame after frame, so that the neighbour rule of §5 confirms it. Its sigma is 10 to 20 mm where a wall's is 1 or 2. Only what is taken for an obstacle is gated: a return turned away still counts as the beam having been looked along. The price: something dark, thin or far that the sensor is unsure of is not stopped for until it is close enough to be sure of. |
+| `--frame-lag-ms L` | A depth frame is paired with the robot as it was `L` ms before the frame's stamp. The stamp is the read-out and the measurement is the frame period before it; a robot whose trunk and head nod as it steps has moved on by then, and the floor ahead reads centimetres high. |
+| `--keen P` | `P` of the times (0 to 1) a walk that has ended, or the survey after it, is followed at once by another walk, before the pick of §4 gets its say; a duck under a quarter of its energy picks as ever. As shipped four walks in ten lead to another. For a robot that is out to see the house. |
+| `--start-kick-s` | Seconds of full speed at every start from standing (0.6 as shipped, §4). 0 for a gait that starts walking at the lowest command asked: at full speed the kick is a lunge of up to 30 cm at whatever is ahead. |
+
+Dukki runs all of them (`--lost-turn-rad 1.2` against `reloc_apart_rad` 1.0, `--react-m 0.35
+--stop-m 0.10 --start-kick-s 0`, `--hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50
+--keen 0.6`). In the mapper's
+simulator, a lost robot sweeping, turning 1.2 rad and sweeping again is found at its third stop,
+within 0.16 m and 6°, in three places of three; turning 0.6 rad there and back, never
+(`maploc/tests/sim.rs`).
+
+`--turn-until-clear` came of Dukki's first run on its own (2026-12-06), in a space where the map
+put the nearest obstacle 0.4 to 0.8 m away in most directions. In six minutes it stayed within
+0.6 m of where it started: 30 wander bouts, every one ended by an obstacle, 2.4 m covered between
+them, 15 ended before a step, and it walked 9 % of the time. The brain's own test pen (1.4 m
+across, ten minutes, `brain.rs`) does the same as shipped — 36 bouts, 13 without a step, 12 m,
+walking 10 % of the time — and with the argument 84 bouts, 4 without a step, 50 m, 45 %.
+
+`--plan-routes`, `--no-nap` and the gate's distances came of its second run, the same evening in
+the same place: a corridor about 0.7 m wide with openings off it. Turning until clear got it
+5.3 m in six minutes, but nine times it turned right round and found nowhere clear by the shipped
+reaction distance, it spent a third of its time turning on the spot, every one of three naps cost
+the map its place, and it never walked into floor the map had already seen clear a metre away.
+The brain's test rooms (`brain.rs`: a corridor 0.7 m wide, three rooms off it through 0.6 m
+doorways, the map growing from wherever the head points while the duck stands) over 48 seeds,
+ten minutes each, at Dukki's 0.5 m/s:
+
+| | walks that arrived | walks ended by an obstacle | floor mapped at 5 min | at 10 min | spaces entered, of 4 |
+|---|---|---|---|---|---|
+| as shipped | 13.1 | 26.7 | 65 % | 75 % | 2.9 |
+| turning until clear, Dukki's distances, no naps | 21.5 | 31.3 | 75 % | 87 % | 3.6 |
+| the same on routes | 30.4 | 0.0 | 95 % | 97 % | 3.9 |
+| on routes, stopped for nothing every 10 s of walking | 26.9 | 2.1 | 89 % | 98 % | 3.9 |
+| on routes, keen 0.6 | 33.8 | 0.1 | 95 % | 98 % | 3.9 |
+| on routes, keen 0.6, stopped for nothing every 10 s of walking | 29.0 | 3.1 | 90 % | 99 % | 4.0 |
+
+The rooms are a drawing and the duck in them walks exactly where it is told, knowing exactly
+where it is: what they show is the planning, not the walking.
+
+`--floor-like-mapper`, and the planner's short memory for stops, came of the third run
+(2026-12-07, the same place, on routes). It stayed in a pocket about 1 m by 0.5 m for three and
+a half minutes, with 5 m² of floor on the map and the way out two steps to one side. Of ten
+routes one arrived, and it was 0.23 m long. `obstacle_replay` on the recording: of the 22 times
+the gate stopped a walk, 11 were for returns 3.3 to 4.9 cm above the floor and nothing else,
+which the mapper's reading calls floor (the first route, out of the pocket, ended on three of
+them), and two more nearly so. Each stop shut 0.2 m of ground to the planner for five minutes;
+after 31 of them (a stop, a new route past the same obstacle, a stop again, three times in
+60 ms, since the duck had not turned yet) the flood reached four cells of a map on which,
+without them, it reaches 1,099 (`route_replay` with `SHUT=`). From then on no route was found
+and the duck went from wall to wall on straight-line goals, without a survey, because it never
+came to a stand. In the test rooms a stop for nothing every ten seconds of walking, with the
+stops remembered for five minutes, costs the duck a quarter of its walking and leaves the map
+at 78 % at five minutes and 90 % at ten; remembered for one minute, 91 % and 99 %.
+
+`--hit-statuses`, `--hit-max-sigma-mm`, `--frame-lag-ms` and `--keen` came of the fourth run
+(2026-12-07, eleven minutes). It got out of the place it started in and about 5 m on, with
+15.8 m² of floor on the map by the end, but of 87 routes 5 arrived: the gate stopped it 74 times,
+after 0.2 to 0.4 m as a rule, and it walked 30 % of the time (looking around 23 %, surveying
+23 %, turning on the spot 16 %). The recording against the map it made:
+
+- At 63 of the 74 stops the map has no wall in the corridor within 0.45 m of the beak. At 46
+  none of the mapper's 52 standing scans ever held anything within 7 cm of what the gate stopped
+  for, and 4 to 20 of them saw floor there.
+- Of the returns that land on floor the map has clear, 0.25 m or more from any wall and 0.2 to
+  0.7 m ahead of the trunk, 6 % read as obstacles standing and 12 % turning or walking; one
+  walking frame in five had one in the corridor inside the reaction distance. They come from the
+  top four rows, 5 to 30 cm up, with a signal of 50 kcps where a return off a wall has 400 to
+  800, and a sigma of 12 mm where a wall's is 1.
+- With the frame paired 50 ms before its stamp, strong returns off clear floor read as obstacles
+  0.10 % of the time walking, from 1.37 %; 0.30 % turning on the spot, from 2.26 %; and 0.07 %
+  standing with the head sweeping, from 0.43 %. Any lag from 30 to 70 ms does most of it; 50 is
+  the flattest floor.
+- Replayed with statuses 5 and 9, a sigma of at most 5 mm and the 50 ms: where the map has
+  nothing within half a metre of the beak, the gate reads "slow down" 5.4 % of the time, from
+  87 %, and "stop" 1.8 %, from 13.8 %; where the map has a wall within 0.25 m of the beak it
+  still reacts 99.0 % of the time, from 99.8 %. Of the 74 stops 15 remain, 12 of them with
+  something the map holds within 0.25 m.
+
+The mapper pairs frames at their stamp too; it reads them only standing, where the lag costs
+less, and it has not been given the 50 ms.
+
+The fifth run (2026-12-07, thirteen minutes, the same place, with those four arguments) is the
+first the brain spent mostly walking: 49 % of the time, with turning on the spot down to 1 %,
+surveys 21 % and looking around 20 %. It went through the place and came back to where it
+began, 88 m by odometry over a map 5 m by 8.5 m with 23 m² of floor on it. Of 84 routes 23
+arrived; the gate stopped it 42 times, once in 2.1 m where the run before was stopped once in
+0.7 m. At 21 of the 42 stops one or more of the mapper's 46 standing scans held something
+within 7 cm of what the gate stopped for; at the other 21 none did, and one to eleven saw
+floor there. Those are no longer weak returns off the floor: at 16 of the 21 ten or more
+returns sat in the corridor, 10 to 35 cm up, and at some the whole sensor was filled by a
+surface a quarter of a metre off. What they were the recording cannot say.
+
+It also showed a fault in the routes: a route planned round an obstacle in the middle of a walk
+took the walk's clock for its own, so a walk more than eight seconds old gave its new route up
+on the next tick ("no closer to the goal") and the brain chose again. 14 of the run's 18
+given-up walks went that way. A route now starts its patience when it is planned.
+
+**Two things that run found in the brain as shipped**, both fixed for every robot:
+
+- Sitting down carries the trunk back over its heels. With a wall the map knew within 35 cm
+  behind, that read as backing into it: the duck braced, the brace was at once taken for somebody
+  having sat the robot down, a new nap began, and so on every tick of the sit (46 times in two
+  naps). A seated duck's odometry is no longer read for walking backwards.
+- `autod/examples/obstacle_replay.rs` runs the obstacle model over a recorded session and says
+  which returns made the gate act: by sensor row, height and distance, and against what the
+  mapper's stricter projection makes of the same return. On that run 69 % of the returns in the
+  corridor were obstacles to the mapper too, 16 % it calls floor (the obstacle model takes the
+  sensor's distance as along the beam, knows nothing of the 3° the sensor sits low, and calls
+  floor only what falls within 15 % of the sensor's height), and 15 % carried a status the mapper
+  does not believe. `--dump` and `--trace` give every return and the summary the brain was
+  handed, to find what a given stop was made of; `--zones` every return, floor or not, with
+  the sensor's sigma and signal; `--floor-like-mapper`, `--statuses`, `--max-sigma-mm` and
+  `--frame-lag-ms` replay with those arguments' model. `route_replay.rs` with `GRID_OUT=`
+  writes the map's grid as text, to hold a recording against.
+
+## 8. What is not here yet
 
 - **Going somewhere on purpose.** Planning a path on the grid around what the map knows — back to a
   favourite nap spot, to where the ball was last seen. Goals are still straight lines.

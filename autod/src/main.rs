@@ -24,6 +24,7 @@ mod brain;
 mod getup;
 mod map;
 mod obstacle;
+mod plan;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -60,6 +61,140 @@ struct Args {
     /// Brain ticks per second. The control rate: a target sent faster is never read.
     #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
     hz: u32,
+
+    /// Never pose the body: no Stretch, Ruffle or Dance, and no `robot.pose` at all. For a robot
+    /// whose standing network was not trained to take a body pose.
+    #[arg(long)]
+    no_body_pose: bool,
+
+    /// Never go looking for the ball: autonomous soccer is not switched on.
+    #[arg(long)]
+    no_ball: bool,
+
+    /// Never chase a laser dot: laser tracking is kept off.
+    #[arg(long)]
+    no_laser: bool,
+
+    /// Survey (stand and sweep the head) wherever the duck comes to a stand somewhere new, not
+    /// only at a goal it reached. For a mapper that believes a stop only with the wide view.
+    #[arg(long)]
+    survey_every_stop: bool,
+
+    /// Lost in the map, turn this far (radians, by odometry) between two surveys, always the same
+    /// way round. 0 is the turn as shipped. For a mapper that wants the stop confirming a place
+    /// turned at least so far from the first (`mapd --set reloc_apart_rad`): give it some margin.
+    #[arg(long, default_value_t = 0.0, value_parser = parse_turn)]
+    lost_turn_rad: f64,
+
+    /// Stopped by an obstacle, turn until the way ahead reads clear (or right round once), with
+    /// the head looking ahead, and walk on that way. As shipped the turn lasts a second or two
+    /// whatever is ahead at the end of it. For a room where a wall is never far.
+    #[arg(long)]
+    turn_until_clear: bool,
+
+    /// Walk to goals by a route over the map's grid, round what the map knows is in the way, to
+    /// floor it has seen clear; the brain's own straight-line goals only when there is no map or
+    /// no route. The grid is then fetched finer and more often.
+    #[arg(long)]
+    plan_routes: bool,
+
+    /// Never sit down for a nap. For a robot whose map loses it at every sit.
+    #[arg(long)]
+    no_nap: bool,
+
+    /// Inside this distance of an obstacle, from the beak, slow down and steer away (metres).
+    #[arg(long, default_value_t = obstacle::REACT_M, value_parser = parse_gap)]
+    react_m: f64,
+
+    /// Inside this distance of an obstacle, from the beak, stop and turn (metres). Under
+    /// `--react-m`.
+    #[arg(long, default_value_t = obstacle::STOP_M, value_parser = parse_gap)]
+    stop_m: f64,
+
+    /// Seconds of full speed at every start from standing, whatever is ahead. 0 for a gait that
+    /// starts walking at a low command.
+    #[arg(long, default_value_t = brain::START_KICK_S, value_parser = parse_kick)]
+    start_kick_s: f64,
+
+    /// Take as floor what the mapper takes as floor: the sensor 3° further down than the head's
+    /// kinematics say, its distance along the optical axis, and a margin that grows with range.
+    /// For a robot that stops for the floor ahead of it.
+    #[arg(long)]
+    floor_like_mapper: bool,
+
+    /// The sensor statuses whose range may be an obstacle, comma separated. As shipped,
+    /// 4,5,6,9,10,12,13; `5,9` is what ST calls valid. The floor and what counts as looked at
+    /// are read as before.
+    #[arg(long, value_delimiter = ',')]
+    hit_statuses: Option<Vec<u8>>,
+
+    /// A range the sensor gives a sigma above this, millimetres, is not an obstacle. 0 is no
+    /// limit. Needs a `tofd` that reports sigma (its `quality` feature); without it, no limit.
+    /// For a robot that stops for returns off the floor it is looking along.
+    #[arg(long, default_value_t = 0.0, value_parser = parse_sigma)]
+    hit_max_sigma_mm: f64,
+
+    /// Pair each depth frame with the robot as it was this many milliseconds before the frame's
+    /// stamp. A frame is a measurement over the tens of milliseconds before it is read out; a
+    /// robot that nods as it steps reads the floor centimetres high when the two are paired at
+    /// the stamp.
+    #[arg(long, default_value_t = 0.0, value_parser = parse_lag)]
+    frame_lag_ms: f64,
+
+    /// How often, from 0 to 1, a walk or the survey after it is followed straight away by
+    /// another walk, before the brain's own pick of what to do next. 0 is the brain as shipped.
+    #[arg(long, default_value_t = 0.0, value_parser = parse_share)]
+    keen: f64,
+}
+
+/// A sigma limit: off, or up to a few centimetres.
+fn parse_sigma(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if (0.0..=50.0).contains(&v) => Ok(v),
+        _ => Err("a sigma from 0 (no limit) to 50 mm".into()),
+    }
+}
+
+/// A frame's lag behind its stamp: none, or up to a few frames.
+fn parse_lag(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if (0.0..=200.0).contains(&v) => Ok(v),
+        _ => Err("a lag from 0 to 200 ms".into()),
+    }
+}
+
+/// A share: 0 to 1.
+fn parse_share(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if (0.0..=1.0).contains(&v) => Ok(v),
+        _ => Err("a share from 0 to 1".into()),
+    }
+}
+
+/// A distance from the beak to an obstacle: a few centimetres to a metre.
+fn parse_gap(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if (0.02..=1.0).contains(&v) => Ok(v),
+        Ok(v) => Err(format!("{v} is not between 0.02 and 1 m")),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn parse_kick(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if (0.0..=2.0).contains(&v) => Ok(v),
+        Ok(v) => Err(format!("{v} is not between 0 and 2 s")),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// A turn between surveys: zero for none asked, or up to a whole turn.
+fn parse_turn(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if (0.0..=std::f64::consts::TAU).contains(&v) => Ok(v),
+        Ok(v) => Err(format!("{v} is not between 0 and a whole turn (6.28)")),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// The pad's twist must have been gone this long before the brain takes back over: a pad that is
@@ -102,6 +237,12 @@ const GRID_EVERY: Duration = Duration::from_secs(20);
 /// The grid's cell size for the brain: goals are judged at 15 cm from a wall, so finer buys
 /// nothing.
 const GRID_RES_M: f64 = 0.1;
+/// Planning routes, the grid is the way through the room, not a hint about it: finer, because at
+/// 10 cm a wall shares its cell with the floor in front of it and is outvoted wherever more stops
+/// saw the floor than the wall (on Dukki's first map, whole walls); and fresher, because every
+/// stop adds floor to walk to.
+const PLAN_GRID_EVERY: Duration = Duration::from_secs(3);
+const PLAN_GRID_RES_M: f64 = 0.05;
 /// How often the novelty grid is written to the state directory, while it is in the map's frame.
 const VISITS_EVERY: Duration = Duration::from_secs(60);
 
@@ -208,10 +349,40 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
         at_start = false;
 
         let shared = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut shared = shared.lock().unwrap_or_else(|p| p.into_inner());
+            if args.floor_like_mapper {
+                shared.model.floor = Some(obstacle::FloorRule::mapper());
+            }
+            if args.hit_statuses.is_some() || args.hit_max_sigma_mm > 0.0 {
+                shared.model.quality = Some(obstacle::Quality {
+                    statuses: args
+                        .hit_statuses
+                        .clone()
+                        .unwrap_or_else(|| obstacle::TRUSTED.to_vec()),
+                    max_sigma_mm: args.hit_max_sigma_mm,
+                    min_signal_kcps: 0.0,
+                });
+            }
+        }
         let abilities = subscribe(&args.socket, &shared, api >= 60)?;
         tracing::warn!(?abilities, "autonomous — the duck is on its own");
-        spawn_depth(args.tof_socket.clone(), Arc::clone(&shared));
-        spawn_map(args.map_socket.clone(), Arc::clone(&shared));
+        spawn_depth(
+            args.tof_socket.clone(),
+            Arc::clone(&shared),
+            Duration::from_secs_f64(args.frame_lag_ms / 1000.0),
+        );
+        let (grid_res, grid_every) = if args.plan_routes {
+            (PLAN_GRID_RES_M, PLAN_GRID_EVERY)
+        } else {
+            (GRID_RES_M, GRID_EVERY)
+        };
+        spawn_map(
+            args.map_socket.clone(),
+            Arc::clone(&shared),
+            grid_res,
+            grid_every,
+        );
         let result = drive(
             args,
             params,
@@ -375,11 +546,11 @@ fn subscribe(
 
 /// Read depth frames into the obstacle model, forever. `tofd` being down is not fatal — the duck
 /// simply stops advancing, because the path is never observed — and it is retried.
-fn spawn_depth(socket: PathBuf, shared: Arc<Mutex<Shared>>) {
+fn spawn_depth(socket: PathBuf, shared: Arc<Mutex<Shared>>, lag: Duration) {
     std::thread::spawn(move || {
         let mut warned = false;
         while !ended(&shared) {
-            if let Err(e) = depth(&socket, &shared) {
+            if let Err(e) = depth(&socket, &shared, lag) {
                 if !warned {
                     tracing::warn!(
                         error = %e, socket = %socket.display(),
@@ -393,7 +564,7 @@ fn spawn_depth(socket: PathBuf, shared: Arc<Mutex<Shared>>) {
     });
 }
 
-fn depth(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
+fn depth(socket: &Path, shared: &Mutex<Shared>, lag: Duration) -> std::io::Result<()> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(READ_WAKE))?;
     let call = proto::Request::call(proto::Id::Number(1), &proto::Call::TofStream);
@@ -430,7 +601,10 @@ fn depth(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
             announced = true;
         }
         let mut shared = shared.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(at) = shared.history.nearest(frame.t_ns) {
+        if let Some(at) = shared
+            .history
+            .nearest(frame.t_ns.saturating_sub(lag.as_nanos() as u64))
+        {
             shared.model.observe(&frame, &at);
         }
     }
@@ -438,7 +612,7 @@ fn depth(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
 
 /// Read `map.stream` into what the brain needs, forever, reconnecting while `mapd` is away; and
 /// fetch the grid every [`GRID_EVERY`] while the map knows where the robot is.
-fn spawn_map(socket: PathBuf, shared: Arc<Mutex<Shared>>) {
+fn spawn_map(socket: PathBuf, shared: Arc<Mutex<Shared>>, grid_res: f64, grid_every: Duration) {
     let stream_socket = socket.clone();
     let stream_shared = Arc::clone(&shared);
     std::thread::spawn(move || {
@@ -456,7 +630,7 @@ fn spawn_map(socket: PathBuf, shared: Arc<Mutex<Shared>>) {
     std::thread::spawn(move || {
         let mut seq = 0u64;
         loop {
-            std::thread::sleep(GRID_EVERY);
+            std::thread::sleep(grid_every);
             if ended(&shared) {
                 return;
             }
@@ -467,7 +641,7 @@ fn spawn_map(socket: PathBuf, shared: Arc<Mutex<Shared>>) {
             if !known {
                 continue;
             }
-            match fetch_grid(&socket) {
+            match fetch_grid(&socket, grid_res) {
                 Ok(Some(grid)) => {
                     seq += 1;
                     if let Ok(mut s) = shared.lock() {
@@ -533,13 +707,11 @@ fn map_stream(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
     }
 }
 
-fn fetch_grid(socket: &Path) -> std::io::Result<Option<map::Grid>> {
+fn fetch_grid(socket: &Path, res_m: f64) -> std::io::Result<Option<map::Grid>> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let mut next_id = 1;
-    let call = proto::Call::MapGrid(proto::MapGridParams {
-        res_m: Some(GRID_RES_M),
-    });
+    let call = proto::Call::MapGrid(proto::MapGridParams { res_m: Some(res_m) });
     Ok(request(&mut stream, &mut next_id, &call)?
         .and_then(|r| r.result_as::<proto::MapGridResult>().ok())
         .and_then(|g| map::Grid::of(&g)))
@@ -750,6 +922,23 @@ fn drive(
     // The pad's full stick, so the duck on its own never goes faster — or slower — than the
     // person holding the pad could make it. Read once, like the rest of `[autonomous]`.
     let mut brain = brain::Brain::new(params.pad_drive.vx_max, params.pad_drive.vyaw_max, seed);
+    brain.options = brain::Options {
+        body_pose: !args.no_body_pose,
+        ball: !args.no_ball,
+        laser: !args.no_laser,
+        survey_stops: args.survey_every_stop,
+        lost_turn_rad: args.lost_turn_rad,
+        clear_turns: args.turn_until_clear,
+        plan: args.plan_routes,
+        nap: !args.no_nap,
+        react_m: args.react_m,
+        stop_m: args.stop_m.min(args.react_m - 0.02),
+        start_kick_s: args.start_kick_s,
+        keen: args.keen,
+    };
+    if brain.options != brain::Options::default() {
+        tracing::info!(options = ?brain.options, "the brain, as this robot asks for it");
+    }
     let period = Duration::from_secs_f64(1.0 / f64::from(args.hz));
     let mut last_tick = Instant::now();
     // The pad: when its twist was last live, and whether the brain is standing aside for it.
