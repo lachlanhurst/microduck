@@ -326,6 +326,58 @@ fn standing_long_in_one_place_does_not_confirm_itself_when_stops_must_be_apart()
     assert!(e < RELOC_M && a < RELOC_DEG, "{e:.3} m {a:.1}°");
 }
 
+/// What the duck on its own does when lost (`autod`): it stays where it is, sweeping its head,
+/// turning on the spot, sweeping again. With stops that must be apart, the turn between two
+/// sweeps is what makes the second a different look: turned far enough, the stops find the robot;
+/// turned a little one way and back the other, they are one look seen again and again.
+#[test]
+fn a_lost_robot_turning_on_the_spot_finds_itself_when_it_turns_far_enough() {
+    let r = mapped_room();
+    let cfg = MapperConfig {
+        reloc_apart_m: 0.3,
+        reloc_apart_rad: 1.0,
+        ..MapperConfig::default()
+    };
+    let turning = |turns: &[f64]| {
+        let mut steps = vec![Step::Stop {
+            secs: 5.0,
+            sweep: true,
+        }];
+        for by in turns {
+            steps.push(Step::Spin { by: *by });
+            steps.push(Step::Stop {
+                secs: 5.0,
+                sweep: true,
+            });
+        }
+        steps
+    };
+    for moved in [
+        Pose2::new(2.8, 1.2, -2.5),
+        Pose2::new(1.4, 2.0, 0.6),
+        Pose2::new(2.2, 1.8, 2.0),
+    ] {
+        // 1.2 rad each time, the same way round.
+        let (mapper, robot) = reboot_with(cfg.clone(), &r, moved);
+        let far = run(mapper, robot, &turning(&[1.2; 3]));
+        let n = relocalized_after(&far.events)
+            .unwrap_or_else(|| panic!("never found itself at {moved:?}"));
+        let (e, a) = err(far.mapper.pose().unwrap(), far.robot.truth);
+        eprintln!("at {moved:?}: found after {n} stops, error {e:.3} m {a:.1}°");
+        // Looser than a walked relocalization: every stop is on one spot, so the looks differ
+        // only by the turn, and the place found is coarser for it.
+        assert!(e < 0.2 && a < 10.0, "{e:.3} m {a:.1}°");
+
+        // 0.6 rad there and back: no two stops are a radian apart.
+        let (mapper, robot) = reboot_with(cfg.clone(), &r, moved);
+        let near = run(mapper, robot, &turning(&[0.6, -0.6, 0.6, -0.6, 0.6, -0.6]));
+        assert!(
+            relocalized_after(&near.events).is_none(),
+            "stops under a radian apart confirmed each other at {moved:?}"
+        );
+    }
+}
+
 /// Stops about the middle of the room, each a stride from the last: what a lost robot looking
 /// for itself does, for as long as it takes.
 fn look_about() -> Vec<Step> {
@@ -492,12 +544,9 @@ fn a_join_not_borne_out_is_undone_and_not_taken_again() {
     );
 }
 
-/// Picked up and carried while a join is still on probation: the join is not kept on trust.
-#[test]
-fn a_join_on_probation_does_not_survive_a_carry() {
-    let r = mapped_room();
-    let before = r.mapper.counts().0;
-    let moved = Pose2::new(2.8, 1.2, -2.5);
+/// A lost robot looking about until its first join, which is then on probation for good (the
+/// stops asked for are more than it will make).
+fn joined_on_probation(r: &Run) -> Run {
     let cfg = MapperConfig {
         reloc_apart_m: 0.25,
         reloc_apart_rad: 1.0,
@@ -505,13 +554,29 @@ fn a_join_on_probation_does_not_survive_a_carry() {
         reloc_probation_patience: 99,
         ..MapperConfig::default()
     };
-    let (mapper, robot) = reboot_with(cfg, &r, moved);
-    let mut run = run(mapper, robot, &look_about()[..8]);
+    let (mapper, robot) = reboot_with(cfg, r, Pose2::new(2.8, 1.2, -2.5));
+    let mut run = run(mapper, robot, &[]);
+    for pair in look_about().chunks(2) {
+        continue_run(&mut run, pair);
+        if relocalized_after(&run.events).is_some() {
+            break;
+        }
+    }
     assert!(
         relocalized_after(&run.events).is_some(),
         "never relocalized"
     );
     assert!(run.mapper.pose().is_some(), "tracking, on probation");
+    run
+}
+
+/// Picked up and carried straight after a join, before any stop has borne it out: the join is
+/// not kept on trust.
+#[test]
+fn a_join_nothing_has_borne_out_does_not_survive_a_carry() {
+    let r = mapped_room();
+    let before = r.mapper.counts().0;
+    let mut run = joined_on_probation(&r);
     continue_run(
         &mut run,
         &[Step::Carry {
@@ -527,6 +592,69 @@ fn a_join_on_probation_does_not_survive_a_carry() {
     );
     assert!(run.mapper.lost().is_some());
     assert_eq!(run.mapper.counts().0, before, "the map is as it was");
+}
+
+/// A robot that finds itself, makes one more stop the old map agrees with, and sits down for a
+/// nap: the sit ends the probation, as any break in the odometry does, but the join has been
+/// borne out once and nothing has told against it, so it stays. Seen on Dukki, 2026-12-06: the
+/// duck on its own napped eleven seconds after a right join, and the join was thrown away.
+#[test]
+fn a_join_borne_out_once_survives_a_sit() {
+    let r = mapped_room();
+    let before = r.mapper.counts().0;
+    let mut run = joined_on_probation(&r);
+    // One more stop, somewhere else, that the map as it was agrees with.
+    continue_run(
+        &mut run,
+        &[
+            Step::Walk { to: [1.6, 1.4] },
+            Step::Stop {
+                secs: 4.0,
+                sweep: true,
+            },
+        ],
+    );
+    assert!(run.mapper.pose().is_some(), "still tracking");
+    let joined = run.mapper.counts().0;
+    assert!(joined > before, "the island is in the map");
+    continue_run(
+        &mut run,
+        &[
+            Step::Sit {
+                secs: 20.0,
+                to: None,
+            },
+            // On its feet again: the moment the mapper learns of the sit.
+            Step::Stop {
+                secs: 0.2,
+                sweep: false,
+            },
+        ],
+    );
+    assert_eq!(
+        count(&run.events, |e| matches!(
+            e,
+            Event::RelocalizationUndone { .. }
+        )),
+        0,
+        "a nap undid a join that had been borne out"
+    );
+    assert_eq!(
+        count(&run.events, |e| matches!(
+            e,
+            Event::RelocalizationConfirmed { .. }
+        )),
+        1
+    );
+    assert!(
+        run.mapper.counts().0 >= joined,
+        "what was joined stays in the map"
+    );
+    assert_eq!(
+        run.mapper.lost(),
+        Some(maploc::mapper::LostCause::Sat),
+        "checking where it sat, not lost in the whole map"
+    );
 }
 
 #[test]

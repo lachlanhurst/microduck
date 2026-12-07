@@ -1022,9 +1022,21 @@ impl Mapper {
     }
 
     fn break_chain(&mut self, cause: LostCause) {
-        // A join still on probation is not kept on trust: what would have borne it out is the
-        // stops this ends. Out it comes, and the search starts again from nothing.
-        self.undo_join();
+        // A join still on probation: the stops that would have borne it out end here, since what
+        // comes next is another odometry frame. One that a later stop has already borne out, with
+        // none against it, is kept — a robot that sits down for a nap a few seconds after finding
+        // itself has not become wrong about where it is. One that nothing has borne out yet is not
+        // kept on trust: out it comes, and the search starts again from nothing.
+        match self.probation {
+            Some(p) if p.believed >= 1 && p.refused == 0 => {
+                self.probation = None;
+                self.events.push(Event::RelocalizationConfirmed {
+                    node: self.keyframes.len(),
+                    stops: p.stops,
+                });
+            }
+            _ => self.undo_join(),
+        }
         self.refuted.clear();
         self.builder = None;
         self.trailing = None;

@@ -211,8 +211,11 @@ the join can be undone: by `reloc_probation_strikes` stops the old map wants wel
 the join has them, or by `reloc_probation_patience` stops going by with nothing to bear it out.
 The island comes back out of the map, the robot is lost again, and that place is not offered a
 second time. On probation a believed match may move the stop as far as a join can be out by its
-own making, or a right join a few degrees out is refused at every stop after it. Being picked up
-ends a probation the same way. On the recordings it undid 2 of 38 right joins and about half of
+own making, or a right join a few degrees out is refused at every stop after it. A break in the
+odometry (picked up, a fall, standing up from a sit) ends a probation, since the stops after it are
+in another frame: the join is kept if a stop has borne it out and none has told against it, and
+undone if nothing has yet — a duck that naps seconds after finding itself has not become wrong
+about where it is. On the recordings it undid 2 of 38 right joins and about half of
 those the reference called wrong; the rest of those the map itself went on to bear out. A join on
 probation is not marked in the saved map: a restart keeps it.
 
