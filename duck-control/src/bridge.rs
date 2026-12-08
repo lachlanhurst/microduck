@@ -552,7 +552,7 @@ impl<T: Read + Write> RobotIo for BridgeIo<T> {
             self.stale_imu.run = 0;
         }
         self.last_rotation_samples = Some(samples);
-        sensors.imu = self.imu.decode(&sample.imu.block);
+        sensors.imu = self.imu.decode_bridge(&sample.imu.block);
         Ok(sensors)
     }
 

@@ -15,6 +15,12 @@
 //! The board's full diagnostic block is 20 bytes (it also carries raw accelerometer, a
 //! sample counter and status flags). The control loop consumes only the first 12 so the
 //! read fits alongside the servos in one transaction.
+//!
+//! Dukki's bridge sends a different block ([`SflpDecoder::decode_bridge`]): the same gyro, then
+//! the quaternion with w, at full precision. Rebuilding w from three half floats loses it within a
+//! few degrees of a half turn from the chip's start frame, where the orientation flickered by up
+//! to about 1.5° with nothing moving; the bridge now carries the chip's quaternion through those
+//! headings on the gyro (dukki `src/bridge/src/attitude.rs`).
 
 use crate::model::NUM_JOINTS;
 
@@ -136,14 +142,8 @@ impl SflpDecoder {
         self.quat_samples >= 25
     }
 
+    /// The `imu_to_dxl` board's block: the quaternion as three half floats, w rebuilt.
     pub fn decode(&mut self, raw: &[u8; IMU_BLOCK_LEN]) -> ImuData {
-        let gyro_sensor = [
-            i16::from_le_bytes([raw[0], raw[1]]) as f64 * self.gyro_rad_per_lsb,
-            i16::from_le_bytes([raw[2], raw[3]]) as f64 * self.gyro_rad_per_lsb,
-            i16::from_le_bytes([raw[4], raw[5]]) as f64 * self.gyro_rad_per_lsb,
-        ];
-        let gyro = rotate(self.mount, gyro_sensor);
-
         // All-zero quaternion bytes mean SFLP has not written its table yet — the board
         // just powered up, or its init failed. Keep the last good value.
         let packed = [
@@ -151,25 +151,55 @@ impl SflpDecoder {
             u16::from_le_bytes([raw[8], raw[9]]),
             u16::from_le_bytes([raw[10], raw[11]]),
         ];
+        let mut quat = None;
         if packed != [0, 0, 0] {
             let (x, y, z) = (half(packed[0]), half(packed[1]), half(packed[2]));
             let norm_sq = x * x + y * y + z * z;
             // A quaternion the chip never produced would fail this; ≤ 1.02 allows for
             // half-precision rounding at full scale.
             if x.is_finite() && y.is_finite() && z.is_finite() && norm_sq <= 1.02 {
-                let w = (1.0 - norm_sq).max(0.0).sqrt();
-                let mount_inv = [
-                    self.mount[0],
-                    -self.mount[1],
-                    -self.mount[2],
-                    -self.mount[3],
-                ];
-                let q = mul([w, x, y, z], mount_inv);
-                let norm = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
-                if norm > 0.5 {
-                    self.last_quat = [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
-                    self.quat_samples = self.quat_samples.saturating_add(1);
-                }
+                quat = Some([(1.0 - norm_sq).max(0.0).sqrt(), x, y, z]);
+            }
+        }
+        self.apply(gyro_counts(raw), quat)
+    }
+
+    /// Dukki's bridge's block ([`duck_bridge_proto::ImuState::block`]): the quaternion as w, x, y, z
+    /// in `i16` counts of [`duck_bridge_proto::IMU_QUAT_LSB`].
+    pub fn decode_bridge(&mut self, raw: &[u8; duck_bridge_proto::IMU_BLOCK_LEN]) -> ImuData {
+        let c = |i: usize| i16::from_le_bytes([raw[i], raw[i + 1]]);
+        let counts = [c(6), c(8), c(10), c(12)];
+        // All zero until the bridge has the chip's first quaternion, as on the board.
+        let quat = (counts != [0; 4])
+            .then(|| counts.map(|n| n as f64 * duck_bridge_proto::IMU_QUAT_LSB))
+            .filter(|q| {
+                let n = q.iter().map(|c| c * c).sum::<f64>();
+                (0.9..=1.1).contains(&n)
+            });
+        let gyro: &[u8; IMU_BLOCK_LEN] = raw[..IMU_BLOCK_LEN]
+            .try_into()
+            .expect("block holds the gyro");
+        self.apply(gyro_counts(gyro), quat)
+    }
+
+    /// Gyro counts and the sensor-to-world quaternion, scalar first, to [`ImuData`]; `None` holds
+    /// the last orientation.
+    fn apply(&mut self, counts: [i16; 3], quat: Option<[f64; 4]>) -> ImuData {
+        let gyro_sensor = counts.map(|n| n as f64 * self.gyro_rad_per_lsb);
+        let gyro = rotate(self.mount, gyro_sensor);
+
+        if let Some(sensor_quat) = quat {
+            let mount_inv = [
+                self.mount[0],
+                -self.mount[1],
+                -self.mount[2],
+                -self.mount[3],
+            ];
+            let q = mul(sensor_quat, mount_inv);
+            let norm = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+            if norm > 0.5 {
+                self.last_quat = [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
+                self.quat_samples = self.quat_samples.saturating_add(1);
             }
         }
 
@@ -198,6 +228,14 @@ impl SflpDecoder {
         self.gravity_history = [self.gravity_history[1], gravity];
         out
     }
+}
+
+fn gyro_counts(raw: &[u8; IMU_BLOCK_LEN]) -> [i16; 3] {
+    [
+        i16::from_le_bytes([raw[0], raw[1]]),
+        i16::from_le_bytes([raw[2], raw[3]]),
+        i16::from_le_bytes([raw[4], raw[5]]),
+    ]
 }
 
 /// Single-sample spike rejection. A dropped or corrupted block shows up as one wild value;
@@ -461,5 +499,65 @@ mod tests {
             magnitude(&without.decode(&turning)) > 0.0,
             "no median: shows at once"
         );
+    }
+
+    fn bridge_block(gyro: [i16; 3], q: [f64; 4]) -> [u8; duck_bridge_proto::IMU_BLOCK_LEN] {
+        let mut b = [0u8; duck_bridge_proto::IMU_BLOCK_LEN];
+        for (i, g) in gyro.iter().enumerate() {
+            b[2 * i..2 * i + 2].copy_from_slice(&g.to_le_bytes());
+        }
+        for (i, c) in q.iter().enumerate() {
+            let n = (c / duck_bridge_proto::IMU_QUAT_LSB).round() as i16;
+            b[6 + 2 * i..8 + 2 * i].copy_from_slice(&n.to_le_bytes());
+        }
+        b
+    }
+
+    /// The bridge's block keeps w: a quaternion a hair short of a half turn, which three half floats
+    /// cannot tell from the half turn itself, comes through to the hundredth of a degree.
+    #[test]
+    fn bridge_block_keeps_w_near_a_half_turn() {
+        let angle = 179.5_f64.to_radians();
+        let axis = [0.6, -0.48, 0.64];
+        let s = (angle / 2.0).sin();
+        let sensor = [(angle / 2.0).cos(), axis[0] * s, axis[1] * s, axis[2] * s];
+        let mut d = SflpDecoder::new([1.0, 0.0, 0.0, 0.0]).with_median(false);
+        let got = d.decode_bridge(&bridge_block([0; 3], sensor)).quat;
+        let dot: f64 = got.iter().zip(&sensor).map(|(a, b)| a * b).sum();
+        let err_deg = 2.0 * dot.abs().min(1.0).acos().to_degrees();
+        assert!(err_deg < 0.01, "{err_deg} deg off");
+    }
+
+    /// Same gyro, same mount, same orientation as the board's block where the half floats are good.
+    #[test]
+    fn bridge_block_matches_the_board_block() {
+        let q = [0.9238795, 0.0, 0.3826834, 0.0]; // 45 deg about y
+        let mut board = [0u8; IMU_BLOCK_LEN];
+        board[0..2].copy_from_slice(&123i16.to_le_bytes());
+        board[4..6].copy_from_slice(&(-45i16).to_le_bytes());
+        board[8..10].copy_from_slice(&0x361Fu16.to_le_bytes()); // 0.3826 as a half
+        let a = SflpDecoder::default().with_median(false).decode(&board);
+        let b = SflpDecoder::default()
+            .with_median(false)
+            .decode_bridge(&bridge_block([123, 0, -45], q));
+        assert_eq!(a.gyro, b.gyro);
+        for k in 0..4 {
+            assert!(
+                (a.quat[k] - b.quat[k]).abs() < 1e-3,
+                "{:?} vs {:?}",
+                a.quat,
+                b.quat
+            );
+        }
+    }
+
+    #[test]
+    fn bridge_block_of_zeroes_holds_and_is_not_ready() {
+        let mut d = SflpDecoder::default();
+        d.decode_bridge(&bridge_block([0; 3], [0.0; 4]));
+        assert!(!d.ready());
+        let live = d.decode_bridge(&bridge_block([0; 3], [0.0, 1.0, 0.0, 0.0]));
+        let held = d.decode_bridge(&bridge_block([0; 3], [0.0; 4]));
+        assert_eq!(live.quat, held.quat);
     }
 }

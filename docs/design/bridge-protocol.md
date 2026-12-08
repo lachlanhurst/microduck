@@ -114,15 +114,15 @@ full `Command`. It feeds the watchdog and counts as a command for `command_seq`.
 targets alone when nothing but the positions changed since its last full command, sent under a
 second ago.
 
-### `Sample` (226 bytes framed)
+### `Sample` (228 bytes framed)
 
 What a tick reads: the bridge's sequence number, the request's timestamp echoed (as for `State`),
 the bridge's clock, the last command's sequence number and age, the flags; per servo the segment
 or absent, position (`f32`), the bridge's velocity and the torque as signed 16-bit counts of
 0.002 rad/s and 0.0001 N·m (±65 rad/s and ±3.3 N·m, saturating), and the reply's age; and the IMU's
-status, 12-byte block, age and rotation-sample counter. `BridgeIo` builds `Sensors` from it.
+status, 14-byte block, age and rotation-sample counter. `BridgeIo` builds `Sensors` from it.
 
-### `State` (628 bytes framed)
+### `State` (636 bytes framed)
 
 - **Sequence and timing:** the bridge's own sequence number; the last command's sequence number
   (so the compute module sees when a command landed); the request's timestamp echoed (so a reply
@@ -135,11 +135,16 @@ status, 12-byte block, age and rotation-sample counter. `BridgeIo` builds `Senso
   policy gets, `dukki` hardware.md §5.1.1); torque; housing and winding temperature; supply
   voltage; mode; fault and warning bits; the 13-bit output-shaft encoder; how old the reply is;
   replies and failures counted.
-- **IMU:** the 12-byte block `SflpDecoder` already reads (gyro counts, SFLP game rotation as
-  three half floats), laid out as on the `imu_to_dxl` board. The gyro is at ±2000 dps
-  (`IMU_GYRO_MDPS_PER_LSB`, protocol version 3, 23/11/2026), not the board's ±500: Dukki's
-  roll-overs pass the ±500 range's 10 rad/s; plus the
-  chip's gravity and gyro-bias estimates, sample counters, FIFO overruns and the sample's age.
+- **IMU:** the 14-byte block `SflpDecoder::decode_bridge` reads: gyro counts as on the
+  `imu_to_dxl` board, then the orientation as w, x, y, z in `i16` counts of 2⁻¹⁴
+  (`IMU_QUAT_LSB`). The gyro is at ±2000 dps (`IMU_GYRO_MDPS_PER_LSB`, protocol version 3,
+  23/11/2026), not the board's ±500: Dukki's roll-overs pass the ±500 range's 10 rad/s. The
+  orientation is the chip's SFLP game rotation carried between its samples by the bias-corrected
+  gyro (protocol version 4, 08/12/2026). The chip itself sends only x, y and z as half floats,
+  and w rebuilt from them is lost within a few degrees of a half turn from its start frame:
+  up to 2.8° of error, seen on Dukki as about 1.5° of flicker with nothing moving (`dukki`
+  `src/bridge/src/attitude.rs`). The chip's last word goes along unchanged as `sflp_raw` for
+  comparison; plus the chip's gravity and gyro-bias estimates, sample counters, FIFO overruns and the sample's age.
   `BridgeIo` judges staleness by the rotation-sample counter, not by comparing bytes.
 - **Pack voltage** from the bridge's ADC in mV, 0 until it measures; `BridgeIo` falls back to the
   servos' mean supply voltage until then.
@@ -195,8 +200,8 @@ Before the first command since power-up, the bridge's servos follow its bench co
 
 ## 6. Link budget
 
-Per tick: a sample request (18 bytes) and targets (82) one way, a sample (226) the other. Once a
-second also a full command (367), a state request (18) and a state (628). At 2 Mbps, 10 bits per
+Per tick: a sample request (18 bytes) and targets (82) one way, a sample (228) the other. Once a
+second also a full command (367), a state request (18) and a state (636). At 2 Mbps, 10 bits per
 byte:
 
 | | 50 Hz | 100 Hz |

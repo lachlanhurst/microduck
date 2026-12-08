@@ -35,13 +35,24 @@
 /// [`FrameDecoder`] rather than misread, and [`Info`] lets the compute module say which side is
 /// out of date before anything moves. 3 (23/11/2026): the IMU block's gyro counts went from
 /// ±500 dps to ±2000 dps ([`IMU_GYRO_MDPS_PER_LSB`]); a version 2 decoder would read every rate
-/// four times too small.
-pub const PROTOCOL_VERSION: u8 = 3;
+/// four times too small. 4 (08/12/2026): the IMU block carries the bridge's own full-precision
+/// quaternion, w, x, y and z as `i16` ([`IMU_QUAT_LSB`]), in place of the chip's three half
+/// floats, which lose w within a few degrees of a half turn; the block grew to
+/// [`IMU_BLOCK_LEN`] bytes.
+pub const PROTOCOL_VERSION: u8 = 4;
 
 /// The gyro counts in [`ImuState::block`]: the LSM6DSV16X at ±2000 dps, 70 mdps per count
 /// (its datasheet sensitivity). ±500 dps (17.5) saturated at about 10 rad/s, which Dukki's
 /// roll-overs from face up pass.
 pub const IMU_GYRO_MDPS_PER_LSB: f64 = 70.0;
+
+/// Bytes of [`ImuState::block`] and [`ImuSample::block`]: gyro x, y, z as `i16`, then the
+/// quaternion w, x, y, z as `i16`, little-endian.
+pub const IMU_BLOCK_LEN: usize = 14;
+
+/// One count of the block's quaternion components: 2⁻¹⁴, so a unit quaternion's largest
+/// component is 16384 and the orientation is good to about 0.01°.
+pub const IMU_QUAT_LSB: f64 = 1.0 / 16384.0;
 
 /// Servo slots in [`Command`] and [`State`], indexed by servo ID. The J288 bus addresses 0 to 14
 /// (15 is broadcast), and the robot has fifteen joints with each servo's ID set to its joint's
@@ -333,10 +344,15 @@ pub mod imu_status {
 pub struct ImuState {
     /// One of [`imu_status`].
     pub status: u8,
-    /// The 12-byte block `duck-control`'s `SflpDecoder` reads: gyro x, y, z as `i16` raw counts
-    /// at ±2000 dps ([`IMU_GYRO_MDPS_PER_LSB`]), then the SFLP game-rotation quaternion x, y, z as half floats. All-zero
-    /// quaternion bytes until the first fused sample.
-    pub block: [u8; 12],
+    /// The block `duck-control`'s `SflpDecoder::decode_bridge` reads: gyro x, y, z as `i16` raw
+    /// counts at ±2000 dps ([`IMU_GYRO_MDPS_PER_LSB`]), then the sensor-to-world quaternion w, x, y,
+    /// z as `i16` counts of [`IMU_QUAT_LSB`]. The quaternion is the chip's SFLP game rotation
+    /// carried between its samples by the gyro, at full precision. All-zero quaternion bytes until
+    /// the first fused sample.
+    pub block: [u8; IMU_BLOCK_LEN],
+    /// The chip's own last SFLP word, x, y, z as half floats, as it came: for comparing with the
+    /// block's quaternion.
+    pub sflp_raw: [u8; 6],
     /// How long before this frame the bridge last drained the IMU's FIFO, µs.
     pub age_us: u32,
     /// The chip's SFLP gravity estimate, mg.
@@ -403,7 +419,7 @@ pub struct ImuSample {
     /// One of [`imu_status`].
     pub status: u8,
     /// As [`ImuState::block`].
-    pub block: [u8; 12],
+    pub block: [u8; IMU_BLOCK_LEN],
     pub age_us: u32,
     pub rotation_samples: u32,
 }
@@ -460,9 +476,9 @@ impl Info {
 
 const SERVO_COMMAND_LEN: usize = 3 + 5 * 4;
 const SERVO_STATE_LEN: usize = 7 + 4 + 4 * 4 + 4 * 2;
-const IMU_STATE_LEN: usize = 1 + 12 + 4 + 6 * 4 + 4 + 4 + 2 + 2;
+const IMU_STATE_LEN: usize = 1 + IMU_BLOCK_LEN + 6 + 4 + 6 * 4 + 4 + 4 + 2 + 2;
 const SERVO_SAMPLE_LEN: usize = 1 + 4 + 2 + 2 + 2;
-const IMU_SAMPLE_LEN: usize = 1 + 12 + 4 + 4;
+const IMU_SAMPLE_LEN: usize = 1 + IMU_BLOCK_LEN + 4 + 4;
 
 /// `v / lsb` to the nearest count, saturating at the ends of an `i16`. Float-to-int `as` saturates
 /// and sends NaN to 0; `core` has no `round`.
@@ -693,6 +709,7 @@ impl Message for State {
         let i = &self.imu;
         w.u8(i.status);
         w.bytes(&i.block);
+        w.bytes(&i.sflp_raw);
         w.u32(i.age_us);
         for v in i.gravity_mg.iter().chain(i.gbias_mdps.iter()) {
             w.f32(*v);
@@ -738,6 +755,7 @@ impl Message for State {
         let i = &mut s.imu;
         i.status = r.u8();
         r.bytes(&mut i.block);
+        r.bytes(&mut i.sflp_raw);
         i.age_us = r.u32();
         for v in i.gravity_mg.iter_mut().chain(i.gbias_mdps.iter_mut()) {
             *v = r.f32();
@@ -1033,7 +1051,8 @@ mod tests {
         s.servos[14].segment = ABSENT;
         s.imu = ImuState {
             status: imu_status::RUNNING,
-            block: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+            block: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+            sflp_raw: [21, 22, 23, 24, 25, 26],
             age_us: 4000,
             gravity_mg: [1.0, -2.0, 999.0],
             gbias_mdps: [-337.0, -96.0, 687.0],
@@ -1080,7 +1099,7 @@ mod tests {
         s.servos[14].segment = ABSENT;
         s.imu = ImuSample {
             status: imu_status::RUNNING,
-            block: [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+            block: [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
             age_us: 4100,
             rotation_samples: 46_643,
         };
@@ -1158,12 +1177,12 @@ mod tests {
     #[test]
     fn frame_sizes_match_the_link_budget() {
         assert_eq!(frame_of(&sample_command()).len(), 367);
-        assert_eq!(frame_of(&sample_state()).len(), 628);
+        assert_eq!(frame_of(&sample_state()).len(), 636);
         assert_eq!(frame_of(&StateRequest::default()).len(), 18);
         assert_eq!(frame_of(&HostStatus::default()).len(), 13);
         assert_eq!(frame_of(&sample_targets()).len(), 82);
         assert_eq!(frame_of(&SampleRequest::default()).len(), 18);
-        assert_eq!(frame_of(&sample_sample()).len(), 226);
+        assert_eq!(frame_of(&sample_sample()).len(), 228);
     }
 
     /// Velocity and torque saturate at the ends of their 16-bit range rather than wrapping, so a
