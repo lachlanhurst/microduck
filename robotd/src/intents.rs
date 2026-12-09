@@ -159,6 +159,9 @@ pub struct Intents {
     /// Mouth opening, 0..1, as `f64::to_bits`. Continuous like the twist, unstamped like
     /// the pose — a mouth left open by a dead client is exactly what the prototype does.
     mouth: std::sync::atomic::AtomicU64,
+    /// Dukki: a small sway of the head on top of wherever it was asked to look, [yaw, roll] in
+    /// radians. Stamped, because a sway is a gesture in progress: one that stops arriving is over.
+    sway: ArcSwap<Stamped<[f64; 2]>>,
     /// Whether the policy should drive. Discrete, so a plain flag rather than a slot.
     enabled: AtomicBool,
     /// A pending `robot.init` / `robot.relax`, as [`PowerRequest`].
@@ -283,6 +286,9 @@ pub struct Snapshot {
     pub pose: PoseIntent,
     /// Mouth opening, 0..1.
     pub mouth: f64,
+    /// The head sway last asked for, [yaw, roll] in radians, and how long ago.
+    pub sway: [f64; 2],
+    pub sway_age: Duration,
 }
 
 impl Default for Intents {
@@ -311,6 +317,10 @@ impl Intents {
             head_alpha: std::sync::atomic::AtomicU64::new(f64::NAN.to_bits()),
             pose: ArcSwap::from_pointee(PoseIntent::default()),
             mouth: std::sync::atomic::AtomicU64::new(0.0f64.to_bits()),
+            sway: ArcSwap::from_pointee(Stamped {
+                value: [0.0; 2],
+                at_us: 0,
+            }),
             enabled: AtomicBool::new(false),
             power: AtomicU8::new(POWER_NONE),
             theremin: AtomicU8::new(THEREMIN_NONE),
@@ -389,6 +399,14 @@ impl Intents {
     pub fn set_mouth(&self, open: f64) {
         self.mouth
             .store(open.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// A head sway, [yaw, roll] in radians, good for as long as it keeps arriving.
+    pub fn set_sway(&self, sway: [f64; 2]) {
+        self.sway.store(Arc::new(Stamped {
+            value: sway,
+            at_us: self.now_us(),
+        }));
     }
 
     /// Queue the ground pick, which is not one of the configurable one-shots.
@@ -710,6 +728,7 @@ impl Intents {
         let twist = self.twist.load();
         let head = self.head.load();
         let pose = **self.pose.load();
+        let sway = self.sway.load();
         Snapshot {
             command: Command {
                 twist: twist.value,
@@ -731,6 +750,8 @@ impl Intents {
             enabled: self.enabled.load(Ordering::Relaxed),
             pose,
             mouth: f64::from_bits(self.mouth.load(std::sync::atomic::Ordering::Relaxed)),
+            sway: sway.value,
+            sway_age: Duration::from_micros(now.saturating_sub(sway.at_us)),
         }
     }
 }

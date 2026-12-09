@@ -709,6 +709,54 @@ fn mouth_wanted(theremin: Option<f64>, chorale: Option<f64>, open: f64) -> f64 {
     duck_control::model::mouth_target(chorale.or(theremin).unwrap_or(open))
 }
 
+/// Dukki's own notification, outside the shared protocol as `sayd`'s methods are: a small sway
+/// of the head, `{"yaw": rad, "roll": rad}`, added to wherever the head was asked to look. It is
+/// what `sayd` moves the head with while it talks. Sent every tick while the gesture lasts; one
+/// that stops arriving eases back to nothing ([`SWAY_FRESH`]).
+const HEAD_SWAY: &str = "dukki.headSway";
+/// The most a sway may ask of either joint, rad: about 11 degrees. It is a gesture on top of a
+/// look, not a way to steer the head.
+const SWAY_MAX: f64 = 0.2;
+/// How long a sway stands without being sent again.
+const SWAY_FRESH: Duration = Duration::from_millis(250);
+/// The per-tick easing on the sway, so that its start, its end and a client that died are all
+/// a glide: a time constant of about 0.1 s at 50 Hz.
+const SWAY_ALPHA: f64 = 0.2;
+/// The joints a sway moves when no policy drives, as [`duck_control::model::JOINT_NAMES`].
+const HEAD_YAW_JOINT: usize = 7;
+const HEAD_ROLL_JOINT: usize = 8;
+
+/// The sway a `dukki.headSway` asks for, [yaw, roll], or `None` for params that are not one.
+fn head_sway(params: Option<&serde_json::Value>) -> Option<[f64; 2]> {
+    let params = params?.as_object()?;
+    let of = |name: &str| match params.get(name) {
+        None => Some(0.0),
+        Some(v) => v.as_f64().filter(|v| v.is_finite()),
+    };
+    Some([
+        of("yaw")?.clamp(-SWAY_MAX, SWAY_MAX),
+        of("roll")?.clamp(-SWAY_MAX, SWAY_MAX),
+    ])
+}
+
+/// How fast a held robot's mouth is brought shut, rad/s: 20 degrees a second, so the 8 degrees
+/// from a hold pose's mouth to shut take under half a second and nothing snaps.
+const HELD_MOUTH_SHUT_RAD_S: f64 = 0.35;
+
+/// The mouth target of a robot that holds a pose and is not driven, for a client's opening of
+/// `open` (0 shut, 1 wide): from `held`, the angle its mouth rests at, towards fully open.
+///
+/// At 0 it is `held` itself, whatever that is. It never goes below `held`: a mouth resting wider
+/// than open stays where it is.
+fn held_mouth_target(held: f64, open: f64) -> f64 {
+    let open = if open.is_finite() {
+        open.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    held + open * (duck_control::model::MOUTH_OPEN - held).max(0.0)
+}
+
 /// [`drop_unloadable_overrides`] with the check injected, so its two rules can be tested on a
 /// machine that has no ONNX Runtime — which is every machine this repository's tests run on, and
 /// is itself one of the cases the rules are about.
@@ -2722,6 +2770,11 @@ async fn control_loop<T: RobotIo>(
     let mut head_ema = [0.0f64; 4];
     // The mouth opening, 0 closed to 1 open, smoothed. Starts closed, as the intent does.
     let mut mouth_ema = 0.0f64;
+    // The head sway (`dukki.headSway`), eased: [yaw, roll].
+    let mut sway_ema = [0.0f64; 2];
+    // Where a held robot's mouth rests this tick, on its way shut. `None` while a policy drives
+    // or there is no torque.
+    let mut held_mouth_rest: Option<f64> = None;
     let mut body_ema = [0.0f64; 3];
 
     // Coasting over a dropped bus read, and where the robot actually is.
@@ -4104,6 +4157,15 @@ async fn control_loop<T: RobotIo>(
         // Always tracking, whoever has the mouth this tick, so handing it back to the trigger
         // never starts from a stale opening.
         slew(&mut mouth_ema, snapshot.mouth.clamp(0.0, 1.0), mouth_alpha);
+        // The sway eases to what was asked while it keeps arriving, and to nothing when it stops.
+        let sway_target = if snapshot.sway_age <= SWAY_FRESH && !in_limp_fall {
+            snapshot.sway
+        } else {
+            [0.0; 2]
+        };
+        for (ema, target) in sway_ema.iter_mut().zip(sway_target) {
+            slew(ema, target, SWAY_ALPHA);
+        }
         if snapshot.pose.active {
             for (ema, target) in body_ema.iter_mut().zip(snapshot.pose.body) {
                 slew(ema, target, cmd_alpha);
@@ -4155,8 +4217,17 @@ async fn control_loop<T: RobotIo>(
             // singing stops so the head settles rather than snaps. The idle look-around takes
             // the head over instead, so it centres on the straight head and not on a pose the
             // pad left parked; the two never overlap: singing is not still.
-            head: [0, 1, 2, 3]
-                .map(|i| head_ema[i] * (1.0 - idle.takeover) + chorale_head[i] + idle_offset[i]),
+            //
+            // Dukki's sway (`dukki.headSway`) rides on top of all of it the same way: yaw and
+            // roll, eased above.
+            head: {
+                let mut head = [0, 1, 2, 3].map(|i| {
+                    head_ema[i] * (1.0 - idle.takeover) + chorale_head[i] + idle_offset[i]
+                });
+                head[2] += sway_ema[0];
+                head[3] += sway_ema[1];
+                head
+            },
             body: BodyPose {
                 z: body_ema[0] + breath,
                 roll: body_ema[1],
@@ -4845,6 +4916,38 @@ async fn control_loop<T: RobotIo>(
         let open = mouth_ema.max(idle.mouth);
         if driving && theremin_state.is_none() && chorale_state.is_none() && !policy_mouth {
             targets[duck_control::model::MOUTH_INDEX] = duck_control::model::mouth_target(open);
+        } else if !driving
+            && bringup == Bringup::Ready
+            && !in_limp_fall
+            && !pickup_paused
+            && shutdown_rest.is_none()
+            && !powered_off
+            && theremin_state.is_none()
+            && chorale_state.is_none()
+        {
+            // Dukki: a robot holding a pose with torque on, in its seat after the first Start or
+            // at home after a stop, has a beak too. It talks (`sayd`), and a duck that talks
+            // sitting down with its beak still looks broken.
+            //
+            // Its rest is shut, not the hold pose's angle: the poses have the mouth at home, 0,
+            // which on Dukki is the beak 8 degrees ajar, and a beak left ajar after the last word
+            // reads as one that did not close. It is brought shut at `HELD_MOUTH_SHUT_RAD_S`
+            // from wherever the mouth was last commanded, so reaching a hold, or a restart, eases
+            // a mouth shut and cannot snap it. A client's opening goes on top of that. Not the
+            // yawn: that belongs to a robot being driven.
+            let rest =
+                held_mouth_rest.get_or_insert(last_targets[duck_control::model::MOUTH_INDEX]);
+            let step = HELD_MOUTH_SHUT_RAD_S * period.as_secs_f64();
+            *rest += (duck_control::model::MOUTH_CLOSED - *rest).clamp(-step, step);
+            targets[duck_control::model::MOUTH_INDEX] = held_mouth_target(*rest, mouth_ema);
+            // And the sway, straight onto the two head joints: there is no policy here to hand a
+            // head command to. Eased to and from nothing, so the hold pose is where it starts
+            // and ends.
+            targets[HEAD_YAW_JOINT] += sway_ema[0];
+            targets[HEAD_ROLL_JOINT] += sway_ema[1];
+        }
+        if driving || bringup != Bringup::Ready {
+            held_mouth_rest = None;
         }
         mouth_command = duck_control::model::mouth_command(mouth_wanted(
             theremin_mouth,
@@ -5572,6 +5675,26 @@ async fn handle(
                 continue;
             }
         };
+
+        // Dukki's head sway, which the shared protocol does not know: taken here, before the
+        // request is read as one of its calls.
+        if request.method == HEAD_SWAY {
+            let sway = head_sway(request.params.as_ref());
+            if let Some(sway) = sway {
+                intents.set_sway(sway);
+            }
+            if let Some(id) = request.id.clone() {
+                let response = match sway {
+                    Some(_) => proto::Response::ok(Some(id), &proto::IntentResult::accepted()),
+                    None => proto::Response::err(
+                        Some(id),
+                        proto::Error::new(proto::code::INVALID_PARAMS, "yaw and roll, radians"),
+                    ),
+                };
+                write_line(&mut write_half, &response).await?;
+            }
+            continue;
+        }
 
         let call = request.as_call();
 
@@ -8482,6 +8605,50 @@ mod tests {
         .result_as()
         .unwrap();
         assert!(ack.skills.contains(&"yes".to_owned()), "{:?}", ack.skills);
+    }
+
+    /// A sway is read from its params, clamped to a gesture's size, and refused if it is not
+    /// numbers; the joints it moves on a held robot are the head's yaw and roll.
+    #[test]
+    fn a_head_sway_is_two_small_angles_on_the_heads_yaw_and_roll() {
+        use serde_json::json;
+        assert_eq!(
+            head_sway(Some(&json!({"yaw": 0.03, "roll": -0.08}))),
+            Some([0.03, -0.08])
+        );
+        assert_eq!(head_sway(Some(&json!({"roll": 0.05}))), Some([0.0, 0.05]));
+        assert_eq!(
+            head_sway(Some(&json!({"yaw": 3.0, "roll": -3.0}))),
+            Some([SWAY_MAX, -SWAY_MAX]),
+            "clamped"
+        );
+        assert_eq!(head_sway(Some(&json!({"yaw": "left"}))), None);
+        assert_eq!(head_sway(Some(&json!([0.1, 0.2]))), None);
+        assert_eq!(head_sway(None), None);
+        assert_eq!(duck_control::model::JOINT_NAMES[HEAD_YAW_JOINT], "head_yaw");
+        assert_eq!(
+            duck_control::model::JOINT_NAMES[HEAD_ROLL_JOINT],
+            "head_roll"
+        );
+    }
+
+    /// A held robot's beak opens from where it rests: nobody asking leaves it there, a full
+    /// opening is the open stop, and nothing asked for can take the target below the rest or
+    /// outside the mouth's travel.
+    #[test]
+    fn a_held_mouth_opens_from_the_hold_pose_and_is_untouched_when_nobody_asks() {
+        use duck_control::model::{MOUTH_CLOSED, MOUTH_OPEN};
+        for held in [MOUTH_CLOSED, -0.168, 0.0, 0.2] {
+            assert_eq!(held_mouth_target(held, 0.0), held, "nobody asking");
+            assert_eq!(held_mouth_target(held, f64::NAN), held);
+            assert_eq!(held_mouth_target(held, -1.0), held);
+            assert!((held_mouth_target(held, 1.0) - MOUTH_OPEN).abs() < 1e-12);
+            assert!((held_mouth_target(held, 7.0) - MOUTH_OPEN).abs() < 1e-12);
+            let half = held_mouth_target(held, 0.5);
+            assert!(held < half && half < MOUTH_OPEN, "{held}: {half}");
+        }
+        // A hold with the beak past open already: left there, not pulled shut.
+        assert_eq!(held_mouth_target(MOUTH_OPEN + 0.05, 0.6), MOUTH_OPEN + 0.05);
     }
 
     /// **The mouth command a mouth-family policy sees.** Nobody asking — every pad with its
