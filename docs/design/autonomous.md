@@ -139,7 +139,7 @@ states come over:
 |---|---|
 | Chill | stands, small slow head drifts, breathing mouth |
 | LookAround | big glances, head cocks |
-| Wander | walks to a goal point 1–3 m away in the odometry frame (below), brief side glances that snap back so the ToF keeps seeing the path |
+| Wander | walks to a goal point 1–3 m away in the odometry frame (below), brief side glances that snap back so the ToF keeps seeing the path; between glances the head is on where the feet are going (§7, drops) |
 | TurnInPlace | spins toward the least-visited direction, head leading |
 | Zoomies | full speed, jerky turns, the wheee ride; only with fresh, clear ToF ahead |
 | Stretch | crane up, yawn, coo, head shake |
@@ -357,14 +357,19 @@ one does not need every daemon that reads `robotd.toml` rebuilt for it; a unit d
 | `--no-nap` | The duck never sits itself down. Standing up from a sit, `mapd` cannot know the robot was not carried, and has to find it again (§6); on a robot where that costs half a minute every time, naps cost the map more than they are worth. A robot somebody else sat down is still stood back up. A duck that may not nap gets its energy back standing (Chill restores as a nap does), or it is tired for good after two minutes. |
 | `--react-m`, `--stop-m` | The obstacle gate's two distances from the beak (§5), 0.45 and 0.15 m as shipped. In a room where every wall is within the reaction distance the duck is always reacting. |
 | `--floor-like-mapper` | A return the mapper would call floor is floor to the obstacle model too (`obstacle::FloorRule`): the sensor taken as 3° further down than the head's kinematics say, its distance as along the optical axis, and floor as anything under 3 cm plus 3 cm per metre of range. As shipped, floor is what lands within 15 % of the sensor's height of the ground by the kinematics alone, about 3 cm; a sensor that sits 3° low puts the floor 0.65 m ahead above that, and the duck stops for it. The price is the mapper's: nothing under about 5 cm high is seen half a metre off. |
+| `--floor-offset-m M`, `--floor-offset-within-m W` | With `--floor-like-mapper`: `M` metres are added to the height of a return within `W` metres of the sensor along the floor (0.35 unless given, fading out over the next 0.1 m) before it is judged, for a robot whose floor does not read at zero. Dukki's reads 2 cm low within half a metre (the median walking over four recordings, 05/12 to 08/12/2026: -1.8 to -2.6 cm), so with the margin on top nothing under 5 to 6 cm was an obstacle, and it walked into what stood 4 or 5 cm high and fell. Further off than `W` the top rows graze the floor and read it centimetres high, and raising those as well stops the walk for the floor. As shipped, 0: no offset. |
 | `--hit-statuses`, `--hit-max-sigma-mm` | Which returns may be an obstacle (`obstacle::Quality`): the statuses named (as shipped 4, 5, 6, 9, 10, 12 and 13; ST calls 5 and 9 valid), and a sigma, by the sensor's own figure, no higher than the limit (as shipped none; it needs `tofd` built with `quality`, and a frame without sigma is taken as before). A row of an 8×8 sensor that grazes the floor a metre off comes back short and weak, and lands 5 to 30 cm above clear floor half a metre ahead, two or three zones together and frame after frame, so that the neighbour rule of §5 confirms it. Its sigma is 10 to 20 mm where a wall's is 1 or 2. Only what is taken for an obstacle is gated: a return turned away still counts as the beam having been looked along. The price: something dark, thin or far that the sensor is unsure of is not stopped for until it is close enough to be sure of. |
 | `--frame-lag-ms L` | A depth frame is paired with the robot as it was `L` ms before the frame's stamp. The stamp is the read-out and the measurement is the frame period before it; a robot whose trunk and head nod as it steps has moved on by then, and the floor ahead reads centimetres high. |
 | `--keen P` | `P` of the times (0 to 1) a walk that has ended, or the survey after it, is followed at once by another walk, before the pick of §4 gets its say; a duck under a quarter of its energy picks as ever. As shipped four walks in ten lead to another. For a robot that is out to see the house. |
+| `--pace P` | On clear ground the walk asks for at least `P` (0 to 1) of the top speed, however tired. As shipped each stretch is walked at 60 to 100 % of the top speed, less up to a third as the brain's energy runs down; a duck that never naps stays tired, and ambles at half its speed for good. Corners of a route and the gate's reaction distance slow it as before. |
+| `--walk-turns` | A turn of more than 0.7 rad towards the next goal is made walking, on a circle, where the map has seen the floor the circle crosses clear for 0.3 m to either side and nothing is inside the reaction distance. The circle is walked at 0.25 m/s at most (0.28 m radius at a 1 rad/s turn), and tighter where the goal is near, so that the goal is never inside it; a goal too near for the slowest walk, no map, or ground not seen clear, and the turn is on the spot as shipped. A walked turn that meets something goes on on the spot. |
+| `--drop-m D` | Stop where the floor is missing: a beam that the head's geometry says reaches the floor within 0.6 m and that comes back with nothing, or from more than `D` metres under the floor. As shipped the gate knows no drops (§5: nothing coming back is "observed clear", a return under the floor is the floor). Where a drop stops the duck is kept off until it is switched off. Below. |
+| `--status-socket PATH` | A line of JSON four times a second to whoever connects: the brain's state, the route it is walking, where it was stopped and is keeping off, what the gate has ahead. Nothing is read from it. For a viewer; the unit has `/run/autod` for it. |
 | `--start-kick-s` | Seconds of full speed at every start from standing (0.6 as shipped, §4). 0 for a gait that starts walking at the lowest command asked: at full speed the kick is a lunge of up to 30 cm at whatever is ahead. |
 
 Dukki runs all of them (`--lost-turn-rad 1.2` against `reloc_apart_rad` 1.0, `--react-m 0.35
 --stop-m 0.10 --start-kick-s 0`, `--hit-statuses 5,9 --hit-max-sigma-mm 5 --frame-lag-ms 50
---keen 0.6`). In the mapper's
+--keen 0.6 --pace 0.9 --walk-turns --drop-m 0.40`, and the status socket). In the mapper's
 simulator, a lost robot sweeping, turning 1.2 rad and sweeping again is found at its third stop,
 within 0.16 m and 6°, in three places of three; turning 0.6 rad there and back, never
 (`maploc/tests/sim.rs`).
@@ -455,6 +460,145 @@ took the walk's clock for its own, so a walk more than eight seconds old gave it
 on the next tick ("no closer to the goal") and the brain chose again. 14 of the run's 18
 given-up walks went that way. A route now starts its patience when it is planned.
 
+`--pace` and `--walk-turns` came of the fifth run too. With 0.5 m/s as its top speed the brain
+asked for 0.22 m/s on average over the 284 s it walked forward: its energy ran from full to 0.07
+in the thirteen minutes (no naps to restore it), every corner of a route slows the walk, and for
+63 of those seconds something was inside the reaction distance. And 70 times it turned on the
+spot towards a corner, 87 s in all, the gait stopping and starting each time (it turned at
+0.69 rad/s of the 0.9 asked). Held against the final map, 29 of those turns were in floor open
+enough to walk a 0.28 m circle with 0.3 m to spare either side (32 a 0.17 m circle). In the test
+rooms, over 48 seeds, a pace of 0.9 takes the walking speed asked from 0.25 to 0.32 m/s and the
+ground covered in ten minutes from 54.7 to 62.2 m, with 37.2 walks arriving and 99 % of the floor
+mapped; the rooms are 1.4 m across, too small for a walked turn, and show nothing of those.
+
+**Drops** (`--drop-m`, and the mapper's `project.drop_m`). Nothing here knew of one. To the gate
+a beam that comes back with nothing is clear, and a return under the floor is the floor; the
+mapper draws a return under the floor as floor seen clear out to where it landed. The sensor is
+about 0.23 m above the floor, and with the head as it is held walking the nearest floor it sees
+is 0.25 to 0.35 m ahead of the trunk. A flight of stairs falls at about 35°, steeper than every
+beam but the lowest, so from the top most beams past the edge fly over the treads and come back
+with nothing, or from the floor below; only beams steeper than the stair land on the first tread,
+and only once the edge is within a step. So the sign is the floor missing where the geometry
+says it should be, not a thing seen. Where the edge is, is known from one side only: no nearer
+than the furthest floor the same column of the sensor saw short of the missing beam. The hazard
+goes there, and at the beak when no floor was seen short of it. A missing beam is believed with
+a neighbour in the same frame and another within 0.15 m in the frame before, and no drop is read
+from a frame taken with the head pitching faster than 0.5 rad/s.
+
+What it costs on flat floor is measured; what it does at an edge is not. Readings under the floor
+are not rare on Dukki's floor: in the fifth run 1,329 returns the sensor was sure of landed 10 cm
+or more under it within 0.9 m, nine in ten of them within 0.25 m of a wall on the map (the floor
+shining a wall back at the sensor is one way to read that; it was not looked into), and half with
+the head pitching. Replayed over the nine recordings that carry sigma (72 minutes), a depth of
+0.12 m stops the duck for nothing twice, neither time walking; in the last two runs (28 minutes)
+0.10 m does five times and 0.13 m never. On a recording without sigma 0.12 m stops it 21 times
+in seven minutes: it needs `tofd`'s quality feature. A single step shallower than `D` is not seen at all.
+**It has not been tried at a real edge**: the tests draw one from the same geometry the rule
+uses. `obstacle_replay --drop-m D` says of any recording when it would have stopped and where,
+which is the way to try a real stair first: a recording, walked up to the edge by the pad.
+
+On the robot it did worse than the replays said. Dukki's first full run with `--drop-m 0.12`
+(2026-12-07, 22 minutes, 194 m) stopped nine times for a floor that ended, and every one was
+floor: the map has it clear, and the robot itself later walked within 2 to 9 cm of each. No beam
+in that run came back with nothing; all nine were returns read from under the floor, in frames
+facing a wall half a metre to 0.8 m off, where beams of the bottom rows read 0.6 to 0.73 m beside
+neighbours reading 0.5. Replayed on that run a depth of 0.15 m stops it twice, 0.20 m once and
+0.25 m never, by which depth the first tread of a stair is the floor again. As it stands the rule
+does not earn its place on this floor: what is left to try is the missing return alone, which a
+stair seen from more than a step away should give and this floor never did, and that wants a
+recording at a real edge first.
+
+Then a real stair (the same evening): the robot seated 0.4 m from the top of a flight, head
+level, the sensor 0.17 m up. The bottom row read the landing at 0.36 to 0.44 m; every row above
+it, in the five middle columns, read 2.8 m, the far side of the stairwell, which the floor rule
+puts 0.4 to 1.0 m under the floor. Nothing came back empty and nothing came back from a tread.
+Those far returns have sigmas of 7 to 23 mm, so the rule as first written, which believed only
+what passes for an obstacle (5 mm), saw clear floor, as the gate as shipped does. The rule now
+takes a range by its status alone and adds three sigmas to the depth asked; a return under the
+floor by less than the depth asked but more than 8 cm is neither a drop nor floor. With a depth
+of 0.40 m it stops for that stair in every frame of the recording, and replayed over the last
+three runs on flat floor (48 minutes) it stops for nothing once. One stair, from one place,
+sitting still: walking up to it is still to do.
+
+Walked up to that stair by the pad three times, at 0.13 to 0.19 m/s, the gate as shipped never
+said stop; the rule did each time, 0.19 to 0.33 m of odometry before where the walk was halted
+by hand, and held it from then on. At the stop the sensor's bottom row, which reaches 0.36 to
+0.45 m ahead of the trunk, had just gone over the edge, and with no floor seen short of it the
+hazard is at the beak: the edge is then about 0.4 m ahead of the trunk. But the slowing began
+only 2 to 14 cm before the stop, which at the pace Dukki walks on its own is a stop from nearly
+full speed. So two things more:
+
+- Floor missing further off, from 0.6 m out to 1.0 m (`DropRule::far_m`), is a warning and
+  stops nothing. On it the brain holds the walk to 0.2 m/s and bears at 0.8 rad/s (0.5 at first) towards where
+  the floor still is, by which side of the way the missing floor lies. On the three approaches
+  the warning came 0.66 to 0.88 m before where the walk was halted and stayed on to the stop,
+  bearing right on the two that came at the edge from one side and left on the one from the
+  other. On the last flat-floor run it is on for 19 s of the 492 s walked, 2.3 m of 148 m asked
+  for; on the two before it, never.
+- A drop stops the duck within 0.25 m to either side of its way, where a wall must be within
+  0.12 m: an edge is not something to walk along at the width of the body. With that the rule
+  stops for nothing twice on the last flat run and not at all on the two before.
+
+On its own at that stair (08/12/2026), started about 1.1 m back and facing it: the warning was
+on before the first step, the 0.78 m to the edge was walked at 0.2 m/s where open floor is
+walked at 0.45, and the duck stopped with the last floor it saw 0.33 to 0.39 m ahead of the
+trunk, marked the place and walked off. Three things it showed, each changed since:
+
+- The bearing away did next to nothing: asked 0.2 to 0.5 rad/s the gait turned 19 degrees in
+  4 s. Walking, Dukki's gait makes nothing of a turn under about 0.25 rad/s (asked 0.2, 0.4 and
+  0.6 it turns at 0.06, 0.17 and 0.37). The bearing is now 0.8 rad/s, and it replaces a route's
+  turn towards the edge where it was added to it.
+- Turning away, the duck was stopped by the same edge twice more and marked two more places for
+  good, 0.24 and 0.40 m back from the edge on floor. A stop met standing or turning within
+  0.5 m of a place already marked marks nothing; a walk into an edge always does.
+- Between its side glances the head held the yaw of whatever turn came before the walk (it was
+  set once per glance), and in the run before this one the duck walked at 0.4 m/s with its head
+  28 degrees to the left: the sensor sees 22 degrees to either side, so straight ahead was out
+  of view. The head now follows the walk tick by tick, looking at where the duck will be 0.4 m
+  on by the turn its gait will make of what is asked, and under a warning it looks straight
+  ahead and does not glance. Over 48 seeds of the test rooms nothing moves by more than a point
+  or two.
+
+A second run there the same evening (20 minutes on its own, started facing the stair at an
+angle) met the edge twice, 13 minutes apart, stopped both times and left one mark each time. Both
+times it came on the edge while turning on the spot, so the bearing away was not tried: the
+warning was up five times, each time standing or turning. What the run did show was not about
+stairs:
+
+- It fell twice, forwards, at the same place about 0.7 m from where the edge was marked: beside
+  something tall with a lip 3 to 5 cm high by the sensor's reading at its foot. The lip was seen
+  clearly from 0.25 m (sigma 1 mm, 800 to 1200 kcps) and taken for floor. The floor itself reads
+  2 cm low on Dukki, so the mapper's margin of 3 cm and 3 cm a metre asked for 5 to 6 cm of real
+  height. `--floor-offset-m 0.02` puts the floor at zero for returns within 0.35 m. Replayed
+  over that run the gate then goes inside its stop distance 1.9 s before the first fall. It sees
+  nothing until 0.1 s before the second, which it would not have saved: there the duck had
+  turned on the spot beside the lip and stepped onto it from the side, under the sensor's view.
+  The price over the same run is 51 more times inside the stop distance while walking, 27 of
+  them within 3 s of a stop the duck made anyway and 24 where it walked on (9 of those beside
+  something tall); over two older runs, 17 in 492 s of walking and 10 in 287 s. Applied at every
+  range it was 77, 57 of them from the top rows grazing the floor 0.35 to 0.7 m off.
+- Of the 120 places the gate stopped it for something standing, the map had a wall within
+  0.25 m of 39. `mapping-design.md` §2.2 is why, and what was changed in the mapper for it.
+
+With the offset and the mapper's two settings on the robot (09/12/2026, ten minutes from an
+empty map, 61 m): 39 stops for something standing, one at the stair edge (met turning again, so
+the bearing away is still untried in a walk) and no fall. That is 11.5 stops a minute of walking
+asked for, where the same length of the run before had 15.8, and a third of the stops were at a
+place it was stopped three times or more, where it had been three quarters. One run, started
+somewhere else. Ten of the 39 were for something under 8 cm. About five were for one or two weak
+returns 4 to 6 cm up and 0.4 to 0.6 m off, the floor by the look of them, and two of those the
+offset let in where it fades out between 0.35 and 0.45 m: `--floor-offset-within-m 0.30` is the
+thing to try if they are a nuisance.
+
+With `project.drop_m` (0, off, by default) the mapper drops a return further than that under the
+floor whole, so the tread below is not drawn as floor. Past an edge the map then stays unseen,
+which to the planner is what an unexplored room looks like and the best place to go; so where a
+drop has stopped the duck is shut to routes for as long as it stays switched on, where the memory
+of a wall lasts a minute.
+
+`--status-socket` is what Dukki's map viewer draws the route, the stops and the gate from
+(`scripts/policy/map_view.py` in the dukki repository).
+
 **Two things that run found in the brain as shipped**, both fixed for every robot:
 
 - Sitting down carries the trunk back over its heels. With a wall the map knew within 35 cm
@@ -469,11 +613,15 @@ given-up walks went that way. A route now starts its patience when it is planned
   floor only what falls within 15 % of the sensor's height), and 15 % carried a status the mapper
   does not believe. `--dump` and `--trace` give every return and the summary the brain was
   handed, to find what a given stop was made of; `--zones` every return, floor or not, with
-  the sensor's sigma and signal; `--floor-like-mapper`, `--statuses`, `--max-sigma-mm` and
-  `--frame-lag-ms` replay with those arguments' model. `route_replay.rs` with `GRID_OUT=`
+  the sensor's sigma and signal; `--floor-like-mapper`, `--floor-offset-m`, `--statuses`,
+  `--max-sigma-mm` and `--frame-lag-ms` replay with those arguments' model. `route_replay.rs` with `GRID_OUT=`
   writes the map's grid as text, to hold a recording against.
 
 ## 8. What is not here yet
+
+- **A drop it can trust.** `--drop-m` (§7) is geometry and two flat-floor numbers until it has met
+  a stair. It sees a drop only ahead, with the head pitched down as it is walking; nothing looks
+  behind, and while the duck is lost in its map it does not know where the drops it met are.
 
 - **Going somewhere on purpose.** Planning a path on the grid around what the map knows — back to a
   favourite nap spot, to where the ball was last seen. Goals are still straight lines.

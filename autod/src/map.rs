@@ -135,6 +135,11 @@ impl Grid {
         self.around(p, r).any(|c| c == Cell::Wall)
     }
 
+    /// Whether every cell within `r` of `p` is floor the map has seen clear.
+    pub fn all_floor(&self, p: [f64; 2], r: f64) -> bool {
+        self.around(p, r).all(|c| c == Cell::Free)
+    }
+
     /// The share of cells within `r` of `p` never seen: how much there is to discover there.
     pub fn unknown_near(&self, p: [f64; 2], r: f64) -> f64 {
         let (mut unknown, mut all) = (0u32, 0u32);

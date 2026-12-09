@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo run -p autod --release --example obstacle_replay -- <session dir> [--hits] [--dump FILE] [--trace FILE]
-//!     [--zones FILE] [--floor-like-mapper] [--react-m M] [--stop-m M]
+//!     [--zones FILE] [--floor-like-mapper] [--react-m M] [--stop-m M] [--drop-m M]
 //! ```
 //!
 //! The session is the recorder's: `state.jsonl` holds `robot.state` notifications and `tof.jsonl`
@@ -149,10 +149,25 @@ fn main() -> std::io::Result<()> {
     let mut model = obstacle::Model::default();
     // `--floor-like-mapper`: the model as `autod --floor-like-mapper` runs it. `--react-m` and
     // `--stop-m`: the gate's distances as the robot was given them, for the accounting below.
+    // `--floor-offset-m M` and `--floor-offset-within-m W`: with it, metres added to the height
+    // of a return within W of the sensor (`FloorRule::offset_m`, `offset_within_m`).
+    let number = |name: &str, default: f64| {
+        rest.iter()
+            .position(|a| a == name)
+            .and_then(|i| rest.get(i + 1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let floor_offset_m = number("--floor-offset-m", 0.0);
+    let floor_offset_within_m = number("--floor-offset-within-m", 0.35);
     let floor_rule = rest
         .iter()
         .any(|a| a == "--floor-like-mapper")
-        .then(obstacle::FloorRule::mapper);
+        .then(|| obstacle::FloorRule {
+            offset_m: floor_offset_m,
+            offset_within_m: floor_offset_within_m,
+            ..obstacle::FloorRule::mapper()
+        });
     model.floor = floor_rule;
     // `--statuses 5,9`, `--max-sigma-mm S`, `--min-signal-kcps K`: which returns may be an
     // obstacle (`obstacle::Quality`), for trying a rule on a recording before the robot gets it.
@@ -190,9 +205,28 @@ fn main() -> std::io::Result<()> {
     // `--frame-lag-ms L`: pair each frame with the robot as it was L ms before the frame's stamp,
     // to measure how late the stamp is (a frame is a measurement over the tens of ms before it).
     let frame_lag_ns = (gap("--frame-lag-ms", 0.0) * 1e6) as u64;
+    // `--drop-m D`: stop where the floor is missing (`obstacle::DropRule`), with a return D under
+    // the floor not the floor; `--drop-within-m W` and `--drop-pitch-rate R` are its other two.
+    let drop_m = gap("--drop-m", 0.0);
+    if drop_m > 0.0 {
+        model.drops = Some(obstacle::DropRule {
+            below_m: drop_m,
+            within_m: gap("--drop-within-m", obstacle::DROP_WITHIN_M),
+            max_pitch_rate: gap("--drop-pitch-rate", obstacle::DROP_PITCH_RATE),
+            far_m: gap("--drop-far-m", obstacle::DROP_FAR_M),
+        });
+    }
+    let (mut drop_stops, mut drop_stops_walking, mut drop_s) = (0usize, 0usize, 0.0f64);
+    let mut drop_log: Vec<(f64, [f64; 3], bool)> = Vec::new();
+    // What a cap on the speed would cost: time walking forward with a drop remembered within
+    // `--cap-within-m` of the beak, and the ground not covered were the walk held to `--cap-vx`.
+    let (cap_within_m, cap_vx) = (gap("--cap-within-m", 0.8), gap("--cap-vx", 0.2));
+    let (mut walking_s, mut walked_m, mut capped_s, mut lost_m, mut caps) = (0.0, 0.0, 0.0, 0.0, 0);
+    let mut was_capped = false;
     let mut history = obstacle::History::default();
     let mut hits: Vec<Hit> = Vec::new();
-    // The summary at every fifth state: `t_s,x,y,yaw,head_yaw,vx_asked,wz_asked,ahead_m,age_s`.
+    // The summary at every fifth state:
+    // `t_s,x,y,yaw,head_yaw,vx_asked,wz_asked,ahead_m,age_s,drop_caution`.
     let mut trace = rest
         .iter()
         .position(|a| a == "--trace")
@@ -393,7 +427,7 @@ fn main() -> std::io::Result<()> {
                 .map_or((f64::NAN, f64::NAN), |o| (o.ahead_m, o.age_s));
             writeln!(
                 out,
-                "{:.2},{:.3},{:.3},{:.3},{:.2},{:.2},{:.2},{:.2},{:.2}",
+                "{:.2},{:.3},{:.3},{:.3},{:.2},{:.2},{:.2},{:.2},{:.2},{}",
                 secs(state.t_ns),
                 sample.pose[0],
                 sample.pose[1],
@@ -402,7 +436,10 @@ fn main() -> std::io::Result<()> {
                 state.movement.requested[0],
                 state.movement.requested[2],
                 ahead,
-                age
+                age,
+                model
+                    .drop_caution(&sample, cap_within_m)
+                    .map_or("nan".to_string(), |s| format!("{s:.0}"))
             )?;
         }
         let stop = match model.summary(&sample) {
@@ -430,6 +467,29 @@ fn main() -> std::io::Result<()> {
         if stop && !was_stop {
             stops_while_walking += 1;
         }
+        let asked = state.movement.requested[0];
+        if state.policy == "walk" && asked > 0.01 {
+            walking_s += dt;
+            walked_m += asked * dt;
+            let capped = model.drop_caution(&sample, cap_within_m).is_some();
+            if capped {
+                capped_s += dt;
+                lost_m += (asked - cap_vx).max(0.0) * dt;
+                caps += usize::from(!was_capped);
+            }
+            was_capped = capped;
+        } else {
+            was_capped = false;
+        }
+        if stop && model.drop_ahead(&sample, stop_m) {
+            drop_s += dt;
+            if !was_stop {
+                let walking = state.policy == "walk" && state.movement.requested[0] > 0.01;
+                drop_stops += 1;
+                drop_stops_walking += usize::from(walking);
+                drop_log.push((secs(state.t_ns), sample.pose, walking));
+            }
+        }
         was_stop = stop;
     }
 
@@ -439,6 +499,23 @@ fn main() -> std::io::Result<()> {
          unseen {unseen_s:.0} s (of {total:.0} s); {stops_while_walking} times it went inside the stop distance",
         react_m, stop_m
     );
+    if drop_m > 0.0 {
+        println!(
+            "cap: walking forward {walking_s:.0} s and {walked_m:.1} m asked; a drop within {cap_within_m} m for {capped_s:.1} s of it, {caps} times; held to {cap_vx} m/s it asks {lost_m:.2} m less"
+        );
+        println!(
+            "drops: {drop_stops} of those times for missing floor ({drop_stops_walking} while walking forward), {drop_s:.0} s"
+        );
+        for (t, pose, walking) in &drop_log {
+            println!(
+                "  drop at {t:.1} s, odometry {:.2} {:.2} {:.2}{}",
+                pose[0],
+                pose[1],
+                pose[2],
+                if *walking { ", walking" } else { "" }
+            );
+        }
+    }
     let zones = (n_floor + n_hit + n_empty + n_close).max(1) as f64;
     println!(
         "zones: floor {:.0} %, hit {:.0} %, empty {:.0} %, too close {:.0} %",

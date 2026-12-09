@@ -83,9 +83,28 @@ pub struct FloorRule {
     /// grows into height error with range.
     pub margin_m: f64,
     pub margin_per_m: f64,
+    /// Added to the height of a near return before it is judged: how far under zero this robot's
+    /// floor reads. Dukki's reads 2 cm low within half a metre (the median over four recordings,
+    /// walking, 2026-12-05 to 12-08: -1.8 to -2.6 cm), which on top of the margin left anything
+    /// under 5 to 6 cm as floor, and the duck walked into what stood 4 or 5 cm high.
+    pub offset_m: f64,
+    /// The offset is for returns within this of the sensor along the floor, and fades to nothing
+    /// over the next 0.1 m. Near, the floor reads tightly (walking, 0.25 to 0.35 m: 99 in 100
+    /// under +1 cm); further off the top rows graze it and read it centimetres high, and raising
+    /// those too stops the walk for the floor (57 of 67 added stops in a 20 minute run).
+    pub offset_within_m: f64,
 }
 
 impl FloorRule {
+    /// The head's kinematics taken at their word, with the mapper's margins.
+    pub fn plain() -> Self {
+        Self {
+            pitch_offset_rad: 0.0,
+            range_is_axial: false,
+            ..Self::mapper()
+        }
+    }
+
     /// The mapper's reading: `maploc::project::ProjectConfig`'s defaults.
     pub fn mapper() -> Self {
         Self {
@@ -93,6 +112,8 @@ impl FloorRule {
             range_is_axial: true,
             margin_m: 0.03,
             margin_per_m: 0.03,
+            offset_m: 0.0,
+            offset_within_m: 0.35,
         }
     }
 
@@ -108,7 +129,8 @@ impl FloorRule {
         trunk_height_m: f64,
     ) -> bool {
         let (height, horizontal) = self.reading(sensor, beam, raw_m, gravity, trunk_height_m);
-        height < self.margin_m + self.margin_per_m * horizontal
+        let near = ((self.offset_within_m + 0.1 - horizontal) / 0.1).clamp(0.0, 1.0);
+        height + near * self.offset_m < self.margin_m + self.margin_per_m * horizontal
     }
 
     /// Where this rule puts the same return: its height above the floor and its distance from
@@ -172,6 +194,71 @@ impl Quality {
                 || f64::from(frame.signal_kcps[i]) >= self.min_signal_kcps)
     }
 }
+
+/// Where the floor stops: the top of a stair, the edge of a step or a table. Nothing in the gate
+/// knew of one: a beam that comes back with nothing is "observed clear", and a return below the
+/// floor is the floor. A flight of stairs going down is steeper than most of the sensor's beams,
+/// so past the edge they come back with nothing at all, or from the floor below; only the
+/// steepest land on the first tread, and only from a step away. So the sign of a drop is not a
+/// thing seen but the floor missing: a beam that the head's own geometry says reaches the floor
+/// within [`DropRule::within_m`], and that comes back with nothing, or from more than
+/// [`DropRule::below_m`] under the floor. Measured at the top of a flight of stairs from 0.4 m
+/// (Dukki, 2026-12-07, seated, head level): the bottom row read the landing, and every row above
+/// it the far side of the stairwell, 2.8 m off and 0.4 to 1 m under the floor, with sigmas of 7 to
+/// 23 mm. On the same robot's flat floor returns read up to 0.25 m under it beside walls, so the
+/// depth that tells the two apart is a deep one (0.4 m), and what lies between that and the floor
+/// is neither a drop nor floor.
+///
+/// Where the edge is, is known only from one side: no nearer than the furthest floor seen along
+/// the same column of the sensor, short of the missing beam. That is where the hazard is put —
+/// and with no floor seen short of it at all, at the beak, since the edge may be anywhere up to
+/// it. A drop is believed with a neighbour in the same frame and another in the frame before.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DropRule {
+    /// A return this far under the floor is not the floor, metres.
+    pub below_m: f64,
+    /// Only beams that would reach the floor within this distance of the sensor, along the
+    /// floor, are asked for it. Further off, a degree of the head's pitch is centimetres of
+    /// height, and a floor seen at a glancing angle sends little back.
+    pub within_m: f64,
+    /// No drop is read from a frame taken with the head pitching faster than this, rad/s: the
+    /// frame is a measurement over tens of milliseconds, and the floor is then not where the
+    /// head's angle at one instant puts it. Zero is no such limit.
+    pub max_pitch_rate: f64,
+    /// Floor missing further off than `within_m`, out to this, stops nothing: it is a warning
+    /// ([`Model::drop_caution`]), on which the brain slows and bears away. Looked for as a stop,
+    /// floor this far off stopped the duck for nothing every few minutes; as a warning the cost
+    /// of being wrong is a second or two of walking slower.
+    pub far_m: f64,
+}
+
+impl DropRule {
+    pub fn new(below_m: f64) -> Self {
+        Self {
+            below_m,
+            within_m: DROP_WITHIN_M,
+            max_pitch_rate: DROP_PITCH_RATE,
+            far_m: DROP_FAR_M,
+        }
+    }
+}
+
+/// [`DropRule::within_m`] and [`DropRule::max_pitch_rate`] unless said otherwise.
+pub const DROP_WITHIN_M: f64 = 0.6;
+pub const DROP_PITCH_RATE: f64 = 0.5;
+pub const DROP_FAR_M: f64 = 1.0;
+/// Half the width of the strip in which a drop stops the duck: wider than the body's own
+/// ([`HALF_WIDTH_M`]), since an edge is not walked along at arm's length the way a wall is, and a
+/// duck coming at one at an angle has a foot nearer it than its beak.
+pub const DROP_HALF_WIDTH_M: f64 = 0.25;
+/// A warning looks this far to either side of the way ahead.
+const DROP_CAUTION_HALF_WIDTH_M: f64 = 0.35;
+/// A return this far under the floor at most is still the floor, for knowing how far the floor
+/// has been seen to go: walking, one in a hundred floor returns reads 6 to 8 cm low.
+const DROP_FLOOR_BAND_M: f64 = 0.08;
+/// A missing-floor beam is believed with another within this of it in the frame before, metres,
+/// measured where the two would have met the floor.
+const DROP_CONFIRM_M: f64 = 0.15;
 
 /// The brain's view of the path ahead, in the current body frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -258,6 +345,8 @@ impl History {
 struct Hazard {
     xy: [f64; 2],
     t_s: f64,
+    /// Not a thing in the way but the floor ending.
+    drop: bool,
 }
 
 /// Where the path was last observed from.
@@ -273,6 +362,15 @@ pub struct Model {
     pub floor: Option<FloorRule>,
     /// Which returns may be an obstacle; `None` is every [`TRUSTED`] one.
     pub quality: Option<Quality>,
+    /// Stop where the floor is missing; `None` is the gate as shipped, which knows no drops.
+    pub drops: Option<DropRule>,
+    /// Last frame's missing-floor beams, where each would have met the floor (odometry frame).
+    previous_missing: Vec<[f64; 2]>,
+    /// The same for the beams that only warn, and the warnings themselves.
+    previous_far: Vec<[f64; 2]>,
+    far_drops: Vec<Hazard>,
+    /// The head's pitch (neck and head together) at the last frame, and when.
+    last_pitch: Option<(f64, f64)>,
     hazards: Vec<Hazard>,
     /// The previous frame's hits, `[x, y, height]` in the odometry frame, for confirmation.
     previous: Vec<[f64; 3]>,
@@ -285,6 +383,11 @@ impl Default for Model {
             reprojector: Reprojector::alpha(),
             floor: None,
             quality: None,
+            drops: None,
+            previous_missing: Vec::new(),
+            previous_far: Vec::new(),
+            far_drops: Vec::new(),
+            last_pitch: None,
             hazards: Vec::new(),
             previous: Vec::new(),
             seen: None,
@@ -390,11 +493,263 @@ impl Model {
                 self.hazards.push(Hazard {
                     xy: [hit[0], hit[1]],
                     t_s,
+                    drop: false,
                 });
             }
         }
         self.previous = hits;
+        if let Some(rule) = self.drops {
+            self.observe_drops(rule, frame, at, &sensor, t_s);
+        }
         self.hazards.retain(|h| t_s - h.t_s <= STALE_S);
+    }
+
+    /// Fold one frame's missing floor in ([`DropRule`]).
+    fn observe_drops(
+        &mut self,
+        rule: DropRule,
+        frame: &proto::TofFrame,
+        at: &Sample,
+        sensor: &kinematics::Pose,
+        t_s: f64,
+    ) {
+        use kinematics::tof::{COLS, ROWS};
+        const N: usize = ROWS * COLS;
+        let pitch = at.head[0] + at.head[1];
+        let pitch_rate = self
+            .last_pitch
+            .filter(|(_, then)| t_s > *then)
+            .map_or(0.0, |(was, then)| ((pitch - was) / (t_s - then)).abs());
+        self.last_pitch = Some((pitch, t_s));
+        self.far_drops.retain(|h| t_s - h.t_s <= STALE_S);
+        if rule.max_pitch_rate > 0.0 && pitch_rate > rule.max_pitch_rate {
+            self.previous_missing.clear();
+            self.previous_far.clear();
+            return;
+        }
+        let floor = self.floor.unwrap_or_else(FloorRule::plain);
+        let g = at.gravity;
+        let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+        let up = if norm > 1e-6 {
+            [-g[0] / norm, -g[1] / norm, -g[2] / norm]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        let along_up = |v: [f64; 3]| v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
+        let quat = sensor.quat
+            * kinematics::Quat::from_axis_angle([0.0, 1.0, 0.0], floor.pitch_offset_rad);
+        let trunk_height = at
+            .trunk_height_m
+            .unwrap_or_else(|| kinematics::Model::alpha().trunk_height_m());
+        let height = trunk_height + along_up(sensor.pos);
+        if height <= 0.02 {
+            return;
+        }
+
+        #[derive(Clone, Copy, PartialEq)]
+        enum Beam {
+            /// Not asked for the floor, or it said nothing to go by.
+            Unasked,
+            /// The floor, this far from the sensor along it.
+            Floor(f64),
+            Missing,
+        }
+        let mut beams = [Beam::Unasked; N];
+        // Where each asked beam would meet the floor: metres from the sensor along the floor,
+        // and the place itself in the trunk frame.
+        let mut meets = [(0.0f64, [0.0f64; 2]); N];
+        for i in 0..N {
+            let beam = self.reprojector.beams()[i];
+            let dir = quat.rotate(beam);
+            let fall = -along_up(dir);
+            if fall <= 0.05 {
+                continue;
+            }
+            let reach = height / fall;
+            let level = (1.0 - fall * fall).max(0.0).sqrt();
+            if reach * level > rule.within_m.max(rule.far_m) {
+                continue;
+            }
+            meets[i] = (
+                reach * level,
+                [
+                    sensor.pos[0] + reach * dir[0],
+                    sensor.pos[1] + reach * dir[1],
+                ],
+            );
+            let (status, mm) = (frame.status[i], frame.distance_mm[i]);
+            // The sensor's word on the range, not its sigma: the limit on sigma is for telling a
+            // wall from the floor a few centimetres under it, and it throws out every return
+            // from the far side of a stairwell (10 to 20 mm at 2.8 m, where a near wall's is 1 or
+            // 2). A range that puts the return well under the floor does so whatever its sigma;
+            // three sigmas are added to the depth asked instead.
+            let valid = mm > 0
+                && match &self.quality {
+                    Some(q) => q.statuses.contains(&status),
+                    None => TRUSTED.contains(&status),
+                };
+            beams[i] = if valid {
+                let mut r = f64::from(mm) / 1000.0;
+                let mut sigma = frame
+                    .sigma_mm
+                    .get(i)
+                    .map_or(0.0, |s| f64::from(*s) / 1000.0);
+                if floor.range_is_axial && beam[0] > 1e-6 {
+                    r /= beam[0];
+                    sigma /= beam[0];
+                }
+                let h = height - r * fall;
+                if h < -(rule.below_m + 3.0 * sigma * fall) {
+                    Beam::Missing
+                } else if h >= -DROP_FLOOR_BAND_M
+                    && h < floor.margin_m + floor.margin_per_m * r * level
+                {
+                    Beam::Floor(r * level)
+                } else {
+                    // Something stands in the beam, or the return is under the floor but not by
+                    // enough to say (a tread a step down, a floor that shines a wall back): what
+                    // the floor does there is not seen, and it is not floor either.
+                    Beam::Unasked
+                }
+            } else if status == NO_TARGET {
+                Beam::Missing
+            } else {
+                Beam::Unasked
+            };
+        }
+
+        let (mut missing, mut far): (Vec<[f64; 2]>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
+        // A beam asked for floor further off than `within_m` only warns.
+        let warns = |i: usize| meets[i].0 > rule.within_m;
+        for i in 0..N {
+            if beams[i] != Beam::Missing {
+                continue;
+            }
+            let (row, col) = (i / COLS, i % COLS);
+            // A beam that stops is borne out by beams that stop; one that warns, by any.
+            let also = |j: usize| beams[j] == Beam::Missing && (warns(i) || !warns(j));
+            let neighbour = (row > 0 && also(i - COLS))
+                || (row + 1 < ROWS && also(i + COLS))
+                || (col > 0 && also(i - 1))
+                || (col + 1 < COLS && also(i + 1));
+            if !neighbour {
+                continue;
+            }
+            let (reach, meet) = meets[i];
+            let meet_world = to_world(at.pose, meet);
+            let (now, before) = if warns(i) {
+                (&mut far, &self.previous_far)
+            } else {
+                (&mut missing, &self.previous_missing)
+            };
+            now.push(meet_world);
+            let again = before
+                .iter()
+                .any(|p| (p[0] - meet_world[0]).hypot(p[1] - meet_world[1]) <= DROP_CONFIRM_M);
+            if !again {
+                continue;
+            }
+            // The edge is no nearer than the furthest floor this column saw short of the beam.
+            let near = (0..ROWS)
+                .filter_map(|r| match beams[r * COLS + col] {
+                    Beam::Floor(d) if meets[r * COLS + col].0 < reach => Some(d),
+                    _ => None,
+                })
+                .fold(0.0, f64::max);
+            let along = [meet[0] - sensor.pos[0], meet[1] - sensor.pos[1]];
+            let scale = if reach > 1e-6 { near / reach } else { 0.0 };
+            let mut xy = [
+                sensor.pos[0] + scale * along[0],
+                sensor.pos[1] + scale * along[1],
+            ];
+            if warns(i) {
+                // A warning with no floor seen short of it says only where floor was looked for.
+                if near <= 0.0 {
+                    xy = meet;
+                }
+                self.far_drops.push(Hazard {
+                    xy: to_world(at.pose, xy),
+                    t_s,
+                    drop: true,
+                });
+                continue;
+            }
+            // No nearer than the beak: nearer is under the duck, and it is standing there.
+            let d = xy[0].hypot(xy[1]);
+            let towards = meet[0].hypot(meet[1]).max(1e-6);
+            if d < BEAK_M || xy[0] <= 0.0 {
+                xy = [meet[0] * BEAK_M / towards, meet[1] * BEAK_M / towards];
+            }
+            self.hazards.push(Hazard {
+                xy: to_world(at.pose, xy),
+                t_s,
+                drop: true,
+            });
+        }
+        self.previous_missing = missing;
+        self.previous_far = far;
+    }
+
+    /// A drop, or the warning of one, remembered ahead inside `within_m` of the beak and within
+    /// [`DROP_CAUTION_HALF_WIDTH_M`] of the way: `Some`, with the way to bear to keep off it (+1
+    /// left, −1 right, 0 when it lies square across the way). The brain slows on it.
+    pub fn drop_caution(&self, at: &Sample, within_m: f64) -> Option<f64> {
+        let now = secs(at.t_ns);
+        let (mut n, mut side) = (0usize, 0.0f64);
+        for h in self
+            .hazards
+            .iter()
+            .filter(|h| h.drop)
+            .chain(&self.far_drops)
+        {
+            let [x, y] = to_body(at.pose, h.xy);
+            if now - h.t_s <= STALE_S
+                && x > 0.0
+                && y.abs() < DROP_CAUTION_HALF_WIDTH_M
+                && x - BEAK_M < within_m
+            {
+                n += 1;
+                side += y;
+            }
+        }
+        (n > 0).then(|| {
+            let mean = side / n as f64;
+            if mean.abs() < 0.03 {
+                0.0
+            } else {
+                -mean.signum()
+            }
+        })
+    }
+
+    /// What is remembered just now: each hazard in the odometry frame, and whether it is a drop.
+    pub fn hazards(&self, at: &Sample) -> Vec<([f64; 2], bool)> {
+        let now = secs(at.t_ns);
+        self.hazards
+            .iter()
+            .chain(&self.far_drops)
+            .filter(|h| now - h.t_s <= STALE_S)
+            .map(|h| (h.xy, h.drop))
+            .collect()
+    }
+
+    /// Whether what is nearest in the walking corridor, inside `within_m` of the beak, is a drop.
+    pub fn drop_ahead(&self, at: &Sample, within_m: f64) -> bool {
+        let now = secs(at.t_ns);
+        self.hazards
+            .iter()
+            .filter(|h| now - h.t_s <= STALE_S)
+            .filter_map(|h| {
+                let [x, y] = to_body(at.pose, h.xy);
+                let half_width = if h.drop {
+                    DROP_HALF_WIDTH_M
+                } else {
+                    HALF_WIDTH_M
+                };
+                (x > 0.0 && y.abs() < half_width && x - BEAK_M < within_m).then_some((x, h.drop))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .is_some_and(|(_, drop)| drop)
     }
 
     /// The path ahead from `at`, now. `None` until the path has been observed at all.
@@ -417,7 +772,12 @@ impl Model {
             if x <= 0.0 {
                 continue;
             }
-            if y.abs() < HALF_WIDTH_M {
+            let half_width = if h.drop {
+                DROP_HALF_WIDTH_M
+            } else {
+                HALF_WIDTH_M
+            };
+            if y.abs() < half_width {
                 ahead_m = ahead_m.min((x - BEAK_M).max(0.0));
             }
             let d = x.hypot(y);
@@ -477,6 +837,278 @@ mod tests {
     }
 
     const MS: u64 = 1_000_000;
+
+    /// Looking down at the floor as the duck does walking: flat floor out to `edge_m` from the
+    /// sensor, along the floor, and past it `past` — nothing coming back, or a surface so many
+    /// metres under the floor. Drawn with the model's own geometry, the head's kinematics taken
+    /// at their word.
+    fn floor_to(model: &Model, at: &Sample, edge_m: f64, past: Option<f64>) -> proto::TofFrame {
+        let sensor = model.reprojector.sensor_in_trunk(at.head);
+        let height = kinematics::Model::alpha().trunk_height_m() + sensor.pos[2];
+        let mut f = frame(at.t_ns, 0, NO_TARGET);
+        for (i, beam) in model.reprojector.beams().iter().enumerate() {
+            let fall = -sensor.quat.rotate(*beam)[2];
+            if fall <= 0.0 {
+                continue;
+            }
+            let reach = height / fall;
+            let level = (1.0 - fall * fall).sqrt();
+            let range = if reach * level <= edge_m {
+                Some(reach)
+            } else {
+                past.map(|under| (height + under) / fall)
+            };
+            if let Some(r) = range.filter(|r| *r < 3.0) {
+                f.distance_mm[i] = (r * 1000.0) as i16;
+                f.status[i] = 5;
+            }
+        }
+        f
+    }
+
+    fn looking_down(t_ns: u64, pose: [f64; 3]) -> Sample {
+        Sample {
+            head: [0.0, 0.5, 0.0, 0.0],
+            ..upright(t_ns, pose)
+        }
+    }
+
+    fn with_drops() -> Model {
+        Model {
+            drops: Some(DropRule::new(0.12)),
+            ..Model::default()
+        }
+    }
+
+    /// Flat floor as far as the sensor sees is no drop, frame after frame.
+    #[test]
+    fn flat_floor_is_no_drop() {
+        let mut model = with_drops();
+        for k in 0..5 {
+            let at = looking_down((1000 + 66 * k) * MS, [0.0; 3]);
+            let f = floor_to(&model, &at, 10.0, None);
+            // The test is of a head that does look at the floor near it.
+            assert!(f.status.iter().filter(|s| **s == 5).count() >= 16);
+            model.observe(&f, &at);
+            assert_eq!(model.summary(&at).unwrap().ahead_m, f64::INFINITY);
+            assert!(!model.drop_ahead(&at, 1.0));
+        }
+    }
+
+    /// The floor ending 0.3 m ahead of the sensor, with nothing coming back from past the edge
+    /// (a flight of stairs going down) or a surface well under the floor (a step, a table's
+    /// edge): the second frame puts a hazard in the corridor, no further off than the edge.
+    #[test]
+    fn missing_floor_ahead_is_a_drop() {
+        for past in [None, Some(0.18), Some(0.7)] {
+            let mut model = with_drops();
+            let at = looking_down(1000 * MS, [0.0; 3]);
+            model.observe(&floor_to(&model, &at, 0.3, past), &at);
+            assert_eq!(
+                model.summary(&at).unwrap().ahead_m,
+                f64::INFINITY,
+                "one frame was believed"
+            );
+            let at = looking_down(1066 * MS, [0.0; 3]);
+            model.observe(&floor_to(&model, &at, 0.3, past), &at);
+            let o = model.summary(&at).unwrap();
+            let sensor_x = model.reprojector.sensor_in_trunk(at.head).pos[0];
+            assert!(
+                o.ahead_m <= sensor_x + 0.3 - BEAK_M + 1e-6,
+                "{past:?}: the hazard is {:.2} m past the beak, the edge {:.2}",
+                o.ahead_m,
+                sensor_x + 0.3 - BEAK_M
+            );
+            assert!(model.drop_ahead(&at, 1.0), "{past:?}: not known for a drop");
+            // The same frames to a gate that knows no drops: clear floor.
+            let mut shipped = Model::default();
+            for t in [1000, 1066] {
+                let at = looking_down(t * MS, [0.0; 3]);
+                shipped.observe(&floor_to(&shipped, &at, 0.3, past), &at);
+            }
+            assert_eq!(shipped.summary(&at).unwrap().ahead_m, f64::INFINITY);
+        }
+    }
+
+    /// A flight of stairs: floor to the edge, the first tread a step down just past it, and past
+    /// that the far side of the stairwell, deep under the floor and noisy. The tread is neither
+    /// a drop nor floor, so the hazard is still no further off than the edge; and the far
+    /// returns count although their sigma would not pass for an obstacle's.
+    #[test]
+    fn a_tread_past_the_edge_is_not_floor_and_a_noisy_far_return_is_a_drop() {
+        let mut model = Model {
+            drops: Some(DropRule::new(0.4)),
+            quality: Some(Quality {
+                statuses: vec![5, 9],
+                max_sigma_mm: 5.0,
+                min_signal_kcps: 0.0,
+            }),
+            ..Model::default()
+        };
+        let stairs = |model: &Model, at: &Sample| {
+            let near = floor_to(model, at, 0.3, Some(0.18));
+            let tread = floor_to(model, at, 0.42, Some(0.18));
+            let far = floor_to(model, at, 0.42, Some(0.8));
+            let mut f = near.clone();
+            for i in 0..64 {
+                if tread.distance_mm[i] != far.distance_mm[i] {
+                    // Past the tread: the far side.
+                    f.distance_mm[i] = far.distance_mm[i];
+                }
+            }
+            f.sigma_mm = (0..64)
+                .map(|i| {
+                    if f.distance_mm[i] == far.distance_mm[i] {
+                        15
+                    } else {
+                        2
+                    }
+                })
+                .collect();
+            f
+        };
+        for t in [1000, 1066] {
+            let at = looking_down(t * MS, [0.0; 3]);
+            let f = stairs(&model, &at);
+            model.observe(&f, &at);
+        }
+        let at = looking_down(1066 * MS, [0.0; 3]);
+        let o = model.summary(&at).unwrap();
+        let sensor_x = model.reprojector.sensor_in_trunk(at.head).pos[0];
+        assert!(model.drop_ahead(&at, 1.0), "the stairwell was not a drop");
+        assert!(
+            o.ahead_m <= sensor_x + 0.3 - BEAK_M + 1e-6,
+            "the hazard is {:.2} m past the beak, the edge {:.2}",
+            o.ahead_m,
+            sensor_x + 0.3 - BEAK_M
+        );
+    }
+
+    /// Floor wherever `floor` says of the place a beam would meet it (in the trunk frame, and its
+    /// distance from the sensor), and nothing coming back from anywhere else.
+    fn floor_by(
+        model: &Model,
+        at: &Sample,
+        floor: impl Fn([f64; 2], f64) -> bool,
+    ) -> proto::TofFrame {
+        let sensor = model.reprojector.sensor_in_trunk(at.head);
+        let height = kinematics::Model::alpha().trunk_height_m() + sensor.pos[2];
+        let mut f = frame(at.t_ns, 0, NO_TARGET);
+        for (i, beam) in model.reprojector.beams().iter().enumerate() {
+            let dir = sensor.quat.rotate(*beam);
+            let fall = -dir[2];
+            if fall <= 0.0 {
+                continue;
+            }
+            let reach = height / fall;
+            let meet = [
+                sensor.pos[0] + reach * dir[0],
+                sensor.pos[1] + reach * dir[1],
+            ];
+            if reach < 3.0 && floor(meet, reach * (1.0 - fall * fall).sqrt()) {
+                f.distance_mm[i] = (reach * 1000.0) as i16;
+                f.status[i] = 5;
+            }
+        }
+        f
+    }
+
+    /// Floor missing further off than the rule stops for is a warning: nothing in the way, but
+    /// the brain is told, and told which way the floor still is.
+    #[test]
+    fn floor_missing_further_off_warns_and_says_which_way_to_bear() {
+        // Square across the way, 0.75 m off.
+        let mut model = with_drops();
+        for t in [1000, 1066] {
+            let at = looking_down(t * MS, [0.0; 3]);
+            let f = floor_by(&model, &at, |_, d| d <= 0.75);
+            model.observe(&f, &at);
+        }
+        let at = looking_down(1066 * MS, [0.0; 3]);
+        assert_eq!(model.summary(&at).unwrap().ahead_m, f64::INFINITY);
+        assert_eq!(model.drop_caution(&at, 0.8), Some(0.0));
+        assert_eq!(
+            model.drop_caution(&at, 0.2),
+            None,
+            "warned of what is far off"
+        );
+        // The same edge with nothing asked beyond the stopping distance: no warning.
+        let mut near_only = Model {
+            drops: Some(DropRule {
+                far_m: 0.0,
+                ..DropRule::new(0.12)
+            }),
+            ..Model::default()
+        };
+        for t in [1000, 1066] {
+            let at = looking_down(t * MS, [0.0; 3]);
+            let f = floor_by(&near_only, &at, |_, d| d <= 0.75);
+            near_only.observe(&f, &at);
+        }
+        assert_eq!(near_only.drop_caution(&at, 0.8), None);
+        // An edge running away to the left of the way ahead: bear right.
+        let mut model = with_drops();
+        for t in [1000, 1066] {
+            let at = looking_down(t * MS, [0.0; 3]);
+            let f = floor_by(&model, &at, |meet, d| d <= 0.3 || meet[1] < 0.05);
+            model.observe(&f, &at);
+        }
+        assert_eq!(model.drop_caution(&at, 0.8), Some(-1.0));
+    }
+
+    /// An edge off to one side, outside the strip the body sweeps, still stops the duck: a
+    /// drop's strip is wider than a wall's.
+    #[test]
+    fn a_drop_beside_the_way_stops_the_duck_where_a_wall_there_would_not() {
+        let mut model = with_drops();
+        let glancing = |t: u64| Sample {
+            head: [0.0, 0.5, 0.35, 0.0],
+            ..upright(t * MS, [0.0; 3])
+        };
+        for t in [1000, 1066] {
+            let at = glancing(t);
+            let f = floor_by(&model, &at, |meet, d| d <= 0.3 || meet[1] < 0.16);
+            model.observe(&f, &at);
+        }
+        let at = glancing(1066);
+        let beside: Vec<f64> = model
+            .hazards(&at)
+            .iter()
+            .map(|(p, _)| to_body(at.pose, *p)[1])
+            .collect();
+        assert!(!beside.is_empty());
+        assert!(
+            beside.iter().all(|y| *y > HALF_WIDTH_M),
+            "a hazard in the body's own strip: {beside:?}"
+        );
+        assert!(model.summary(&at).unwrap().ahead_m.is_finite());
+        assert!(model.drop_ahead(&at, 1.0));
+    }
+
+    /// With no floor seen short of the missing beams, the edge may be anywhere up to the beak:
+    /// the hazard is at the beak.
+    #[test]
+    fn a_drop_with_no_floor_seen_before_it_is_at_the_beak() {
+        let mut model = with_drops();
+        for t in [1000, 1066] {
+            let at = looking_down(t * MS, [0.0; 3]);
+            model.observe(&floor_to(&model, &at, 0.05, None), &at);
+        }
+        let at = looking_down(1066 * MS, [0.0; 3]);
+        assert!(model.summary(&at).unwrap().ahead_m < 0.02);
+    }
+
+    /// A frame taken with the head nodding says nothing of drops.
+    #[test]
+    fn a_nodding_head_reads_no_drop() {
+        let mut model = with_drops();
+        for (k, t) in [1000u64, 1066, 1132].into_iter().enumerate() {
+            let mut at = looking_down(t * MS, [0.0; 3]);
+            at.head[1] += 0.1 * k as f64;
+            model.observe(&floor_to(&model, &at, 0.3, None), &at);
+            assert!(!model.drop_ahead(&at, 1.0));
+        }
+    }
 
     #[test]
     fn nothing_seen_is_no_summary() {
@@ -700,6 +1332,85 @@ mod tests {
         assert!(
             (ahead - (0.6 - BEAK_M)).abs() < 0.06,
             "a wall 0.6 m ahead reads {ahead:.2} m from the beak"
+        );
+    }
+
+    /// What a sensor tipped `tip` down and standing `low_m` higher over the floor than the
+    /// kinematics say sees of a step `step_m` high whose front is `front_m` ahead of the trunk.
+    fn low_step_view(
+        at: &Sample,
+        tip: f64,
+        low_m: f64,
+        step_m: f64,
+        front_m: f64,
+    ) -> proto::TofFrame {
+        let reprojector = Reprojector::alpha();
+        let sensor = reprojector.sensor_in_trunk(at.head);
+        let quat = sensor.quat * kinematics::Quat::from_axis_angle([0.0, 1.0, 0.0], tip);
+        let height = sensor.pos[2] + at.trunk_height_m.unwrap() + low_m;
+        let mut f = frame(at.t_ns, 0, NO_TARGET);
+        for (i, beam) in reprojector.beams().iter().enumerate() {
+            let d = quat.rotate(*beam);
+            if d[2] > -1e-3 {
+                continue;
+            }
+            let to_floor = height / -d[2];
+            let to_top = (height - step_m) / -d[2];
+            let to_front = (front_m - sensor.pos[0]) / d[0];
+            let r = if sensor.pos[0] + to_top * d[0] >= front_m {
+                to_top
+            } else if to_front < to_floor {
+                to_front
+            } else {
+                to_floor
+            };
+            if r < 1.4 {
+                f.distance_mm[i] = (1000.0 * r * beam[0]).round() as i16;
+                f.status[i] = 5;
+            }
+        }
+        f
+    }
+
+    /// Dukki's floor reads 2 cm under zero, so with the mapper's margin on top a step 4.5 cm
+    /// high a stride ahead was floor, and the duck walked into it. With the offset it is a hit;
+    /// the bare floor still is not, near or far.
+    #[test]
+    fn a_low_step_is_seen_once_the_floor_reads_at_zero() {
+        let tip = 3f64.to_radians();
+        let mut at = looking_down(1000 * MS, [0.0; 3]);
+        at.trunk_height_m = Some(0.12);
+        let step = low_step_view(&at, tip, 0.02, 0.045, 0.32);
+        let bare = low_step_view(&at, tip, 0.02, 0.0, 0.32);
+        let with = |offset_m: f64| Model {
+            floor: Some(FloorRule {
+                offset_m,
+                ..FloorRule::mapper()
+            }),
+            ..Model::default()
+        };
+
+        let mut as_it_was = with(0.0);
+        as_it_was.observe(&step, &at);
+        assert!(
+            as_it_was.hazards.is_empty(),
+            "the phenomenon: a 4.5 cm step is floor to a floor that reads 2 cm low"
+        );
+
+        let mut corrected = with(0.02);
+        corrected.observe(&step, &at);
+        let ahead = corrected.summary(&at).unwrap().ahead_m;
+        assert!(
+            ahead < 0.32 - BEAK_M + 0.12,
+            "the step 0.32 m ahead reads {ahead:.2} m from the beak"
+        );
+
+        let mut corrected = with(0.02);
+        corrected.observe(&bare, &at);
+        assert!(
+            corrected.hazards.is_empty(),
+            "{} hazards on bare floor",
+            corrected.hazards.len()
         );
     }
 

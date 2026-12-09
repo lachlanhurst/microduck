@@ -122,6 +122,17 @@ struct Args {
     #[arg(long)]
     floor_like_mapper: bool,
 
+    /// With `--floor-like-mapper`: metres added to the height of a near return before it is
+    /// judged, for a robot whose floor does not read at zero. Dukki's reads 0.02 low, so anything
+    /// under 5 or 6 cm was floor to it.
+    #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+    floor_offset_m: f64,
+
+    /// How near the sensor, metres along the floor, a return must be for `--floor-offset-m`;
+    /// it fades out over the next 0.1 m. Further off the floor reads too loosely to raise.
+    #[arg(long, default_value_t = 0.35)]
+    floor_offset_within_m: f64,
+
     /// The sensor statuses whose range may be an obstacle, comma separated. As shipped,
     /// 4,5,6,9,10,12,13; `5,9` is what ST calls valid. The floor and what counts as looked at
     /// are read as before.
@@ -145,6 +156,80 @@ struct Args {
     /// another walk, before the brain's own pick of what to do next. 0 is the brain as shipped.
     #[arg(long, default_value_t = 0.0, value_parser = parse_share)]
     keen: f64,
+
+    /// On clear ground, walk at no less than this share (0 to 1) of the top speed, however
+    /// tired. 0 is the brain as shipped: 60 to 100 % of the top speed, less a third as its
+    /// energy runs down. For a robot that never naps, whose energy stays low for good.
+    #[arg(long, default_value_t = 0.0, value_parser = parse_share)]
+    pace: f64,
+
+    /// Make a turn towards the next goal walking, on a circle, where the map has seen the
+    /// floor it crosses clear and nothing is near ahead. As shipped every turn of more than
+    /// 40° is made on the spot. Needs the map (`--plan-routes` fetches it fine enough).
+    #[arg(long)]
+    walk_turns: bool,
+
+    /// Stop where the floor is missing: a beam that should reach the floor within 0.6 m and
+    /// comes back with nothing, or from more than this many metres under the floor. 0 is the
+    /// gate as shipped, to which the top of a stair is clear floor. Where a drop stops the duck
+    /// is kept off for the rest of the session.
+    #[arg(long, default_value_t = 0.0, value_parser = parse_drop)]
+    drop_m: f64,
+
+    /// Say what the brain is about on this Unix socket: to whoever connects, a line of JSON
+    /// four times a second (its state, where it is going and by what route, what stopped it,
+    /// what the gate has in front of it). For watching, nothing is read from it. The unit has
+    /// `/run/autod` to put it in.
+    #[arg(long)]
+    status_socket: Option<PathBuf>,
+}
+
+/// The newest status line, for `--status-socket`.
+static STATUS: Mutex<String> = Mutex::new(String::new());
+const STATUS_EVERY: Duration = Duration::from_millis(250);
+
+fn publish(line: String) {
+    *STATUS.lock().unwrap_or_else(|p| p.into_inner()) = line;
+}
+
+/// Serve the status: every connection is sent the newest line four times a second until it
+/// hangs up. A socket that cannot be made is logged and done without.
+fn serve_status(path: PathBuf) {
+    let _ = std::fs::remove_file(&path);
+    let listener = match std::os::unix::net::UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            tracing::warn!(path = %path.display(), "no status socket: {e}");
+            return;
+        }
+    };
+    // Whoever may talk to the robot may watch its brain.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666));
+    }
+    std::thread::spawn(move || {
+        for mut client in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                loop {
+                    let mut line = STATUS.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    line.push('\n');
+                    if client.write_all(line.as_bytes()).is_err() {
+                        return;
+                    }
+                    std::thread::sleep(STATUS_EVERY);
+                }
+            });
+        }
+    });
+}
+
+/// How far under the floor a return is no longer the floor: off, or 5 to 50 cm.
+fn parse_drop(raw: &str) -> Result<f64, String> {
+    match raw.parse::<f64>() {
+        Ok(v) if v == 0.0 || (0.05..=0.5).contains(&v) => Ok(v),
+        _ => Err("0, or a depth from 0.05 to 0.5 m".into()),
+    }
 }
 
 /// A sigma limit: off, or up to a few centimetres.
@@ -320,6 +405,10 @@ struct Abilities {
 }
 
 fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
+    publish(r#"{"on":false}"#.into());
+    if let Some(path) = args.status_socket.clone() {
+        serve_status(path);
+    }
     let mut commands = UnixStream::connect(&args.socket)?;
     let mut next_id = 1u64;
 
@@ -352,7 +441,14 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
         {
             let mut shared = shared.lock().unwrap_or_else(|p| p.into_inner());
             if args.floor_like_mapper {
-                shared.model.floor = Some(obstacle::FloorRule::mapper());
+                shared.model.floor = Some(obstacle::FloorRule {
+                    offset_m: args.floor_offset_m,
+                    offset_within_m: args.floor_offset_within_m,
+                    ..obstacle::FloorRule::mapper()
+                });
+            }
+            if args.drop_m > 0.0 {
+                shared.model.drops = Some(obstacle::DropRule::new(args.drop_m));
             }
             if args.hit_statuses.is_some() || args.hit_max_sigma_mm > 0.0 {
                 shared.model.quality = Some(obstacle::Quality {
@@ -393,6 +489,7 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
             first_sight,
         );
         shared.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
+        publish(r#"{"on":false}"#.into());
         result?;
     }
 }
@@ -935,6 +1032,8 @@ fn drive(
         stop_m: args.stop_m.min(args.react_m - 0.02),
         start_kick_s: args.start_kick_s,
         keen: args.keen,
+        pace: args.pace,
+        walk_turns: args.walk_turns,
     };
     if brain.options != brain::Options::default() {
         tracing::info!(options = ?brain.options, "the brain, as this robot asks for it");
@@ -974,6 +1073,8 @@ fn drive(
         brain.restore_visits(restored);
     }
     let mut visits_saved = Instant::now();
+    let mut status_at = Instant::now();
+    let mut status_seq = 0u64;
 
     loop {
         let tick = Instant::now();
@@ -1199,9 +1300,15 @@ fn drive(
 
         let sitting = seated(&state.policy);
         let busy = state.fallen || !(standing(&state.policy) || sitting);
-        let obstacle = {
+        let (obstacle, drop_ahead, drop_caution) = {
             let shared = shared.lock().unwrap_or_else(|p| p.into_inner());
-            shared.model.summary(&state.sample)
+            (
+                shared.model.summary(&state.sample),
+                shared.model.drop_ahead(&state.sample, args.stop_m),
+                shared
+                    .model
+                    .drop_caution(&state.sample, brain::DROP_CAUTION_M),
+            )
         };
         let fix = {
             let mut s = shared.lock().unwrap_or_else(|p| p.into_inner());
@@ -1234,12 +1341,40 @@ fn drive(
             can_sit_stand: abilities.sit_stand,
             sitting,
             obstacle,
+            drop_ahead,
+            drop_caution,
             pose: state.sample.pose,
             laser: state.laser,
             ball: state.ball,
             map: fix,
         };
         let step = brain.step(dt, &world);
+        if args.status_socket.is_some() && tick.duration_since(status_at) >= STATUS_EVERY {
+            status_at = tick;
+            status_seq += 1;
+            let hazards: Vec<([f64; 2], bool)> = shared
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .model
+                .hazards(&state.sample)
+                .into_iter()
+                .map(|(p, drop)| (brain.in_frame(p), drop))
+                .collect();
+            publish(
+                serde_json::json!({
+                    "on": true,
+                    "seq": status_seq,
+                    "brain": brain.status(),
+                    "cmd": step.cmd,
+                    "ahead_m": obstacle.map(|o| o.ahead_m),
+                    "age_s": obstacle.map(|o| o.age_s),
+                    "drop_ahead": drop_ahead,
+                    "drop_caution": drop_caution,
+                    "hazards": hazards,
+                })
+                .to_string(),
+            );
+        }
 
         if busy {
             // Something else owns the robot. A head target now would yank it mid-skill.
@@ -1400,6 +1535,21 @@ fn request(
 
 #[cfg(test)]
 mod tests {
+
+    /// Whoever connects to the status socket is sent the newest line, and the next one after it.
+    #[test]
+    fn the_status_socket_says_the_newest_line() {
+        use std::io::BufRead;
+        let path = std::env::temp_dir().join(format!("autod-status-{}.sock", std::process::id()));
+        publish(r#"{"on":false}"#.into());
+        serve_status(path.clone());
+        let client = std::os::unix::net::UnixStream::connect(&path).expect("no socket");
+        let mut lines = std::io::BufReader::new(client).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), r#"{"on":false}"#);
+        publish(r#"{"on":true,"seq":1}"#.into());
+        assert_eq!(lines.next().unwrap().unwrap(), r#"{"on":true,"seq":1}"#);
+        let _ = std::fs::remove_file(path);
+    }
     use super::*;
 
     /// The marker is per boot and per `robotd`: the same pair is remembered; a new boot, or a
