@@ -266,6 +266,11 @@ pub struct MapperConfig {
     /// An island this large, and at least twice the size of the map it cannot join, becomes the
     /// map: the robot is somewhere the map does not know.
     pub island_takeover_keyframes: usize,
+    /// The line between two stops is drawn as floor the duck walked on only when the way it
+    /// walked was no longer than this times the line, plus 0.1 m ([`Mapper::walked_straight`]).
+    /// Zero draws every line, as the mapper always did: right for a brain that walks straight
+    /// from stop to stop, wrong for one that walks a route round things between them.
+    pub walked_straight: f64,
 }
 
 impl Default for MapperConfig {
@@ -352,6 +357,7 @@ impl Default for MapperConfig {
             // was searched for in that one stop and refused, and the map never grew.
             min_map_keyframes: 3,
             island_takeover_keyframes: 12,
+            walked_straight: 0.0,
         }
     }
 }
@@ -538,6 +544,12 @@ pub struct Session {
 
 pub const SESSION_VERSION: u32 = 1;
 
+/// [`Mapper::walked`] counts the trunk's way in steps this long.
+const WALKED_STEP_M: f64 = 0.05;
+/// What a walk between two stops may be longer than `walked_straight` times the line between
+/// them and still be drawn as walked floor ([`Mapper::walked_straight`]).
+const WALKED_SLACK_M: f64 = 0.1;
+
 /// A stop on probation tells against the join when the old map wants it this far from where
 /// the join has it. Measured on Dukki's recordings: refused stops after a right join want a
 /// median 0.10 m (three in four under 0.17 m) and 6°; after a wrong one, 0.41 m and 12°.
@@ -552,6 +564,7 @@ pub struct Mapper {
     builder: Option<KeyframeBuilder>,
     builder_path: f64,
     builder_turn: f64,
+    builder_walked: f64,
     still_since: Option<u64>,
     /// [`OdomCalConfig`]: the last raw odometry pose and the corrected one.
     cal: Option<(Pose2, Pose2)>,
@@ -571,6 +584,8 @@ pub struct Mapper {
     /// the walk, and odometry edges are weighted by what was walked.
     path_at: Vec<f64>,
     turn_at: Vec<f64>,
+    /// The same for [`Mapper::walked`]; not a number for a node loaded from a saved map.
+    walked_at: Vec<f64>,
 
     loc: Loc,
     /// The node the next keyframe chains to by odometry, if the chain is unbroken.
@@ -579,6 +594,11 @@ pub struct Mapper {
     since_full: usize,
     path: f64,
     turn: f64,
+    /// The path again, counted in steps of [`WALKED_STEP_M`] from where the last step ended, so
+    /// that the trunk's sway and a turn on the spot add nothing: `path` grows 0.4 m over a
+    /// pivot and two to three times the way walked over a walk.
+    walked: f64,
+    walked_from: Option<[f64; 2]>,
     last_odom: Option<StateSample>,
     /// Path walked since a match last pinned the pose, for the tracking window.
     path_since_match: f64,
@@ -622,6 +642,7 @@ impl Mapper {
             builder: None,
             builder_path: 0.0,
             builder_turn: 0.0,
+            builder_walked: 0.0,
             still_since: None,
             cal: None,
             trailing: None,
@@ -632,6 +653,7 @@ impl Mapper {
             next_island: 1,
             path_at: Vec::new(),
             turn_at: Vec::new(),
+            walked_at: Vec::new(),
             loc: Loc::Tracking {
                 map_from_odom: Pose2::IDENTITY,
             },
@@ -639,6 +661,8 @@ impl Mapper {
             since_full: 0,
             path: 0.0,
             turn: 0.0,
+            walked: 0.0,
+            walked_from: None,
             last_odom: None,
             path_since_match: 0.0,
             turn_since_yaw: 0.0,
@@ -673,6 +697,7 @@ impl Mapper {
         // loop candidate for this session's stops.
         m.path_at = vec![f64::NEG_INFINITY; m.keyframes.len()];
         m.turn_at = vec![0.0; m.keyframes.len()];
+        m.walked_at = vec![f64::NAN; m.keyframes.len()];
         m.last_pose = s.last_pose;
         if !m.keyframes.is_empty() {
             let hint = match s.last_pose {
@@ -735,10 +760,29 @@ impl Mapper {
                 e.kind == EdgeKind::Odometry
                     && self.island[e.from] == main
                     && self.island[e.to] == main
+                    && self.walked_straight(e.from, e.to)
             })
             .map(|e| [self.graph.nodes[e.from], self.graph.nodes[e.to]])
             .collect();
         OccupancyGrid::render(&kfs, &path, res, self.cfg.keyframe.footprint_m)
+    }
+
+    /// Whether the duck went from one stop to the other near enough along the line between them
+    /// for the line to be drawn as floor it walked on. A brain that walks a planned route goes
+    /// round things between two stops, and the line then runs through what it went round: on
+    /// Dukki (2026-12-08, 61 walks between stops) 35 strayed more than 0.10 m from the line, up
+    /// to 1.6 m, and the lines wiped 108 cells of wall that the stops had seen, 91 of them from
+    /// two stops or more, none of them under the track really walked. Asking that the way walked
+    /// be no more than a tenth over the line, and 0.1 m (`walked_straight` 1.1), kept 28 walks,
+    /// all within 0.15 m of it. A walk whose length is not known (a map loaded from a file)
+    /// then draws nothing.
+    fn walked_straight(&self, from: usize, to: usize) -> bool {
+        if self.cfg.walked_straight <= 0.0 {
+            return true;
+        }
+        let line = self.keyframes[from].odom.dist(self.keyframes[to].odom);
+        let walked = self.walked_at[to] - self.walked_at[from];
+        walked.is_finite() && walked <= self.cfg.walked_straight * line + WALKED_SLACK_M
     }
 
     /// Stops in the map proper, and stops kept apart in islands.
@@ -806,6 +850,13 @@ impl Mapper {
             let d = (s.trunk_pos[0] - prev.trunk_pos[0]).hypot(s.trunk_pos[1] - prev.trunk_pos[1]);
             let a = wrap(s.odom_yaw - prev.odom_yaw).abs();
             if !s.activity.picked_up {
+                let here = [s.trunk_pos[0], s.trunk_pos[1]];
+                let from = *self.walked_from.get_or_insert(here);
+                let step = (here[0] - from[0]).hypot(here[1] - from[1]);
+                if step >= WALKED_STEP_M {
+                    self.walked += step;
+                    self.walked_from = Some(here);
+                }
                 self.path += d;
                 self.turn += a;
                 self.path_since_match += d;
@@ -953,6 +1004,7 @@ impl Mapper {
         self.builder = Some(b);
         self.builder_path = self.path;
         self.builder_turn = self.turn;
+        self.builder_walked = self.walked;
     }
 
     fn close(&mut self) {
@@ -1091,6 +1143,7 @@ impl Mapper {
         self.island.push(island);
         self.path_at.push(self.builder_path);
         self.turn_at.push(self.builder_turn);
+        self.walked_at.push(self.builder_walked);
         id
     }
 
@@ -1452,6 +1505,7 @@ impl Mapper {
         }
         self.path_at = keep.iter().map(|&i| self.path_at[i]).collect();
         self.turn_at = keep.iter().map(|&i| self.turn_at[i]).collect();
+        self.walked_at = keep.iter().map(|&i| self.walked_at[i]).collect();
         self.island = vec![0; keep.len()];
         self.next_island = 1;
         self.keyframes = keyframes;

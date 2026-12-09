@@ -1141,3 +1141,157 @@ fn a_limit_that_grows_with_the_walk_believes_a_match_after_a_long_skid() {
     // The walk off after the stop skids too; what the believed match took out is the first one.
     assert!(e_grows < e_fixed - 0.08, "{e_grows:.3} vs {e_fixed:.3}");
 }
+
+fn occupied_in(g: &maploc::grid::OccupancyGrid, x0: f64, y0: f64, x1: f64, y1: f64) -> usize {
+    let mut n = 0;
+    for j in 0..g.h {
+        for i in 0..g.w {
+            let (x, y) = (
+                g.origin[0] + (i as f64 + 0.5) * g.res,
+                g.origin[1] + (j as f64 + 0.5) * g.res,
+            );
+            n += usize::from(
+                (x0..=x1).contains(&x)
+                    && (y0..=y1).contains(&y)
+                    && g.cells[j * g.w + i] == maploc::grid::Cell::Occupied,
+            );
+        }
+    }
+    n
+}
+
+/// A brain that walks a planned route goes round a thing between two stops, and the line between
+/// the stops runs through it. Drawn as floor the duck walked on, as the mapper always drew it,
+/// the line wipes the thing off the map both stops saw; asked that the walk was near enough
+/// straight, it does not.
+#[test]
+fn a_walk_round_a_thing_is_not_drawn_through_it() {
+    let room = || World::room(4.0, 3.0).with(Prism::rect(1.9, 1.3, 2.1, 1.5, 0.0, 0.3));
+    let look = Step::Stop {
+        secs: 4.0,
+        sweep: true,
+    };
+    let steps = [
+        look,
+        Step::Walk { to: [2.0, 0.7] },
+        Step::Walk { to: [3.0, 1.4] },
+        Step::Turn {
+            yaw: std::f64::consts::PI,
+        },
+        look,
+        // A stop is closed by walking off from it.
+        Step::Walk { to: [3.2, 1.4] },
+    ];
+    let mapped = |walked_straight: f64| {
+        let cfg = MapperConfig {
+            walked_straight,
+            ..MapperConfig::default()
+        };
+        let robot = Robot::new(room(), Pose2::new(1.0, 1.4, 0.0), realistic_drift());
+        let r = run(Mapper::new(cfg), robot, &steps);
+        let g = r.mapper.grid(0.05).unwrap();
+        occupied_in(&g, 1.85, 1.3, 2.15, 1.5)
+    };
+    let (as_it_was, now) = (mapped(0.0), mapped(1.1));
+    eprintln!("cells of the thing on the line: {as_it_was} as it was, {now} now");
+    assert!(now >= 5, "the thing was wiped off the map ({now} cells)");
+    assert!(
+        as_it_was + 2 < now,
+        "the phenomenon: the line wipes it ({as_it_was} cells left)"
+    );
+
+    // A straight walk is still drawn: the floor between two stops with nothing to go round.
+    let straight = [
+        look,
+        Step::Walk { to: [1.0, 2.4] },
+        look,
+        Step::Walk { to: [1.2, 2.4] },
+    ];
+    let cfg = MapperConfig {
+        walked_straight: 1.1,
+        ..MapperConfig::default()
+    };
+    let robot = Robot::new(
+        room(),
+        Pose2::new(1.0, 1.4, std::f64::consts::FRAC_PI_2),
+        realistic_drift(),
+    );
+    let r = run(Mapper::new(cfg), robot, &straight);
+    let g = r.mapper.grid(0.05).unwrap();
+    let cell = |x: f64, y: f64| {
+        g.cells[((y - g.origin[1]) / g.res) as usize * g.w + ((x - g.origin[0]) / g.res) as usize]
+    };
+    assert_eq!(cell(1.0, 1.9), maploc::grid::Cell::Free);
+}
+
+/// A couch on legs, its body from 13 cm up.
+fn couch_room() -> World {
+    let (x0, y0, x1, y1, l) = (1.5, 2.0, 2.7, 2.6, 0.05);
+    World::room(4.0, 3.0)
+        .with(Prism::rect(x0, y0, x1, y1, 0.13, 0.5))
+        .with(Prism::rect(x0, y0, x0 + l, y0 + l, 0.0, 0.13))
+        .with(Prism::rect(x1 - l, y0, x1, y0 + l, 0.0, 0.13))
+        .with(Prism::rect(x0, y1 - l, x0 + l, y1, 0.0, 0.13))
+        .with(Prism::rect(x1 - l, y1 - l, x1, y1, 0.0, 0.13))
+}
+
+/// Telling tall from low draws the couch whole and nothing that is not there. (That the floor
+/// seen under it no longer votes it off the map is `keyframe`'s and `grid`'s own tests: this
+/// room's stops are placed too well, and all see the couch's body, for the vote to be lost here
+/// as it was on the robot.)
+#[test]
+fn a_couch_on_legs_is_drawn_whole_and_the_floor_before_it_is_clear() {
+    let look = Step::Stop {
+        secs: 4.0,
+        sweep: true,
+    };
+    let north = Step::Turn {
+        yaw: std::f64::consts::FRAC_PI_2,
+    };
+    let mut steps = vec![look];
+    for to in [
+        [1.6, 0.6],
+        [2.2, 0.6],
+        [2.8, 0.7],
+        [2.5, 1.2],
+        [2.0, 1.4],
+        [1.5, 1.2],
+        [1.2, 0.8],
+        [2.0, 0.9],
+    ] {
+        steps.extend([Step::Walk { to }, north, look]);
+    }
+    // A stop is closed by walking off from it.
+    steps.push(Step::Walk { to: [2.0, 0.6] });
+    let mut cfg = MapperConfig::default();
+    cfg.project.tall_m = 0.15;
+    let robot = Robot::new(
+        couch_room(),
+        Pose2::new(1.0, 0.6, std::f64::consts::FRAC_PI_2),
+        realistic_drift(),
+    );
+    let r = run(Mapper::new(cfg), robot, &steps);
+    let g = r.mapper.grid(0.05).unwrap();
+    // The front of the body, between the legs, with 10 cm of slack for the map's own error:
+    // how many of its twenty 5 cm columns have a wall in them.
+    let front = (0..20)
+        .filter(|k| {
+            let x = 1.6 + 0.05 * f64::from(*k);
+            occupied_in(&g, x, 1.9, x + 0.05, 2.15) > 0
+        })
+        .count();
+    let before_it = occupied_in(&g, 1.2, 0.8, 3.0, 1.75);
+    eprintln!(
+        "columns of the couch's front with a wall: {front}; walls on the floor before it: {before_it}"
+    );
+    assert!(front >= 16, "the couch has gaps: {front} of 20 columns");
+    assert_eq!(before_it, 0, "walls where there is open floor");
+    assert!(
+        r.mapper
+            .session()
+            .keyframes
+            .iter()
+            .any(|k| !k.tall.is_empty()),
+        "no stop said what was tall"
+    );
+}

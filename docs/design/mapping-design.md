@@ -70,6 +70,45 @@ the duck could not go where it walks every day. Free space is now claimed only w
 enough that anything the duck could trip on would have stopped it — less free space per frame, all
 of it true. The floor the robot walked on between stops is free too, and the map draws it.
 
+### 2.2 What stands over the floor, and what was walked round
+
+Two more ways a thing every stop saw was not on the map, found on Dukki (08/12/2026, 20 minutes
+on its own with `autod` walking planned routes; of 1,029 grid cells two stops or more had called
+an obstacle, 395 were walls). Both are settings, off as shipped.
+
+**A couch on legs.** From close by a stop sees its body. From further back it sees the floor
+under it between the legs, and floor seen is a vote for clear: a couch two to five stops had seen
+was clear floor to twelve to twenty, and routes were planned through it. The floor under a thing
+says nothing of the thing. With `project.tall_m` (0.15 on Dukki) a return at least that high is
+*tall* as well as a hit, and every beam reports the stretch it ran through the air between that
+height and the ceiling (*open*), stopping `keyframe.open_short_m` (0.10) short of whatever it
+ended on, since two stops are not placed better than that. In a stop, and between stops in the
+grid, a tall cell stands unless as many saw through it at its height: the floor seen under it
+does not count. What is low is voted on as before. A stop keeps its tall and open cells beside
+`occ` and `free`, which about doubles the file.
+
+**A walk round a thing.** The line between two stops is drawn as floor walked on, over whatever
+the stops saw. That is right for a brain that walks straight from stop to stop. Walking a route,
+Dukki strayed more than 0.10 m from the line on 35 of 61 walks, up to 1.6 m, and the lines wiped
+108 cells of wall, 91 of them seen by two stops or more and none of them under the track really
+walked; one was the thing it then walked into twice. With `walked_straight` (1.1 on Dukki) a
+line is drawn only when the way walked, counted in 5 cm steps so that sway and turning on the
+spot add nothing, was no more than that many times the line plus 0.1 m: 28 of the 61, all within
+0.15 m of it. The way walked is not saved, so a map loaded from a file draws no lines for the
+walks before the restart.
+
+Replayed over that run with both, 714 of 1,256 such cells are walls (57 %, from 38 %). The thing
+the duck kept stopping for, seen only from 8 cm up as a couch on legs would be, is one unbroken
+line. Of the track really walked near stops the planner would still walk 95 % (98 % before).
+Over two older runs: 38 to 59 % and 62 to 79 % of the cells, 96 to 92 % and 91 to 92 % of the
+track. `replay --save` writes the map as `mapd` would, to look at.
+
+On the robot with both (09/12/2026, ten minutes from an empty map): the recording replayed as
+the mapper was has 193 of 432 such cells as walls (45 %), as the robot ran it 376 of 561 (67 %),
+and 91 % of the track walked near stops is still the planner's to walk (95 %). Two long lines
+and an L shape are drawn where the mapper as it was has open floor; they have not been checked
+against the room. Tracking was the same either way: 29 stops, all in the map.
+
 ## 3. Placing a stop
 
 1. **Predicted** where odometry says, from the previous keyframe.

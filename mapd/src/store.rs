@@ -142,6 +142,8 @@ mod tests {
                     .collect(),
                 n_frames: 50,
                 span_rad: 1.0,
+                tall: vec![],
+                open: vec![],
             });
         }
         let dir = tempfile::tempdir().unwrap();

@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! cargo run -p maploc --release --example replay -- <session-dir> [--out map.ppm] [--latency-ms N] [--axial] [--quiet]
-//!     [--export run.json] [--res 0.025]
+//!     [--export run.json] [--res 0.025] [--save map.json]
 //! ```
 //!
 //! `--export` writes what the mapper decided, for scoring against ground truth elsewhere: every
@@ -155,6 +155,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?);
     let mut out = PathBuf::from("map.ppm");
     let mut export_to: Option<PathBuf> = None;
+    let mut save_to: Option<PathBuf> = None;
     let mut grids = false;
     let mut res = 0.025;
     let mut cfg = MapperConfig::default();
@@ -193,6 +194,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cfg = serde_json::from_value(root)?;
             }
             "--export" => export_to = Some(args.next().ok_or("--export needs a path")?.into()),
+            // The map as `mapd` saves it (`map.json`), for `autod`'s `route_replay`.
+            "--save" => save_to = Some(args.next().ok_or("--save needs a path")?.into()),
             "--res" => res = args.next().ok_or("--res needs a number")?.parse()?,
             // Also export the grid after every event that changed it: stops, relocalizations,
             // loop closures — the map being built, for a video.
@@ -343,6 +346,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         k.in_map = k.final_.is_some();
     }
     let grid = m.grid(res);
+    if let Some(path) = &save_to {
+        std::fs::write(path, serde_json::to_vec(&m.session())?)?;
+    }
     if let Some(path) = &export_to {
         export.grid = grid.as_ref().map(grid_out);
         std::fs::write(path, serde_json::to_vec(&export)?)?;

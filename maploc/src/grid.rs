@@ -59,29 +59,30 @@ impl OccupancyGrid {
             (i >= 0.0 && j >= 0.0 && (i as usize) < w && (j as usize) < h)
                 .then(|| j as usize * w + i as usize)
         };
-        let mut occ = vec![0u16; n];
-        let mut free = vec![0u16; n];
-        let mut stamp_o = vec![u32::MAX; n];
-        let mut stamp_f = vec![u32::MAX; n];
-        for (k, (pose, kf)) in keyframes.iter().enumerate() {
-            let k = k as u32;
-            for p in kf.occ_points() {
-                if let Some(c) = idx(pose.apply(p))
-                    && stamp_o[c] != k
-                {
-                    stamp_o[c] = k;
-                    occ[c] += 1;
+        // One vote a keyframe a cell, for each of the four things a keyframe says of a cell.
+        let votes = |points: &dyn Fn(&Keyframe) -> Vec<[f64; 2]>| {
+            let mut count = vec![0u16; n];
+            let mut stamp = vec![u32::MAX; n];
+            for (k, (pose, kf)) in keyframes.iter().enumerate() {
+                let k = k as u32;
+                for p in points(kf) {
+                    if let Some(c) = idx(pose.apply(p))
+                        && stamp[c] != k
+                    {
+                        stamp[c] = k;
+                        count[c] += 1;
+                    }
                 }
             }
-            for p in kf.free_points() {
-                if let Some(c) = idx(pose.apply(p))
-                    && stamp_f[c] != k
-                {
-                    stamp_f[c] = k;
-                    free[c] += 1;
-                }
-            }
-        }
+            count
+        };
+        let occ = votes(&|kf| kf.occ_points().collect());
+        let free = votes(&|kf| kf.free_points().collect());
+        // What stands over the floor is told against by the stops that saw through it at its
+        // height, not by the ones that saw the floor under it: a couch on legs is clear floor to
+        // every stop far enough back to see between them.
+        let tall = votes(&|kf| kf.tall_points().collect());
+        let open = votes(&|kf| kf.open_points().collect());
         let mut walked = vec![false; n];
         for [a, b] in path {
             let len = a.dist(*b);
@@ -106,7 +107,7 @@ impl OccupancyGrid {
             .map(|c| {
                 if walked[c] {
                     Cell::Free
-                } else if occ[c] > 0 && occ[c] >= free[c] {
+                } else if (occ[c] > 0 && occ[c] >= free[c]) || (tall[c] > 0 && tall[c] >= open[c]) {
                     Cell::Occupied
                 } else if free[c] > 0 {
                     Cell::Free
@@ -141,5 +142,66 @@ impl OccupancyGrid {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stop(occ: &[[i16; 2]], free: &[[i16; 2]], tall: &[[i16; 2]], open: &[[i16; 2]]) -> Keyframe {
+        Keyframe {
+            id: 0,
+            odom: Pose2::IDENTITY,
+            t_start_ns: 0,
+            t_end_ns: 0,
+            res_m: 0.05,
+            occ: occ.to_vec(),
+            free: free.to_vec(),
+            n_frames: 30,
+            span_rad: 0.0,
+            tall: tall.to_vec(),
+            open: open.to_vec(),
+        }
+    }
+
+    fn at(stops: &[Keyframe], cell: [i16; 2]) -> Cell {
+        let placed: Vec<_> = stops.iter().map(|k| (Pose2::IDENTITY, k)).collect();
+        let g = OccupancyGrid::render(&placed, &[], 0.05, 0.08).unwrap();
+        let i = ((f64::from(cell[0]) + 0.5) * 0.05 - g.origin[0]) / g.res;
+        let j = ((f64::from(cell[1]) + 0.5) * 0.05 - g.origin[1]) / g.res;
+        g.cells[j as usize * g.w + i as usize]
+    }
+
+    /// One stop saw a couch; three more, from further back, saw the floor under it. Counted as
+    /// the grid always counted, three to one says floor. Counted with the couch known to be tall
+    /// it stands, until two stops saw through it at its height.
+    #[test]
+    fn the_floor_seen_under_what_is_tall_does_not_vote_it_off_the_map() {
+        let c = [20, 0];
+        let floor_seen = || stop(&[], &[c, [0, 0]], &[], &[]);
+        let as_it_was = [
+            stop(&[c], &[[0, 0]], &[], &[]),
+            floor_seen(),
+            floor_seen(),
+            floor_seen(),
+        ];
+        assert_eq!(at(&as_it_was, c), Cell::Free);
+
+        let tall = [
+            stop(&[c], &[[0, 0]], &[c], &[]),
+            floor_seen(),
+            floor_seen(),
+            floor_seen(),
+        ];
+        assert_eq!(at(&tall, c), Cell::Occupied);
+
+        let seen_through = || stop(&[], &[c, [0, 0]], &[], &[c]);
+        let gone = [
+            stop(&[c], &[[0, 0]], &[c], &[]),
+            seen_through(),
+            seen_through(),
+        ];
+        assert_eq!(at(&gone, c), Cell::Free);
     }
 }

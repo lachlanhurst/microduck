@@ -40,6 +40,11 @@ pub struct KeyframeConfig {
     /// The robot's own footprint radius: the floor it stands on is free whether or not the
     /// sensor ever saw it.
     pub footprint_m: f64,
+    /// A beam that ends on something says nothing of the air this close before its end
+    /// ([`Projected::open`]). Two stops are not placed in the map better than this, so the one
+    /// that has a wall a hand's width further back would otherwise call the other's wall air it
+    /// saw through.
+    pub open_short_m: f64,
 }
 
 impl Default for KeyframeConfig {
@@ -50,6 +55,7 @@ impl Default for KeyframeConfig {
             min_frames: 10,
             max_frames: 150,
             footprint_m: 0.08,
+            open_short_m: 0.10,
         }
     }
 }
@@ -72,6 +78,15 @@ pub struct Keyframe {
     /// single wall seen through the 45° keyhole aliases onto every wall at the same range; the
     /// matcher's gates read this.
     pub span_rad: f64,
+    /// The obstacle cells that are tall ([`crate::project::ProjectConfig::tall_m`]) and that no
+    /// beam of this stop went through at that height: what stands over the floor, whether or
+    /// not the floor under it was seen. Empty from a mapper that does not tell tall from low.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tall: Vec<[i16; 2]>,
+    /// Cells a beam went through at the height of what is tall, and where nothing tall was hit:
+    /// what this stop has to say against another stop's tall cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open: Vec<[i16; 2]>,
 }
 
 impl Keyframe {
@@ -88,6 +103,14 @@ impl Keyframe {
 
     pub fn free_points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         self.free.iter().map(|&c| self.cell_center(c))
+    }
+
+    pub fn tall_points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        self.tall.iter().map(|&c| self.cell_center(c))
+    }
+
+    pub fn open_points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        self.open.iter().map(|&c| self.cell_center(c))
     }
 
     /// This keyframe widened with others, each given by its pose in this one's frame. A single
@@ -123,8 +146,12 @@ impl Keyframe {
 struct Cell {
     hits: u16,
     frees: u16,
+    talls: u16,
+    opens: u16,
     last_hit: u32,
     last_free: u32,
+    last_tall: u32,
+    last_open: u32,
 }
 
 /// Collects one stop's frames.
@@ -138,6 +165,8 @@ pub struct KeyframeBuilder {
     /// Frames folded in, standing or moving: the once-a-frame vote's stamp.
     stamp: u32,
     cells: HashMap<(i32, i32), Cell>,
+    /// Whether any frame told tall from low: only then does the stop say what is tall and open.
+    tells_tall: bool,
 }
 
 impl KeyframeBuilder {
@@ -151,6 +180,7 @@ impl KeyframeBuilder {
             n_frames: 0,
             stamp: 0,
             cells: HashMap::new(),
+            tells_tall: false,
         }
     }
 
@@ -213,26 +243,47 @@ impl KeyframeBuilder {
                 cell.hits = cell.hits.saturating_add(1);
             }
         }
-        for run in &frame.free {
-            let len = (run.to[0] - run.from[0]).hypot(run.to[1] - run.from[1]);
-            let n = ((len / (0.5 * res)).ceil() as usize).max(1);
-            let end = self.cell_of(run.to);
-            for k in 0..=n {
-                let u = k as f64 / n as f64;
-                let p = [
-                    run.from[0] + u * (run.to[0] - run.from[0]),
-                    run.from[1] + u * (run.to[1] - run.from[1]),
-                ];
-                let c = self.cell_of(p);
-                // Keep clear of the obstacle a run ends on: a beam grazing a wall at a shallow
-                // angle crosses cells the wall itself occupies.
-                if run.ends_at_hit && (c.0 - end.0).abs() <= 1 && (c.1 - end.1).abs() <= 1 {
-                    continue;
-                }
-                let cell = self.cells.entry(c).or_default();
-                if cell.last_free != stamp {
-                    cell.last_free = stamp;
-                    cell.frees = cell.frees.saturating_add(1);
+        for &h in &frame.tall {
+            let c = self.cell_of(h);
+            let cell = self.cells.entry(c).or_default();
+            if cell.last_tall != stamp {
+                cell.last_tall = stamp;
+                cell.talls = cell.talls.saturating_add(1);
+            }
+        }
+        self.tells_tall |= !frame.tall.is_empty() || !frame.open.is_empty();
+        let open_short = (self.cfg.open_short_m / res).ceil().max(1.0) as i32;
+        for (runs, open) in [(&frame.free, false), (&frame.open, true)] {
+            for run in runs {
+                let len = (run.to[0] - run.from[0]).hypot(run.to[1] - run.from[1]);
+                let n = ((len / (0.5 * res)).ceil() as usize).max(1);
+                let end = self.cell_of(run.to);
+                for k in 0..=n {
+                    let u = k as f64 / n as f64;
+                    let p = [
+                        run.from[0] + u * (run.to[0] - run.from[0]),
+                        run.from[1] + u * (run.to[1] - run.from[1]),
+                    ];
+                    let c = self.cell_of(p);
+                    // Keep clear of the obstacle a run ends on: a beam grazing a wall at a
+                    // shallow angle crosses cells the wall itself occupies.
+                    let short = if open { open_short } else { 1 };
+                    if run.ends_at_hit
+                        && (c.0 - end.0).abs() <= short
+                        && (c.1 - end.1).abs() <= short
+                    {
+                        continue;
+                    }
+                    let cell = self.cells.entry(c).or_default();
+                    let (last, votes) = if open {
+                        (&mut cell.last_open, &mut cell.opens)
+                    } else {
+                        (&mut cell.last_free, &mut cell.frees)
+                    };
+                    if *last != stamp {
+                        *last = stamp;
+                        *votes = votes.saturating_add(1);
+                    }
                 }
             }
         }
@@ -246,11 +297,22 @@ impl KeyframeBuilder {
         let narrow = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
         let mut occ = Vec::new();
         let mut free = Vec::new();
+        let (mut tall, mut open) = (Vec::new(), Vec::new());
         for (&(x, y), c) in &self.cells {
-            if c.hits >= self.cfg.min_hits && c.hits >= c.frees {
+            // What is tall is told against by the beams that went through it at its height, not
+            // by the floor seen under it: the body of a couch is there whatever its legs let
+            // through.
+            let stands = c.talls >= self.cfg.min_hits && c.talls >= c.opens;
+            if stands || (c.hits >= self.cfg.min_hits && c.hits >= c.frees) {
                 occ.push([narrow(x), narrow(y)]);
+                if stands {
+                    tall.push([narrow(x), narrow(y)]);
+                }
             } else if c.frees > 0 && c.hits == 0 {
                 free.push([narrow(x), narrow(y)]);
+            }
+            if c.opens > 0 && c.talls == 0 {
+                open.push([narrow(x), narrow(y)]);
             }
         }
         // The floor under the robot.
@@ -270,12 +332,22 @@ impl KeyframeBuilder {
                 {
                     free.push([narrow(x), narrow(y)]);
                 }
+                // Where the duck stood nothing tall stands either.
+                if self.tells_tall
+                    && c[0].hypot(c[1]) <= self.cfg.footprint_m
+                    && !tall.contains(&[narrow(x), narrow(y)])
+                    && !open.contains(&[narrow(x), narrow(y)])
+                {
+                    open.push([narrow(x), narrow(y)]);
+                }
             }
         }
         // HashMap iteration order is per-process random; the matcher's tie-breaks and the saved
         // session must not depend on it.
         occ.sort_unstable();
         free.sort_unstable();
+        tall.sort_unstable();
+        open.sort_unstable();
         let span_rad = span_of(&occ);
         Some(Keyframe {
             id,
@@ -287,6 +359,8 @@ impl KeyframeBuilder {
             free,
             n_frames: self.n_frames,
             span_rad,
+            tall,
+            open,
         })
     }
 }
@@ -312,7 +386,7 @@ mod tests {
             t_ns: 0,
             hits,
             free,
-            n_used: 0,
+            ..Projected::default()
         }
     }
 
@@ -333,6 +407,55 @@ mod tests {
                 .any(|p| (p[0] - 1.0).abs() < 0.02 && p[1].abs() < 0.02)
         );
         assert!(pts.iter().all(|p| (p[0] - 0.5).abs() > 0.02), "{pts:?}");
+    }
+
+    /// The body of a couch a metre off, with the floor under it seen between its legs in more
+    /// frames than the body is. As the mapper was, the floor wins and the stop says nothing is
+    /// there. Told that the hits are tall, the stop keeps the couch — until beams go through it
+    /// at its own height, which is what says it is not there.
+    #[test]
+    fn what_is_tall_is_not_voted_off_by_the_floor_under_it() {
+        let under = FreeRun {
+            from: [0.9, 0.0],
+            to: [1.1, 0.0],
+            ends_at_hit: false,
+        };
+        let through = FreeRun {
+            from: [0.2, 0.0],
+            to: [1.6, 0.0],
+            ends_at_hit: true,
+        };
+        let stop = |tall: bool, seen_through: bool| {
+            let mut b = KeyframeBuilder::new(KeyframeConfig::default(), Pose2::IDENTITY, 0);
+            for k in 0..30 {
+                let mut f = frame(vec![], vec![under]);
+                if k < 5 {
+                    f.hits = vec![[1.0, 0.0]];
+                    if tall {
+                        f.tall = vec![[1.0, 0.0]];
+                    }
+                }
+                if seen_through {
+                    f.open = vec![through];
+                }
+                b.add(&f);
+            }
+            b.finish(0).unwrap()
+        };
+        let at = |cells: &[[i16; 2]]| cells.contains(&[40, 0]);
+
+        let as_it_was = stop(false, false);
+        assert!(!at(&as_it_was.occ), "the phenomenon: the floor outvotes it");
+        assert!(as_it_was.tall.is_empty() && as_it_was.open.is_empty());
+
+        let kept = stop(true, false);
+        assert!(at(&kept.occ) && at(&kept.tall));
+        assert!(!at(&kept.free) && !at(&kept.open));
+
+        let gone = stop(true, true);
+        assert!(!at(&gone.occ) && !at(&gone.tall));
+        // The beam ended on something at 1.6 m: it says nothing of the air just before that.
+        assert!(gone.open.contains(&[20, 0]) && !gone.open.contains(&[62, 0]));
     }
 
     #[test]

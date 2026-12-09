@@ -62,6 +62,21 @@ pub struct ProjectConfig {
     /// A range measured from a return weaker than this, kcps per SPAD, is not believed. Zero is
     /// no such gate; only where the frame reports signal.
     pub min_signal_kcps: f64,
+    /// A return more than this far under the floor, metres, is not the floor and proves none:
+    /// it is dropped whole. Zero is the mapper as it was, to which anything under the floor is
+    /// the floor — so the first tread down a flight of stairs, seen from the top, is drawn as
+    /// floor seen clear, a step past the edge.
+    pub drop_m: f64,
+    /// A return at least this high is of something that may stand clear of the floor: the body
+    /// of a couch on legs, a shelf, a chair's seat. It is reported as tall as well as a hit, and
+    /// the stretch of every beam that runs between this height and the ceiling is reported as
+    /// open air ([`Projected::open`]), so that what is tall is told against by a beam that went
+    /// through where it stood and not by the floor seen under it. Zero is the mapper as it was:
+    /// from further back the floor under a couch is seen between its legs, each stop that sees
+    /// it votes the cells clear, and the couch is voted off the map (Dukki, 2026-12-08: a couch
+    /// two to five stops had seen was clear floor to twelve to twenty, and routes were planned
+    /// through it).
+    pub tall_m: f64,
 }
 
 impl Default for ProjectConfig {
@@ -84,6 +99,8 @@ impl Default for ProjectConfig {
             max_sigma_mm: 0.0,
             max_sigma_frac: 0.0,
             min_signal_kcps: 0.0,
+            drop_m: 0.0,
+            tall_m: 0.0,
         }
     }
 }
@@ -98,6 +115,12 @@ pub struct Projected {
     /// obstacle, so the cells right before the obstacle are not called free — a beam grazing a
     /// wall at a shallow angle crosses cells the wall occupies.
     pub free: Vec<FreeRun>,
+    /// The hits at or above [`ProjectConfig::tall_m`]; empty when that is zero.
+    pub tall: Vec<[f64; 2]>,
+    /// Stretches of air the beams went through between [`ProjectConfig::tall_m`] and the
+    /// ceiling: nothing tall stands there. `ends_at_hit` as for `free`. Empty when `tall_m` is
+    /// zero.
+    pub open: Vec<FreeRun>,
     /// Zones that produced anything at all, for diagnostics.
     pub n_used: usize,
 }
@@ -170,12 +193,36 @@ impl Projector {
             let h = (p[0] - o[0]).hypot(p[1] - o[1]);
             let floor = self.cfg.floor_margin_m + self.cfg.floor_margin_per_m * h;
             let is_floor = p[2] < floor;
+            if self.cfg.drop_m > 0.0 && p[2] < -self.cfg.drop_m {
+                continue;
+            }
+            // The air the beam went through at the height of what is tall: from where it enters
+            // the band between `tall_m` and the ceiling to where it leaves it, or ends in it.
+            if self.cfg.tall_m > 0.0 {
+                let (lo, hi) = (self.cfg.tall_m, self.cfg.ceiling_m);
+                let span = if d[2].abs() < 1e-9 {
+                    (lo..=hi).contains(&o[2]).then_some((0.0, r))
+                } else {
+                    let (a, b) = ((lo - o[2]) / d[2], (hi - o[2]) / d[2]);
+                    Some((a.min(b).max(0.0), a.max(b).min(r)))
+                };
+                if let Some((t0, t1)) = span.filter(|(t0, t1)| t1 > t0) {
+                    out.open.push(FreeRun {
+                        from: [o[0] + t0 * d[0], o[1] + t0 * d[1]],
+                        to: [o[0] + t1 * d[0], o[1] + t1 * d[1]],
+                        ends_at_hit: t1 >= r - 1e-9,
+                    });
+                }
+            }
             if p[2] > self.cfg.ceiling_m {
                 continue;
             }
             out.n_used += 1;
             if !is_floor {
                 out.hits.push([p[0], p[1]]);
+                if self.cfg.tall_m > 0.0 && p[2] >= self.cfg.tall_m {
+                    out.tall.push([p[0], p[1]]);
+                }
             }
             // The low stretch of the beam: from where it descends through `free_height_m` to
             // where it ended. A beam that never gets that low proves nothing about the floor.
@@ -227,6 +274,37 @@ mod tests {
             ),
             activity: Activity::default(),
         }
+    }
+
+    /// The top of a flight of stairs, seen looking down: returns from well under the floor. As
+    /// it was, the mapper draws them as floor seen clear; given a drop depth it draws nothing,
+    /// and the floor itself is drawn as ever.
+    #[test]
+    fn a_return_far_under_the_floor_proves_no_floor() {
+        let st = state(0.5);
+        let under = |m: f64| {
+            let mut f = frame(0);
+            for (i, beam) in Projector::new(ideal()).beams.iter().enumerate() {
+                let fall = -st.tof_in_trunk.quat.rotate(*beam)[2];
+                if fall > 0.3 {
+                    f.distance_mm[i] = ((0.25 + m) / fall * 1000.0) as i16;
+                }
+            }
+            f
+        };
+        let wary = ProjectConfig {
+            drop_m: 0.12,
+            ..ideal()
+        };
+        let floor = under(0.0);
+        let seen = Projector::new(ideal()).project(&floor, &st);
+        assert!(seen.free.len() >= 16 && seen.hits.is_empty());
+        assert_eq!(Projector::new(wary.clone()).project(&floor, &st), seen);
+        let stairs = under(0.3);
+        let as_it_was = Projector::new(ideal()).project(&stairs, &st);
+        assert_eq!(as_it_was.free.len(), seen.free.len(), "drawn as floor");
+        let now = Projector::new(wary).project(&stairs, &st);
+        assert!(now.free.is_empty() && now.hits.is_empty() && now.n_used == 0);
     }
 
     fn frame(mm: i16) -> DepthFrame {
@@ -300,6 +378,58 @@ mod tests {
             // No free stretch may pass through the box's footprint (x in 0.6..0.75 m).
             assert!(run.to[0] < 0.68 + 0.05 || run.from[0] > 0.75, "{run:?}");
         }
+    }
+
+    /// With a height given for what is tall: a wall's returns above it are tall as well as
+    /// hits, each beam says where it ran through the air at that height (short of what it
+    /// ended on), and a beam on its way down to the floor says so only as far as it stays that
+    /// high — never where it lands, which is where the floor under a couch is seen.
+    #[test]
+    fn beams_say_where_they_went_through_the_air_at_the_height_of_what_is_tall() {
+        let tall = ProjectConfig {
+            tall_m: 0.15,
+            ..ideal()
+        };
+        let wall = Projector::new(tall.clone()).project(&frame(1000), &state(0.0));
+        assert!(!wall.tall.is_empty() && wall.tall.len() < wall.hits.len());
+        assert!(wall.tall.iter().all(|t| wall.hits.contains(t)));
+        assert!(
+            wall.open
+                .iter()
+                .any(|run| run.ends_at_hit && run.to[0] > 0.9),
+            "a beam that ends on the wall at its height runs through open air up to it"
+        );
+
+        // Looking down ~29°: every beam lands on the floor within a metre.
+        let s = state(0.5);
+        let sensor = s.trunk_pose() * s.tof_in_trunk;
+        let mut f = frame(0);
+        let beams = *kinematics::tof::Reprojector::alpha().beams();
+        let mut lands = Vec::new();
+        for (i, b) in beams.iter().enumerate() {
+            let d = sensor.quat.rotate(*b);
+            let t = -sensor.pos[2] / d[2];
+            f.distance_mm[i] = (t * 1000.0) as i16;
+            lands.push(sensor.pos[0] + t * d[0]);
+        }
+        let floor = Projector::new(tall).project(&f, &s);
+        assert!(floor.hits.is_empty() && floor.tall.is_empty());
+        assert_eq!(floor.open.len(), 64);
+        // The sensor is 25 cm up, so each beam is under 15 cm for the last three fifths of its
+        // way down.
+        for (run, land) in floor.open.iter().zip(&lands) {
+            assert!(!run.ends_at_hit);
+            let (went, whole) = (run.to[0] - sensor.pos[0], land - sensor.pos[0]);
+            assert!(
+                went < 0.45 * whole,
+                "open air reported {went:.2} m out along a beam that lands {whole:.2} m out"
+            );
+        }
+
+        let as_it_was = Projector::new(ideal()).project(&frame(1000), &state(0.0));
+        assert!(as_it_was.tall.is_empty() && as_it_was.open.is_empty());
+        assert_eq!(as_it_was.hits, wall.hits);
+        assert_eq!(as_it_was.free, wall.free);
     }
 
     #[test]
