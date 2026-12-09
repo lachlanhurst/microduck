@@ -1,0 +1,55 @@
+# sayd: Dukki's speech (see say/src/main.rs). Install to /etc/systemd/system/sayd.service.
+#
+# It needs three things from the board, none of which a release carries:
+#   - ONNX Runtime, as robotd has it for its policies (/usr/local/lib/libonnxruntime.so.1);
+#   - espeak-ng, the phonemizer (Debian's package);
+#   - the model in /opt/robot/speech/kitten (config.json, the .onnx and voices.npz of
+#     KittenML/kitten-tts-nano-0.8-fp32).
+# The dukki repository's scripts/compute/setup-speech.sh installs the last two. Without them
+# sayd runs, answers, and says nothing that is not already in its cache.
+[Unit]
+Description=Robot speech daemon (text to speech and the beak)
+After=local-fs.target sound.target robotd.service
+
+[Service]
+Type=exec
+ExecStart=/opt/robot/daemon/current/bin/sayd
+User=sayd
+Group=sayd
+# robot: robotd's socket, for the beak, and this daemon's own, for its clients.
+# audio: the sound card.
+SupplementaryGroups=robot audio
+Restart=always
+RestartSec=5s
+
+# Making a sentence is the one heavy thing here, and sayd pins and nices that thread itself
+# (--make-cpus). These bound the whole daemon whatever it does: a small share of the
+# processors when anything else wants them, and a ceiling on memory far above the network's
+# 140 MB.
+CPUWeight=20
+MemoryMax=512M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+
+Environment=RUST_LOG=info
+Environment=ORT_DYLIB_PATH=libonnxruntime.so.1
+StandardOutput=journal
+StandardError=journal
+RuntimeDirectory=sayd
+# Every sentence made, kept: /var/cache/sayd.
+CacheDirectory=sayd
+
+[Install]
+WantedBy=multi-user.target

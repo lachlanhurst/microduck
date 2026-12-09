@@ -1,0 +1,69 @@
+# What Dukki says, and when. One phrase a line: `occasion: what to say`.
+#
+# Several lines for one occasion are so many ways of saying it; one is picked each time, not
+# the one said last. `{thing}` stands for what the occasion is about, given by whoever raises
+# it. Installed as /etc/robot/phrases.txt, read by sayd when it starts (systemctl restart
+# sayd after an edit). A phrase with nothing to fill in is made into sound once, ahead of
+# time, and kept in /var/cache/sayd; try one with `sayd remark edge` or `sayd say "..."`.
+#
+# The occasions autod's brain raises (autod --speak): hello, edge, boxed_in, blocked, lost,
+# found, voice, petted, explore, tired, idle, and from its watch over a fall: got_up, help.
+
+# Switched on, and up.
+hello: Hello! I'm Dukki.
+hello: Right. Let's have a look around.
+hello: Good to be up.
+
+# The floor ends ahead.
+edge: Whoa. That is a long way down.
+edge: Nope. Not going down there.
+edge: Stairs. I don't do stairs.
+
+# Stopped three times running.
+boxed_in: Hmm. I'm a bit stuck.
+boxed_in: Excuse me. Coming through.
+boxed_in: Who put all this here?
+
+# Something in the way ended a walk.
+blocked: Oops. Something's in the way.
+blocked: Not that way, then.
+
+# The map has lost where it is, and found it again.
+lost: Where am I?
+lost: Hang on. I don't know this place.
+found: Oh. I know where I am.
+found: There we go. Found myself.
+
+# After a fall: up again, or not.
+got_up: Ouch.
+got_up: I'm okay!
+got_up: Well. That was embarrassing.
+help: A little help, please?
+
+# Somebody spoke, or a hand on its head.
+voice: Hello?
+voice: Yes?
+voice: Did somebody say something?
+petted: Oh, that's nice.
+petted: I like that.
+
+# Setting off.
+explore: I wonder what's over there.
+explore: Let's go this way.
+explore: Off we go.
+
+# Running low.
+tired: I'm getting tired.
+tired: Phew. That's a lot of walking.
+
+# Standing about.
+idle: I like it here.
+idle: Nice day for a walk.
+idle: Quack. I mean, hello.
+idle: What shall we do next?
+
+# For the camera, when it can tell what it is looking at.
+saw: Look, a {thing}!
+saw: Oh. A {thing}.
+going_to: I'm going to see the {thing}.
+like: I like that {thing}.

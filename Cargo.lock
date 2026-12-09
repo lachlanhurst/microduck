@@ -5021,6 +5021,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "say"
+version = "0.23.2"
+dependencies = [
+ "anyhow",
+ "clap",
+ "duck-ipc-proto",
+ "hound",
+ "libc",
+ "ort",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"

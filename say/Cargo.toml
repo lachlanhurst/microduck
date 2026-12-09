@@ -1,0 +1,33 @@
+# Speech: Dukki says things, in words, with its beak moving.
+#
+# Not part of Pollen's robot. `sayd` turns a sentence into a wav with a small text-to-speech
+# network (KittenTTS, on the ONNX Runtime the board already has for its policies), keeps every
+# sentence it has made, plays it, and opens the beak with the loudness of what is playing. Its
+# methods are its own and live here, not in `duck-ipc-proto`, for `expressd`'s reason: the
+# upstream diff stays at zero.
+[package]
+name = "say"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "say"
+
+[[bin]]
+name = "sayd"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { workspace = true, features = ["derive"] }
+duck-ipc-proto = { path = "../duck-ipc-proto" }
+hound.workspace = true
+libc = "0.2"
+serde = { workspace = true }
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+# The same pin as duck-control: one ONNX Runtime on the board serves the policies and the voice.
+ort = { version = "=2.0.0-rc.11", default-features = false, features = ["load-dynamic"] }
