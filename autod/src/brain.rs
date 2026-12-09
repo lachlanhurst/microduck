@@ -34,6 +34,65 @@ pub enum Sound {
     Coo,
 }
 
+/// Something the duck has a word to say about. `main.rs` asks `sayd` for one of that occasion's
+/// phrases (`say/phrases.txt`); the brain only decides when. Off unless [`Options::speak`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Remark {
+    /// Switched on and up: the first thing it says.
+    Hello,
+    /// The floor ends ahead, at an edge not met before.
+    Edge,
+    /// Stopped three times running with nowhere to go.
+    BoxedIn,
+    /// Something in the way ended a walk.
+    Blocked,
+    /// The map has lost where the duck is.
+    Lost,
+    /// The map has found it again.
+    Found,
+    /// Somebody spoke to it.
+    Voice,
+    /// A hand on its head.
+    Petted,
+    /// Setting off on a walk.
+    Explore,
+    /// Running low on energy.
+    Tired,
+    /// Nothing in particular, standing about.
+    Idle,
+}
+
+impl Remark {
+    /// The occasion's name in the phrases file.
+    pub fn occasion(self) -> &'static str {
+        match self {
+            Remark::Hello => "hello",
+            Remark::Edge => "edge",
+            Remark::BoxedIn => "boxed_in",
+            Remark::Blocked => "blocked",
+            Remark::Lost => "lost",
+            Remark::Found => "found",
+            Remark::Voice => "voice",
+            Remark::Petted => "petted",
+            Remark::Explore => "explore",
+            Remark::Tired => "tired",
+            Remark::Idle => "idle",
+        }
+    }
+}
+
+/// The least time between two remarks, seconds. A duck that comments on everything is a radio.
+const REMARK_GAP_S: f64 = 12.0;
+/// The edge of a stair is said whatever was said just before it, but not again for this long:
+/// turning away along an edge marks it in several places, and one remark covers them.
+const EDGE_REMARK_GAP_S: f64 = 30.0;
+/// Standing about, the wait for the next idle remark is drawn from this, seconds.
+const IDLE_REMARK_S: (f64, f64) = (50.0, 160.0);
+/// Below this energy the duck says it is tired, once, until it is back above
+/// [`RESTED_ENERGY`].
+const TIRED_ENERGY: f64 = 0.25;
+const RESTED_ENERGY: f64 = 0.5;
+
 /// Laser tracking, as `robot.state` reports it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Laser {
@@ -149,6 +208,8 @@ pub struct Step {
     /// Mouth opening, 0..1.
     pub mouth: f64,
     pub sound: Option<Sound>,
+    /// A word to say, this tick. `None` on a robot that does not speak.
+    pub remark: Option<Remark>,
     pub ground_pick: bool,
     /// `robot.do sit_toggle`: sit down when standing, stand up when seated.
     pub sit_toggle: bool,
@@ -517,6 +578,9 @@ pub struct Options {
     /// the map has seen the floor it crosses clear and nothing is near ahead. As shipped every such
     /// turn is made on the spot, which stops the gait at every corner of a route.
     pub walk_turns: bool,
+    /// Say things: the brain raises a [`Remark`] where it has a word for what is happening. As
+    /// shipped it has none, and quacks.
+    pub speak: bool,
 }
 
 impl Default for Options {
@@ -536,6 +600,7 @@ impl Default for Options {
             keen: 0.0,
             pace: 0.0,
             walk_turns: false,
+            speak: false,
         }
     }
 }
@@ -584,6 +649,19 @@ pub enum State {
 
 pub struct Brain {
     rng: Rng,
+    /// Dice for the remarks alone: whether the duck speaks changes nothing else it does, so a
+    /// run with and without a voice is the same walk.
+    say_rng: Rng,
+    /// The remark raised this tick, taken by [`Brain::step`]'s output.
+    remark: Option<Remark>,
+    /// Seconds until another remark may be made, and until the floor ending may be remarked on
+    /// again.
+    remark_cool: f64,
+    edge_remark_cool: f64,
+    /// Seconds of standing about until the next idle remark.
+    idle_remark_in: f64,
+    greeted: bool,
+    said_tired: bool,
     state: State,
     /// Time in the current state (s).
     t_state: f64,
@@ -738,8 +816,17 @@ impl Brain {
     pub fn new(max_speed: f64, max_turn: f64, seed: u64) -> Self {
         let mut rng = Rng::new(seed);
         let next_quack_in = rng.range(4.0, 12.0);
+        let mut say_rng = Rng::new(seed ^ 0x5a17_5a17_5a17_5a17);
+        let idle_remark_in = say_rng.range(IDLE_REMARK_S.0, IDLE_REMARK_S.1);
         Self {
             rng,
+            say_rng,
+            remark: None,
+            remark_cool: 0.0,
+            edge_remark_cool: 0.0,
+            idle_remark_in,
+            greeted: false,
+            said_tired: false,
             state: State::Chill,
             t_state: 0.0,
             state_dur: 3.0,
@@ -970,6 +1057,7 @@ impl Brain {
                     tracing::info!("the map knows where the duck is — exploring in its frame");
                 } else if self.lost_since.is_some() {
                     tracing::info!("found in the map again");
+                    self.remark(Remark::Found, 1.0);
                 }
                 self.offset = t;
                 self.lost_since = None;
@@ -977,6 +1065,7 @@ impl Brain {
             MapFix::Lost => {
                 if self.lost_since.is_none() {
                     tracing::info!("lost in the map — surveying where it stands");
+                    self.remark(Remark::Lost, 1.0);
                     self.lost_since = Some(self.clock);
                     self.lost_side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
                 }
@@ -1047,6 +1136,7 @@ impl Brain {
                 body_active: false,
                 mouth: self.mouth_now(),
                 sound: None,
+                remark: None,
                 ground_pick: false,
                 sit_toggle: false,
                 wheee: false,
@@ -1055,6 +1145,28 @@ impl Brain {
                 soccer: self.state == State::BallPlay,
                 hands_off: false,
             };
+        }
+
+        // A word now and then, for a robot that speaks (`Options::speak`; `remark` is where the
+        // others are told apart). The greeting is the first tick the duck is its own.
+        self.remark_cool -= dt;
+        self.edge_remark_cool -= dt;
+        if !self.greeted {
+            self.greeted = true;
+            self.remark(Remark::Hello, 1.0);
+        }
+        if self.energy > RESTED_ENERGY {
+            self.said_tired = false;
+        } else if self.energy < TIRED_ENERGY && !self.said_tired {
+            self.said_tired = true;
+            self.remark(Remark::Tired, 1.0);
+        }
+        if matches!(self.state, State::Chill | State::LookAround) {
+            self.idle_remark_in -= dt;
+            if self.idle_remark_in <= 0.0 {
+                self.idle_remark_in = self.say_rng.range(IDLE_REMARK_S.0, IDLE_REMARK_S.1);
+                self.remark(Remark::Idle, 1.0);
+            }
         }
 
         // Seated without having asked to be: someone sat the robot down from the pad and walked
@@ -1210,6 +1322,7 @@ impl Brain {
                 tracing::info!("answering");
                 self.start_quack_burst();
                 sound = Some(Sound::Chirp);
+                self.remark(Remark::Voice, 0.5);
             }
         }
 
@@ -1225,6 +1338,7 @@ impl Brain {
                 0
             };
             tracing::info!(flavor = self.pet_flavor, "being petted");
+            self.remark(Remark::Petted, 0.5);
             // `robotd` coos by itself when petting starts, so the first coo here waits a while
             // rather than doubling it.
             self.pet_coo_in = 3.0;
@@ -2058,6 +2172,7 @@ impl Brain {
             body_active,
             mouth: mouth_extra.max(self.mouth_now()).clamp(0.0, 1.0),
             sound,
+            remark: self.remark.take(),
             ground_pick,
             sit_toggle,
             wheee: self.state == State::Zoomies,
@@ -2432,7 +2547,9 @@ impl Brain {
                         });
                         if !self.drop_ahead {
                             self.blocked.push((shut, self.clock));
+                            self.remark(Remark::Blocked, 0.15);
                         } else if !marked {
+                            self.remark(Remark::Edge, 1.0);
                             tracing::warn!(
                                 x = format!("{:.2}", shut[0]),
                                 y = format!("{:.2}", shut[1]),
@@ -2475,6 +2592,7 @@ impl Brain {
                     if self.stop_heat >= 3.0 {
                         self.stop_heat = 0.0;
                         tracing::info!("boxed in — breaking out");
+                        self.remark(Remark::BoxedIn, 1.0);
                         self.start_quack_burst();
                         self.burst_gap_in = 0.0;
                         self.quacks_left = self.quacks_left.max(2);
@@ -2516,6 +2634,27 @@ impl Brain {
                 }
             }
         }
+    }
+
+    /// Have a word to say about `what`, `chance` of the times, if the last remark was long enough
+    /// ago.
+    fn remark(&mut self, what: Remark, chance: f64) {
+        if !self.options.speak || self.remark.is_some() {
+            return;
+        }
+        let cool = if what == Remark::Edge {
+            self.edge_remark_cool
+        } else {
+            self.remark_cool
+        };
+        if cool > 0.0 || (chance < 1.0 && !self.say_rng.chance(chance)) {
+            return;
+        }
+        if what == Remark::Edge {
+            self.edge_remark_cool = EDGE_REMARK_GAP_S;
+        }
+        self.remark = Some(what);
+        self.remark_cool = REMARK_GAP_S;
     }
 
     /// Start a quack burst; the first quack is the caller's to emit. One quack 45% of the time,
@@ -2682,6 +2821,9 @@ impl Brain {
                 self.ball_play_s + BALL_SEARCH_S + BALL_LOST_S
             }
         };
+        if next == State::Wander {
+            self.remark(Remark::Explore, 0.12);
+        }
         tracing::info!(state = ?next, dur_s = self.state_dur, energy = self.energy, "→");
     }
 
@@ -2895,6 +3037,80 @@ mod tests {
             }
             out
         }
+    }
+
+    /// A duck that speaks is the same duck: with the same dice and the same world, every command
+    /// of ten minutes is the one a silent duck gives. And what it says is paced: a greeting
+    /// first, then never two remarks within [`REMARK_GAP_S`], and something now and then.
+    #[test]
+    fn a_duck_that_speaks_walks_as_a_silent_one_and_does_not_chatter() {
+        let mut silent = Bench::new(0x5eed);
+        let mut talker = Bench::new(0x5eed);
+        talker.brain.options.speak = true;
+        let mut said: Vec<(f64, Remark)> = Vec::new();
+        for tick in 0..(10 * 60 * 50) {
+            let quiet = silent.tick(|_| {});
+            let spoken = talker.tick(|_| {});
+            assert_eq!(quiet.remark, None, "a duck with no words said something");
+            assert_eq!(
+                Step {
+                    remark: None,
+                    ..spoken
+                },
+                quiet,
+                "speaking changed what the duck did at tick {tick}"
+            );
+            if let Some(remark) = spoken.remark {
+                said.push((f64::from(tick) * 0.02, remark));
+            }
+        }
+        assert_eq!(
+            said.first().map(|(t, r)| (*t, *r)),
+            Some((0.0, Remark::Hello))
+        );
+        assert_eq!(said.iter().filter(|(_, r)| *r == Remark::Hello).count(), 1);
+        for pair in said.windows(2) {
+            assert!(
+                pair[1].0 - pair[0].0 >= REMARK_GAP_S - 0.03,
+                "{:?} too soon after {:?}",
+                pair[1],
+                pair[0]
+            );
+        }
+        assert!(
+            (4..=50).contains(&said.len()),
+            "ten minutes of duck said {} things: {said:?}",
+            said.len()
+        );
+    }
+
+    /// The edge of a stair is said at once, whatever was said just before, and once: standing
+    /// at the edge it has marked, the duck does not go on about it.
+    #[test]
+    fn the_floor_ending_is_remarked_on_once_and_at_once() {
+        let mut bench = Bench::new(7);
+        bench.brain.options.speak = true;
+        let hello = bench.tick(|_| {});
+        assert_eq!(hello.remark, Some(Remark::Hello));
+        // Walking, with the floor ending inside the stop distance.
+        bench.brain.enter(State::Wander);
+        let mut edges = 0;
+        for _ in 0..(20 * 50) {
+            if bench.brain.state() != State::Wander {
+                bench.brain.enter(State::Wander);
+            }
+            let out = bench.tick(|w| {
+                w.drop_ahead = true;
+                w.obstacle = Some(Obstacle {
+                    ahead_m: 0.05,
+                    away: 1.0,
+                    age_s: 0.0,
+                });
+            });
+            edges += usize::from(out.remark == Some(Remark::Edge));
+            assert_ne!(out.remark, Some(Remark::Blocked));
+        }
+        assert_eq!(edges, 1);
     }
 
     /// Ten minutes at 50 Hz: everything stays in range, and the duck actually does things —
@@ -4665,6 +4881,7 @@ mod tests {
             keen: 0.0,
             pace: 0.0,
             walk_turns: false,
+            speak: false,
         };
         // Dukki's pad speeds, which its brain walks at: faster and slower-turning than the tests'.
         let speeds = (0.5, 1.0);

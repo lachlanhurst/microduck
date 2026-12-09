@@ -25,6 +25,7 @@ mod getup;
 mod map;
 mod obstacle;
 mod plan;
+mod voice;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -182,6 +183,17 @@ struct Args {
     /// `/run/autod` to put it in.
     #[arg(long)]
     status_socket: Option<PathBuf>,
+
+    /// Say things: where the brain has a word for what is happening (the floor ending, being
+    /// lost, a hand on its head), `sayd` is asked for one of that occasion's phrases. While it
+    /// talks `sayd` has the beak, and the quacks wait. For a robot with `sayd`; as shipped the
+    /// duck quacks and has no words.
+    #[arg(long)]
+    speak: bool,
+
+    /// `sayd`'s socket, for `--speak`.
+    #[arg(long, default_value = "/run/sayd/say.sock")]
+    say_socket: PathBuf,
 }
 
 /// The newest status line, for `--status-socket`.
@@ -1034,6 +1046,7 @@ fn drive(
         keen: args.keen,
         pace: args.pace,
         walk_turns: args.walk_turns,
+        speak: args.speak,
     };
     if brain.options != brain::Options::default() {
         tracing::info!(options = ?brain.options, "the brain, as this robot asks for it");
@@ -1050,6 +1063,10 @@ fn drive(
     let mut posing = false;
     let mut idle_reason: Option<&'static str> = None;
     let mut frame: Vec<u8> = Vec::with_capacity(512);
+    // `sayd`, on a robot that speaks.
+    let mut voice = args
+        .speak
+        .then(|| voice::Voice::new(args.say_socket.clone()));
     // The autonomy switch as last seen; `None` before the first state frame.
     let mut was_on: Option<bool> = None;
     // Autonomous soccer was switched on by the brain, so it is the brain's to switch off. A game
@@ -1089,6 +1106,16 @@ fn drive(
             std::thread::sleep(period);
             continue;
         };
+
+        // What `sayd` has said since the last tick. The duck's words come back through its
+        // microphone as its quacks do, for as long as they last.
+        let speaking = voice.as_mut().is_some_and(|voice| {
+            voice.poll(tick);
+            voice.speaking(tick)
+        });
+        if speaking {
+            quiet_until = quiet_until.max(tick + SELF_AUDIO);
+        }
 
         // The microphone's counters move whether or not the brain is listening; keep up with them
         // so a backlog is never delivered as a burst of fresh events later.
@@ -1236,6 +1263,9 @@ fn drive(
                         after_reset,
                     } => {
                         tracing::warn!(seconds, after_reset, "up again");
+                        if let Some(voice) = voice.as_mut() {
+                            voice.remark("got_up", tick);
+                        }
                         brain.reset();
                         Recovery::Idle
                     }
@@ -1265,6 +1295,9 @@ fn drive(
                         });
                         commands.write_all(&line_of(&proto::Request::notify(&ask))?)?;
                         commands.flush()?;
+                        if let Some(voice) = voice.as_mut() {
+                            voice.remark("help", tick);
+                        }
                         Recovery::Idle
                     }
                 }
@@ -1428,9 +1461,13 @@ fn drive(
             head_roll: head[3],
             alpha: (abilities.head_alpha && !step.hands_off).then_some(step.head_alpha),
         }))?;
-        push(&proto::Call::RobotMouth(proto::MouthParams {
-            open: step.mouth,
-        }))?;
+        // While `sayd` talks the beak is its own: two clients sending openings fifty times a
+        // second each would have it chatter between them.
+        if !speaking {
+            push(&proto::Call::RobotMouth(proto::MouthParams {
+                open: step.mouth,
+            }))?;
+        }
         // Body pose works on the velstand gait as well as on a standing network, so it goes out
         // whenever the brain poses, and once more with `active: false` when it stops.
         if step.body_active || posing {
@@ -1442,7 +1479,8 @@ fn drive(
             }))?;
             posing = step.body_active;
         }
-        if let Some(sound) = step.sound {
+        // A quack over a sentence is noise; it is dropped, not kept for later.
+        if let Some(sound) = step.sound.filter(|_| !speaking) {
             quiet_until = tick + SELF_AUDIO;
             push(&proto::Call::RobotSound(proto::SoundParams {
                 tag: match sound {
@@ -1465,6 +1503,9 @@ fn drive(
         commands.write_all(&frame)?;
         commands.flush()?;
 
+        if let (Some(remark), Some(voice)) = (step.remark, voice.as_mut()) {
+            voice.remark(remark.occasion(), tick);
+        }
         if step.ground_pick {
             skill(commands, next_id, "ground_pick")?;
         }
