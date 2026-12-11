@@ -60,6 +60,11 @@ pub enum Remark {
     Tired,
     /// Nothing in particular, standing about.
     Idle,
+    /// Stopping to look around.
+    Survey,
+    /// Nothing in particular, whatever it is doing: it has been quiet too long
+    /// ([`Options::muse_s`]).
+    Musing,
 }
 
 impl Remark {
@@ -77,6 +82,8 @@ impl Remark {
             Remark::Explore => "explore",
             Remark::Tired => "tired",
             Remark::Idle => "idle",
+            Remark::Survey => "survey",
+            Remark::Musing => "musing",
         }
     }
 }
@@ -581,6 +588,15 @@ pub struct Options {
     /// Say things: the brain raises a [`Remark`] where it has a word for what is happening. As
     /// shipped it has none, and quacks.
     pub speak: bool,
+    /// How much it has to say, for a duck that speaks: the chance of each remark is multiplied
+    /// by this and the waits between remarks divided by it. 1 is the brain as written (a remark
+    /// every half minute or so on a walk); 2 has it talk about twice as often.
+    pub talk: f64,
+    /// The longest the duck goes without saying anything, seconds, for a duck that speaks: after
+    /// a silence of this to twice this it says something about nothing in particular
+    /// ([`Remark::Musing`]), whatever it is doing, a nap apart. 0, as shipped: it speaks only
+    /// when there is an occasion.
+    pub muse_s: f64,
 }
 
 impl Default for Options {
@@ -601,6 +617,8 @@ impl Default for Options {
             pace: 0.0,
             walk_turns: false,
             speak: false,
+            talk: 1.0,
+            muse_s: 0.0,
         }
     }
 }
@@ -660,6 +678,9 @@ pub struct Brain {
     edge_remark_cool: f64,
     /// Seconds of standing about until the next idle remark.
     idle_remark_in: f64,
+    /// Seconds of silence left before a musing ([`Options::muse_s`]); `None` until the first
+    /// remark sets it.
+    muse_in: Option<f64>,
     greeted: bool,
     said_tired: bool,
     state: State,
@@ -825,6 +846,7 @@ impl Brain {
             remark_cool: 0.0,
             edge_remark_cool: 0.0,
             idle_remark_in,
+            muse_in: None,
             greeted: false,
             said_tired: false,
             state: State::Chill,
@@ -1161,10 +1183,22 @@ impl Brain {
             self.said_tired = true;
             self.remark(Remark::Tired, 1.0);
         }
+        if self.options.speak && self.options.muse_s > 0.0 && self.state != State::Nap {
+            let left = self.muse_in.map_or(0.0, |left| left - dt);
+            self.muse_in = Some(left);
+            if left <= 0.0 {
+                // Said, and the wait drawn afresh in `remark`; or not, and asked again shortly.
+                self.remark(Remark::Musing, 1.0);
+                if self.muse_in.is_some_and(|left| left <= 0.0) {
+                    self.muse_in = Some(1.0);
+                }
+            }
+        }
         if matches!(self.state, State::Chill | State::LookAround) {
             self.idle_remark_in -= dt;
             if self.idle_remark_in <= 0.0 {
-                self.idle_remark_in = self.say_rng.range(IDLE_REMARK_S.0, IDLE_REMARK_S.1);
+                self.idle_remark_in =
+                    self.say_rng.range(IDLE_REMARK_S.0, IDLE_REMARK_S.1) / self.talk();
                 self.remark(Remark::Idle, 1.0);
             }
         }
@@ -2647,6 +2681,7 @@ impl Brain {
         } else {
             self.remark_cool
         };
+        let chance = chance * self.talk();
         if cool > 0.0 || (chance < 1.0 && !self.say_rng.chance(chance)) {
             return;
         }
@@ -2654,7 +2689,34 @@ impl Brain {
             self.edge_remark_cool = EDGE_REMARK_GAP_S;
         }
         self.remark = Some(what);
-        self.remark_cool = REMARK_GAP_S;
+        self.remark_cool = REMARK_GAP_S / self.talk();
+        self.quiet_from_now();
+    }
+
+    /// Something was just said: the silence a musing waits out starts again.
+    fn quiet_from_now(&mut self) {
+        let muse = self.options.muse_s;
+        if muse > 0.0 {
+            self.muse_in = Some(self.say_rng.range(muse, 2.0 * muse));
+        }
+    }
+
+    /// The duck said something the brain did not raise (what its camera saw): the brain's own
+    /// remarks keep their distance from it as from one another.
+    pub fn spoke(&mut self) {
+        if self.options.speak {
+            self.remark_cool = self.remark_cool.max(REMARK_GAP_S / self.talk());
+            self.quiet_from_now();
+        }
+    }
+
+    /// [`Options::talk`], kept to what makes sense: a tenth as talkative to ten times.
+    fn talk(&self) -> f64 {
+        if self.options.talk.is_finite() {
+            self.options.talk.clamp(0.1, 10.0)
+        } else {
+            1.0
+        }
     }
 
     /// Start a quack burst; the first quack is the caller's to emit. One quack 45% of the time,
@@ -2713,6 +2775,7 @@ impl Brain {
         if next == State::Survey {
             self.surveyed_at = Some(self.last_pose);
             self.surveyed_clock = self.clock;
+            self.remark(Remark::Survey, 0.2);
         }
         self.state = next;
         self.t_state = 0.0;
@@ -3081,6 +3144,76 @@ mod tests {
             (4..=50).contains(&said.len()),
             "ten minutes of duck said {} things: {said:?}",
             said.len()
+        );
+    }
+
+    /// A talkative duck ([`Options::talk`]) is still the same duck on its feet: it says more,
+    /// its remarks closer together by as much, and walks the silent duck's course.
+    #[test]
+    fn a_talkative_duck_says_more_and_walks_the_same() {
+        let count = |talk: f64| {
+            let mut silent = Bench::new(0x5eed);
+            let mut talker = Bench::new(0x5eed);
+            talker.brain.options.speak = true;
+            talker.brain.options.talk = talk;
+            let mut said: Vec<f64> = Vec::new();
+            for tick in 0..(10 * 60 * 50) {
+                let quiet = silent.tick(|_| {});
+                let spoken = talker.tick(|_| {});
+                assert_eq!(
+                    Step {
+                        remark: None,
+                        ..spoken
+                    },
+                    quiet,
+                    "talking changed what the duck did at tick {tick}"
+                );
+                if spoken.remark.is_some() {
+                    said.push(f64::from(tick) * 0.02);
+                }
+            }
+            for pair in said.windows(2) {
+                assert!(
+                    pair[1] - pair[0] >= REMARK_GAP_S / talk - 0.03,
+                    "at talk {talk}: {} too soon after {}",
+                    pair[1],
+                    pair[0]
+                );
+            }
+            said.len()
+        };
+        let (as_written, talkative) = (count(1.0), count(3.0));
+        // And one that muses is never quiet for longer than twice its wait, awake.
+        let mut silent = Bench::new(0x5eed);
+        let mut muser = Bench::new(0x5eed);
+        muser.brain.options.speak = true;
+        muser.brain.options.nap = false;
+        silent.brain.options.nap = false;
+        muser.brain.options.muse_s = 15.0;
+        let (mut last, mut longest, mut musings) = (0.0, 0.0f64, 0);
+        for tick in 0..(10 * 60 * 50) {
+            let quiet = silent.tick(|_| {});
+            let spoken = muser.tick(|_| {});
+            assert_eq!(
+                Step {
+                    remark: None,
+                    ..spoken
+                },
+                quiet,
+                "musing changed what the duck did at tick {tick}"
+            );
+            if let Some(remark) = spoken.remark {
+                let t = f64::from(tick) * 0.02;
+                longest = longest.max(t - last);
+                last = t;
+                musings += usize::from(remark == Remark::Musing);
+            }
+        }
+        assert!(longest <= 30.1, "quiet for {longest} s");
+        assert!(musings >= 5, "{musings} musings in ten minutes");
+        assert!(
+            talkative >= as_written * 3 / 2,
+            "at talk 3 the duck said {talkative} things, at 1 {as_written}"
         );
     }
 
@@ -4882,6 +5015,8 @@ mod tests {
             pace: 0.0,
             walk_turns: false,
             speak: false,
+            talk: 1.0,
+            muse_s: 0.0,
         };
         // Dukki's pad speeds, which its brain walks at: faster and slower-turning than the tests'.
         let speeds = (0.5, 1.0);

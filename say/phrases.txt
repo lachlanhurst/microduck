@@ -1,69 +1,320 @@
 # What Dukki says, and when. One phrase a line: `occasion: what to say`.
 #
-# Several lines for one occasion are so many ways of saying it; one is picked each time, not
-# the one said last. `{thing}` stands for what the occasion is about, given by whoever raises
-# it. Installed as /etc/robot/phrases.txt, read by sayd when it starts (systemctl restart
-# sayd after an edit). A phrase with nothing to fill in is made into sound once, ahead of
-# time, and kept in /var/cache/sayd; try one with `sayd remark edge` or `sayd say "..."`.
+# Several lines for one occasion are so many ways of saying it. Each is said once before any
+# is said again, so the more ways there are the less the duck repeats itself.
+#
+# `[this|that]` is a choice, and the line stands for every way of choosing: `[Hi|Hey]
+# [dog|puppy].` is four phrases. A choice may be empty: `[Oh. |]Hello.` At most 64 phrases a
+# line. Every phrase is a sentence the robot has to make, about five seconds each, once: a
+# file of 300 takes it half an hour the first time, in the background.
+#
+# `{thing}` stands for what the occasion is about, given by whoever raises it, and `{a thing}`
+# for the same with its article ("a dog", "an umbrella"). A phrase with nothing to fill in is
+# made into sound ahead of time and kept in /var/cache/sayd; one with a `{thing}` is made the
+# first time it is wanted, which is usually too late to say it that time.
+#
+# Installed as /etc/robot/phrases.txt, read by sayd when it starts (systemctl restart sayd
+# after an edit). Try one with `sayd remark edge`, `sayd remark saw thing=dog` or
+# `sayd say "..."`.
 #
 # The occasions autod's brain raises (autod --speak): hello, edge, boxed_in, blocked, lost,
-# found, voice, petted, explore, tired, idle, and from its watch over a fall: got_up, help.
+# found, voice, petted, explore, survey, tired, idle, musing (quiet too long, autod --muse-s),
+# and from its watch over a fall: got_up, help.
+# What the camera names (autod --see) is raised as `saw` with the thing; see the end.
 
 # Switched on, and up.
-hello: Hello! I'm Dukki.
+hello: [Hello|Hi|G'day]! I'm Dukki.
 hello: Right. Let's have a look around.
 hello: Good to be up.
+hello: [Okay|Right]. Where shall we go?
+hello: Dukki is awake.
 
 # The floor ends ahead.
 edge: Whoa. That is a long way down.
 edge: Nope. Not going down there.
 edge: Stairs. I don't do stairs.
+edge: [Whoa|Yikes]. The floor stops here.
+edge: Ducks don't bounce.
+edge: I'll stay up here, thanks.
 
 # Stopped three times running.
 boxed_in: Hmm. I'm a bit stuck.
 boxed_in: Excuse me. Coming through.
 boxed_in: Who put all this here?
+boxed_in: [Hmm|Well]. This is a tight spot.
+boxed_in: Bit of a squeeze in here.
+boxed_in: Anyone know the way out?
 
 # Something in the way ended a walk.
 blocked: Oops. Something's in the way.
 blocked: Not that way, then.
+blocked: [Oops|Whoops|Oh]. [Wall|Dead end|No way through].
+blocked: Okay. Plan B.
+blocked: I'll go around.
+blocked: Hello, obstacle.
+blocked: That wasn't there before.
+blocked: [Beep beep|Excuse me]. Duck coming through.
+blocked: Fine. I'll find another way.
 
 # The map has lost where it is, and found it again.
 lost: Where am I?
 lost: Hang on. I don't know this place.
+lost: [Um|Hmm]. This doesn't look familiar.
+lost: I think I'm lost.
+lost: Has someone moved the house?
 found: Oh. I know where I am.
 found: There we go. Found myself.
+found: Aha. Back on the map.
+found: [Oh|Ah], this place. I remember.
 
 # After a fall: up again, or not.
 got_up: Ouch.
 got_up: I'm okay!
 got_up: Well. That was embarrassing.
+got_up: [Oof|Whoops]. I meant to do that.
+got_up: Nobody saw that, right?
+got_up: Gravity wins again.
 help: A little help, please?
+help: I've fallen and I can't get up.
+help: [Hello|Excuse me]? Could someone pick me up?
 
 # Somebody spoke, or a hand on its head.
 voice: Hello?
 voice: Yes?
 voice: Did somebody say something?
+voice: [What|Pardon]?
+voice: I'm listening.
+voice: Who said that?
 petted: Oh, that's nice.
 petted: I like that.
+petted: [Ooh|Aah]. A bit to the left.
+petted: More, please.
+petted: That tickles.
 
 # Setting off.
 explore: I wonder what's over there.
 explore: Let's go this way.
 explore: Off we go.
+explore: [Right|Okay|Come on]. [Onwards|This way|Let's explore].
+explore: Adventure time.
+explore: Waddle, waddle.
+explore: What's around the corner?
+explore: I haven't been over there yet.
+explore: Left foot. Right foot.
 
 # Running low.
 tired: I'm getting tired.
 tired: Phew. That's a lot of walking.
+tired: My feet hurt.
+tired: [Phew|Oof]. I need a sit down.
+tired: Is it nap time yet?
+tired: Running low on quack.
 
 # Standing about.
 idle: I like it here.
 idle: Nice day for a walk.
 idle: Quack. I mean, hello.
 idle: What shall we do next?
+idle: [La la la|Dum de dum].
+idle: Just having a think.
+idle: I'm a duck. A robot duck.
+idle: Anyone want to play?
+idle: It's quiet. Too quiet.
+idle: [Hmm|So]. What now?
 
-# For the camera, when it can tell what it is looking at.
-saw: Look, a {thing}!
-saw: Oh. A {thing}.
+# Stopping to look around.
+survey: [Let me|Let's] have a look.
+survey: What's around here?
+survey: Looking left. Looking right.
+survey: [Hmm|Now]. Where to next?
+survey: Mapping, mapping.
+survey: Scanning. Beep boop.
+survey: Hold on. Getting my bearings.
+survey: Anything interesting?
+survey: What have we here?
+
+# Nothing in particular: it has been quiet too long, whatever it is doing.
+musing: [La la la|Dum de dum|Doo be doo].
+musing: Waddle, waddle, waddle.
+musing: Nice floor.
+musing: [I wonder|Hmm. I wonder] what's for dinner.
+musing: Quack.
+musing: Quack quack. That's duck for hello.
+musing: Just a duck, out for a walk.
+musing: Is anyone else hungry?
+musing: This is fun.
+musing: I should get out more.
+musing: Do I hear a fridge?
+musing: [Lovely|Nice] day for it.
+musing: One day I'll learn to swim.
+musing: Somebody should vacuum down here.
+musing: I've got a good feeling about today.
+musing: Are we there yet?
+musing: Everything is so tall.
+musing: Busy, busy, busy.
+musing: I wonder what's up on the table.
+musing: Does anyone have any bread?
+musing: Small steps. Big plans.
+musing: I think I'm getting good at this.
+musing: Who needs wings anyway?
+musing: Still here. Still a duck.
+
+# For the camera, when it can tell what it is looking at (autod --see raises `saw` with the
+# thing's name, as the detector spells it: dog, potted plant, sports ball).
+#
+# A thing with lines of its own, `saw_<thing>` with _ for a space, is spoken to in those. A
+# thing with none gets one of the `saw` lines with its name in it. Every thing the detector
+# is switched on for ([things_detector] classes in robotd.toml) has lines of its own here, so
+# that all of them are made ahead of time; give a class you add some too.
+
+saw_person: [Hi|Hello|Hey]!
+saw_person: [Hi|Hey] [dude|there|you|friend].
+saw_person: Oh, hi. I see you.
+saw_person: Hey. What are you up to?
+saw_person: There you are.
+saw_person: [Look|Ooh], a human.
+saw_person: Hello, tall person.
+saw_person: Peekaboo.
+saw_person: Nice [shoes|socks|legs].
+saw_person: Want to go for a walk?
+saw_person: Are you following me?
+
+saw_dog: [Hi|Hello|Hey] [dog|puppy|doggo].
+saw_dog: Woof!
+saw_dog: Woof woof. Did I say that right?
+saw_dog: Who's a good dog?
+saw_dog: Please don't chew me.
+saw_dog: [I'm not a toy|I'm not a snack], dog.
+saw_dog: Nice tail.
+saw_dog: Want to race?
+saw_dog: Sit. Stay. Good dog.
+
+saw_cat: [Hi|Hello|Hey] [cat|kitty|puss].
+saw_cat: Meow.
+saw_cat: Meow meow. I speak cat.
+saw_cat: Here, puss puss.
+saw_cat: Please don't pounce on me.
+saw_cat: Nice whiskers.
+saw_cat: I'm a duck, not a mouse.
+saw_cat: Truce?
+
+saw_potted_plant: [Nice|Lovely|Pretty] plant.
+saw_potted_plant: [Hello|Hi], plant.
+saw_potted_plant: Needs watering.
+saw_potted_plant: Has anyone watered this?
+saw_potted_plant: Very green. Well done.
+saw_potted_plant: Is that plant real?
+saw_potted_plant: Look at all those leaves.
+saw_potted_plant: A plant. I won't eat it.
+saw_potted_plant: Grow, little plant. Grow.
+
+saw_chair: [Nice|Comfy] chair.
+saw_chair: A chair. Too tall for me.
+saw_chair: [Look|Oh], a chair.
+saw_chair: So many chair legs.
+saw_chair: Is this seat taken?
+
+saw_couch: That couch looks comfy.
+saw_couch: Big couch. Little duck.
+saw_couch: [Look|Ooh], a couch.
+saw_couch: Room on the couch for a duck?
+saw_couch: Couch time?
+
+saw_bed: A bed. I could do with a nap.
+saw_bed: [Look|Ooh], a bed.
+saw_bed: Bedtime already?
+saw_bed: That looks cosy.
+saw_bed: No jumping on the bed.
+
+saw_dining_table: [Look|Oh], a table.
+saw_dining_table: What's for dinner?
+saw_dining_table: Is it dinner time?
+saw_dining_table: I can walk right under that.
+saw_dining_table: Any crumbs down here?
+
+saw_tv: Ooh. What's on the telly?
+saw_tv: Can we watch a duck show?
+saw_tv: [Look|Ooh], a telly.
+saw_tv: Is the cricket on?
+saw_tv: Too much screen time.
+
+saw_laptop: Somebody's working hard.
+saw_laptop: [Look|Ooh], a laptop.
+saw_laptop: Is that my cousin?
+saw_laptop: Are you writing my code?
+saw_laptop: Don't forget to save.
+
+saw_book: A book. I can't read.
+saw_book: [Look|Oh], a book.
+saw_book: Read me a story?
+saw_book: Is it about ducks?
+
+saw_bottle: I'm thirsty.
+saw_bottle: [Look|Oh], a bottle.
+saw_bottle: Is that water?
+saw_bottle: Message in a bottle?
+
+saw_cup: Is that cup for me?
+saw_cup: [Look|Oh], a cup.
+saw_cup: Cup of tea?
+saw_cup: Don't spill it.
+
+saw_backpack: [Look|Oh], a backpack.
+saw_backpack: Going somewhere?
+saw_backpack: Any snacks in that bag?
+saw_backpack: Can I ride in the backpack?
+
+saw_handbag: [Look|Oh], a handbag.
+saw_handbag: Nice bag.
+saw_handbag: Any snacks in there?
+
+saw_suitcase: [Look|Oh], a suitcase.
+saw_suitcase: Going on holiday?
+saw_suitcase: Take me with you.
+saw_suitcase: Did you pack a duck?
+
+saw_sports_ball: A ball! Kick it!
+saw_sports_ball: Ball!
+saw_sports_ball: [Look|Ooh], a ball!
+saw_sports_ball: Pass it here.
+saw_sports_ball: Goal!
+saw_sports_ball: Can I play?
+
+saw_teddy_bear: Hello, teddy.
+saw_teddy_bear: [Look|Aw], a teddy bear.
+saw_teddy_bear: Nice bear.
+saw_teddy_bear: Teddy doesn't say much.
+
+saw_vase: [Look|Oh], a vase.
+saw_vase: Careful. Don't knock it.
+saw_vase: Fancy.
+saw_vase: I won't touch it. Promise.
+
+saw_clock: Is that the time?
+saw_clock: [Look|Oh], a clock.
+saw_clock: Tick tock.
+saw_clock: What time is it?
+
+saw_bicycle: [Look|Ooh], a bike.
+saw_bicycle: Nice bike.
+saw_bicycle: Can ducks ride bikes?
+saw_bicycle: Two wheels. I have two feet.
+
+saw_bird: A bird! Hello, cousin.
+saw_bird: [Look|Ooh], a bird.
+saw_bird: Tweet tweet.
+saw_bird: Quack. That's bird for hello.
+
+saw_umbrella: An umbrella. Is it raining?
+saw_umbrella: [Look|Oh], an umbrella.
+saw_umbrella: Nice weather for ducks.
+
+# Any other thing, by its name.
+saw: [Look|Ooh|Oh], {a thing}!
+saw: I can see {a thing}.
+saw: Is that {a thing}?
+saw: Hello, {thing}.
+
+# Nothing raises these yet.
 going_to: I'm going to see the {thing}.
 like: I like that {thing}.

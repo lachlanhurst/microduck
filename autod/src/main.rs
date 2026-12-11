@@ -25,6 +25,7 @@ mod getup;
 mod map;
 mod obstacle;
 mod plan;
+mod sight;
 mod voice;
 
 use std::io::{BufRead, BufReader, Write};
@@ -194,6 +195,50 @@ struct Args {
     /// `sayd`'s socket, for `--speak`.
     #[arg(long, default_value = "/run/sayd/say.sock")]
     say_socket: PathBuf,
+
+    /// How much the duck has to say (`--speak`): the chance of each of the brain's remarks is
+    /// multiplied by this and the waits between them divided by it. 1 is the brain as written.
+    #[arg(long, default_value_t = 1.0)]
+    talk: f64,
+
+    /// The longest the duck goes without a word, seconds (`--speak`): after a silence of this
+    /// to twice this it says something about nothing in particular (the `musing` phrases).
+    /// 0: it speaks only when there is an occasion.
+    #[arg(long, default_value_t = 0.0)]
+    muse_s: f64,
+
+    /// Say what the camera sees: `mediad` is asked to look with its `things` detector, and a
+    /// thing found in two looks running gets a word (`sayd`'s `saw` phrases, a dog's own where
+    /// the phrase file has them). Needs `--speak`, and a robot whose `mediad` runs the `things`
+    /// detector; where it does not, the duck sees nothing and says so once in the journal.
+    #[arg(long, requires = "speak")]
+    see: bool,
+
+    /// `mediad`'s socket, for `--see`.
+    #[arg(long, default_value = "/run/mediad/media.sock")]
+    media_socket: PathBuf,
+
+    /// Looks a second asked of `mediad` (`--see`).
+    #[arg(long, default_value_t = sight::Options::default().hz)]
+    see_hz: f64,
+
+    /// Looks running a thing must be found in before it is spoken of (`--see`). 1 speaks of
+    /// whatever one look finds, the things that are not there with it.
+    #[arg(long, default_value_t = sight::Options::default().looks)]
+    see_looks: u32,
+
+    /// The least score a finding needs before it is spoken of (`--see`).
+    #[arg(long, default_value_t = sight::Options::default().min_score)]
+    see_score: f32,
+
+    /// The least time before the same thing is spoken of again, seconds (`--see`).
+    #[arg(long, default_value_t = sight::Options::default().again_s)]
+    see_again_s: f64,
+
+    /// The least time between two remarks on what is seen, and after any other remark, seconds
+    /// (`--see`).
+    #[arg(long, default_value_t = sight::Options::default().gap_s)]
+    see_gap_s: f64,
 }
 
 /// The newest status line, for `--status-socket`.
@@ -1047,6 +1092,8 @@ fn drive(
         pace: args.pace,
         walk_turns: args.walk_turns,
         speak: args.speak,
+        talk: args.talk,
+        muse_s: args.muse_s.max(0.0),
     };
     if brain.options != brain::Options::default() {
         tracing::info!(options = ?brain.options, "the brain, as this robot asks for it");
@@ -1067,6 +1114,19 @@ fn drive(
     let mut voice = args
         .speak
         .then(|| voice::Voice::new(args.say_socket.clone()));
+    // `mediad`'s detector, on a robot that says what it sees.
+    let mut sight = args.see.then(|| {
+        sight::Sight::new(
+            args.media_socket.clone(),
+            sight::Options {
+                hz: args.see_hz,
+                looks: args.see_looks,
+                min_score: args.see_score,
+                again_s: args.see_again_s,
+                gap_s: args.see_gap_s,
+            },
+        )
+    });
     // The autonomy switch as last seen; `None` before the first state frame.
     let mut was_on: Option<bool> = None;
     // Autonomous soccer was switched on by the brain, so it is the brain's to switch off. A game
@@ -1115,6 +1175,14 @@ fn drive(
         });
         if speaking {
             quiet_until = quiet_until.max(tick + SELF_AUDIO);
+        }
+        // What `mediad` has seen since the last tick. Read every tick, the pad's and the
+        // get-up's included, so its looks never pile up in the socket.
+        if let Some(sight) = sight.as_mut() {
+            sight.poll(tick);
+            if speaking {
+                sight.spoke(tick);
+            }
         }
 
         // The microphone's counters move whether or not the brain is listening; keep up with them
@@ -1505,6 +1573,14 @@ fn drive(
 
         if let (Some(remark), Some(voice)) = (step.remark, voice.as_mut()) {
             voice.remark(remark.occasion(), tick);
+        } else if !speaking
+            && let (Some(sight), Some(voice)) = (sight.as_mut(), voice.as_mut())
+            && let Some(thing) = sight.notice(tick)
+        {
+            // The brain had nothing to say this tick and nothing is being said: a word for
+            // what the camera sees.
+            voice.remark_about("saw", Some(&thing), tick);
+            brain.spoke();
         }
         if step.ground_pick {
             skill(commands, next_id, "ground_pick")?;

@@ -72,23 +72,34 @@ impl Voice {
 
     /// Ask for one of `occasion`'s phrases. Whether it is said is `sayd`'s to decide.
     pub fn remark(&mut self, occasion: &str, now: Instant) {
+        self.remark_about(occasion, None, now);
+    }
+
+    /// Ask for one of `occasion`'s phrases about `thing` (the dog the camera sees): `sayd` picks
+    /// from the thing's own phrases where it has some, and puts its name into a general one
+    /// where it has none.
+    pub fn remark_about(&mut self, occasion: &str, thing: Option<&str>, now: Instant) {
         let id = self.next_id;
         self.next_id += 1;
         let Some(stream) = self.connect(now) else {
             return;
         };
+        let mut params = serde_json::json!({ "occasion": occasion });
+        if let Some(thing) = thing {
+            params["with"] = serde_json::json!({ "thing": thing });
+        }
         let line = format!(
             "{}\n",
             serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": id,
                 "method": "say.remark",
-                "params": { "occasion": occasion },
+                "params": params,
             })
         );
         match stream.write_all(line.as_bytes()) {
             Ok(()) => {
-                tracing::info!(occasion, "a word to say");
+                tracing::info!(occasion, thing, "a word to say");
                 self.until = Some(now + PENDING);
             }
             Err(e) => {
@@ -213,6 +224,20 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         voice.poll(t2);
         assert!(!voice.speaking(t2 + Duration::from_millis(400)));
+    }
+
+    #[test]
+    fn a_remark_about_a_thing_names_it() {
+        let path = socket("about");
+        let listener = UnixListener::bind(&path).unwrap();
+        let mut voice = Voice::new(path);
+        voice.remark_about("saw", Some("potted plant"), Instant::now());
+        let (sayd, _) = listener.accept().unwrap();
+        let mut asked = String::new();
+        BufReader::new(sayd).read_line(&mut asked).unwrap();
+        let asked: serde_json::Value = serde_json::from_str(&asked).unwrap();
+        assert_eq!(asked["params"]["occasion"], "saw");
+        assert_eq!(asked["params"]["with"]["thing"], "potted plant");
     }
 
     #[test]

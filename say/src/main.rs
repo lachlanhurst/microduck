@@ -31,7 +31,7 @@
 //! `sayd say "Hello"`, `sayd remark edge` and `sayd status` are a client for the same socket;
 //! `sayd make` makes a sentence in this process, with no daemon, and times it.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -234,8 +234,8 @@ struct Shared {
     /// Why the network cannot be used, once that is known.
     broken: Mutex<Option<String>>,
     clients: Mutex<Vec<(u64, Arc<Mutex<UnixStream>>)>>,
-    /// Which way of saying each occasion was used last, so the next is another.
-    last: Mutex<HashMap<String, usize>>,
+    /// Which ways of saying each occasion have had their turn, so the next is another.
+    turns: Mutex<phrases::Turns>,
     dice: Mutex<u64>,
     counts: Counts,
 }
@@ -294,7 +294,10 @@ impl Shared {
 
     /// One of an occasion's phrases, not the one said last time if there is another.
     fn remark(&self, p: &RemarkParams) -> Result<Asked, proto::Error> {
-        let ways = self.phrases.of(&p.occasion);
+        // A thing with lines of its own is spoken to in them (`saw_dog`); see `Phrases::about`.
+        let (occasion, ways) = self
+            .phrases
+            .about(&p.occasion, p.with.get("thing").map(String::as_str));
         if ways.is_empty() {
             return Err(invalid(format!(
                 "no phrases for {:?} in {}",
@@ -302,15 +305,23 @@ impl Shared {
                 self.args.phrases.display()
             )));
         }
-        let mut last = self.last.lock().unwrap();
-        let mut pick = self.roll(ways.len());
-        if ways.len() > 1 && last.get(&p.occasion) == Some(&pick) {
-            pick = (pick + 1 + self.roll(ways.len() - 1)) % ways.len();
-        }
+        // One that has not had its turn this round, and of those one that is already made if
+        // any is: a robot still making a long phrases file says what it has.
+        let mut turns = self.turns.lock().unwrap();
+        let waiting = turns.waiting(&occasion, ways.len());
+        let made: Vec<usize> = waiting
+            .iter()
+            .copied()
+            .filter(|way| {
+                phrases::fill(&ways[*way], &p.with).is_ok_and(|text| self.wav(&text).exists())
+            })
+            .collect();
+        let pool = if made.is_empty() { &waiting } else { &made };
+        let pick = pool[self.roll(pool.len())];
         let text = phrases::fill(&ways[pick], &p.with).map_err(|e| invalid(e.to_string()))?;
         let asked = self.ask(&text, p.within_s)?;
         if asked.state != "busy" {
-            last.insert(p.occasion.clone(), pick);
+            turns.said(&occasion, pick);
         }
         Ok(asked)
     }
@@ -804,7 +815,7 @@ fn serve(args: Args) -> Result<()> {
         loaded: AtomicBool::new(false),
         broken: Mutex::default(),
         clients: Mutex::default(),
-        last: Mutex::default(),
+        turns: Mutex::default(),
         dice: Mutex::new(seed),
         counts: Counts::default(),
     });
