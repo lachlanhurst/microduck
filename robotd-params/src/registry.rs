@@ -514,6 +514,32 @@ pub const REGISTRY: &[Entry] = &[
         Kind::OptionalFloat,
         "Confidence a detection needs; unset = the model's own",
     ),
+    // ── [things_detector] ──────────────────────────────────────────────────────
+    feature(
+        "things_detector.enabled",
+        Kind::Bool,
+        "Look for people, pets and household things all the time (mediad; needs a restart)",
+    ),
+    entry(
+        "things_detector.model",
+        Kind::OptionalPath,
+        "Model to run; unset = the installed set, .rknn on the NPU before .onnx on the CPU",
+    ),
+    entry(
+        "things_detector.hz",
+        Kind::OptionalFloat,
+        "Overlay looks per second; unset = 2, a thermal limit — flat out cooks the board",
+    ),
+    entry(
+        "things_detector.threshold",
+        Kind::OptionalFloat,
+        "Confidence a detection needs; unset = the model's own",
+    ),
+    entry(
+        "things_detector.classes",
+        Kind::Text,
+        "Classes to report, comma-separated (person, cat, dog, …); empty = all the model has",
+    ),
     // ── [chorale] ────────────────────────────────────────────────────────────
     feature(
         "chorale.accept",
@@ -1873,6 +1899,7 @@ mod tests {
                 "safety.limp_fall",
                 "duck_detector.enabled",
                 "person_detector.enabled",
+                "things_detector.enabled",
                 "chorale.accept",
                 "idle.enabled",
                 "pickup.enabled",

@@ -707,12 +707,18 @@ impl Server {
                 let Some(kind) = robotd_params::detector_kind(params.detector.as_deref()) else {
                     return Response::err(Some(id), unknown_detector(params.detector.as_deref()));
                 };
+                if let Some(error) = not_on_the_hub(kind) {
+                    return Response::err(Some(id), error);
+                }
                 Response::ok(Some(id), &crate::policy::check_or(&kind.root(), Some(kind.repo)).await)
             }
             Call::DetectorInstall(params) => {
                 let Some(kind) = robotd_params::detector_kind(params.detector.as_deref()) else {
                     return Response::err(Some(id), unknown_detector(params.detector.as_deref()));
                 };
+                if let Some(error) = not_on_the_hub(kind) {
+                    return Response::err(Some(id), error);
+                }
                 let engine = match self.engine.try_lock() {
                     Ok(engine) => engine,
                     Err(_) => {
@@ -1290,6 +1296,22 @@ async fn write_line<T: serde::Serialize>(
     line.push(b'\n');
     out.write_all(&line).await?;
     out.flush().await
+}
+
+/// A `detector.*` for a detector whose row names no Hub repo: its model is built and installed by
+/// hand (the `things` detector, by the dukki repository's scripts), so there is nothing here to
+/// check or fetch — said, rather than a network error about a repo with no name.
+fn not_on_the_hub(kind: &robotd_params::DetectorKind) -> Option<proto::Error> {
+    kind.repo.is_empty().then(|| {
+        proto::Error::new(
+            proto::code::INVALID_PARAMS,
+            format!(
+                "the {} detector's model is not on the Hub: it is installed by hand into {}",
+                kind.name,
+                kind.dir().display()
+            ),
+        )
+    })
 }
 
 /// A `detector.*` naming a detector this build does not have: an unknown parameter value, which is

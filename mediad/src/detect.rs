@@ -1,4 +1,4 @@
-//! Running the neural detectors — ducks, people — on the frames already on the tee.
+//! Running the neural detectors — ducks, people, things — on the frames already on the tee.
 //!
 //! Two ways in, one model runtime:
 //!
@@ -28,18 +28,98 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use duck_detect::{Detection, decode};
+use duck_detect::{Detection, class_rows, decode_classes};
 use duck_ipc_proto as proto;
 use tokio::sync::broadcast;
 use uyvy::{Turn, letterbox_from_uyvy};
 
 use crate::pipeline::Frames;
 
+/// What a model's class rows are called, and which of them are read.
+///
+/// The duck's model and the person's have one class and their boxes carry the detector's name.
+/// The things detector's has COCO's 80, each box is labelled with the class it found, and
+/// `[things_detector] classes` chooses which are read at all.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Classes {
+    /// The class rows' names, in the model's order: [`robotd_params::DetectorKind::classes`].
+    /// Empty for a one-class model.
+    pub names: &'static [&'static str],
+    /// One flag per class row; `None` reads them all.
+    pub wanted: Option<Arc<[bool]>>,
+}
+
+impl Classes {
+    /// A detector's classes as its table row names them and its section chooses among them. A
+    /// name in the section that the model does not have is warned about here, once, at start: it
+    /// is otherwise a thing the robot never sees, with nothing to say why.
+    pub fn of(kind: &'static robotd_params::DetectorKind, params: &robotd_params::Params) -> Self {
+        let (wanted, unknown) = kind.wanted(params.detector_classes(kind.name));
+        if !unknown.is_empty() {
+            tracing::warn!(
+                detector = kind.name,
+                unknown = ?unknown,
+                "[{}_detector] classes names classes this model does not have; they are ignored",
+                kind.name
+            );
+        }
+        Self {
+            names: kind.classes,
+            wanted: wanted.map(Into::into),
+        }
+    }
+
+    fn rows(&self) -> usize {
+        self.names.len().max(1)
+    }
+
+    /// The label on a box: its class's name, or the detector's own for a one-class model.
+    pub fn label(&self, detector: &'static str, class: usize) -> &'static str {
+        self.names.get(class).copied().unwrap_or(detector)
+    }
+
+    /// The head, decoded — after checking it is the head these names belong to. A model with
+    /// another number of class rows read with these names would label a chair a cat with every
+    /// appearance of working, so it is refused instead.
+    fn read(
+        &self,
+        detector: &str,
+        raw: &[f32],
+        size: usize,
+        fit: uyvy::Letterbox,
+        threshold: f32,
+    ) -> Result<Vec<Detection>> {
+        let rows = class_rows(raw.len(), size);
+        anyhow::ensure!(
+            rows == Some(self.rows()),
+            "the {detector} model's output is {} values, {} for a {size} px input; the {detector} \
+             detector reads {} class row(s) — this is some other model",
+            raw.len(),
+            match rows {
+                Some(rows) => format!("{rows} class row(s)"),
+                None => "not a detector's head".to_owned(),
+            },
+            self.rows()
+        );
+        Ok(decode_classes(
+            raw,
+            self.rows(),
+            self.wanted.as_deref(),
+            fit,
+            threshold,
+            0.5,
+        ))
+    }
+}
+
 /// What one look found, and what it cost.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sighting {
-    /// Which detector looked: `duck`, `person`.
+    /// Which detector looked: `duck`, `person`, `things`.
     pub label: &'static str,
+    /// What its class rows are called — see [`Classes::names`]. Each box's label is its class's
+    /// name, or `label` when this is empty.
+    pub names: &'static [&'static str],
     /// The frame the boxes are in, so a consumer can scale them to whatever it is drawing on.
     pub width: u32,
     pub height: u32,
@@ -130,6 +210,7 @@ impl Backend {
 /// no reason for a robot to stop being able to see the next one.
 pub fn spawn_first(
     label: &'static str,
+    classes: Classes,
     models: &[std::path::PathBuf],
     frames: Frames,
     hz: f64,
@@ -138,7 +219,15 @@ pub fn spawn_first(
 ) -> Result<Detector> {
     let mut refused = Vec::new();
     for model in models {
-        match spawn(label, model, frames.clone(), hz, threshold, turn) {
+        match spawn(
+            label,
+            classes.clone(),
+            model,
+            frames.clone(),
+            hz,
+            threshold,
+            turn,
+        ) {
             Ok(detector) => return Ok(detector),
             Err(error) => {
                 // Said at `warn` rather than swallowed: falling back to the CPU is a decision worth
@@ -164,6 +253,7 @@ pub fn spawn_first(
 /// Start looking with one specific model.
 pub fn spawn(
     label: &'static str,
+    classes: Classes,
     model: &Path,
     frames: Frames,
     hz: f64,
@@ -270,9 +360,11 @@ pub fn spawn(
                     turn,
                     &mut square,
                 );
-                match backend.infer(&square, &mut raw) {
-                    Ok(()) => {
-                        let found = decode(&raw, fit, threshold, 0.5);
+                match backend
+                    .infer(&square, &mut raw)
+                    .and_then(|()| classes.read(label, &raw, width, fit, threshold))
+                {
+                    Ok(found) => {
                         looks.fetch_add(1, Ordering::Relaxed);
                         if !found.is_empty() {
                             seen.fetch_add(1, Ordering::Relaxed);
@@ -287,6 +379,7 @@ pub fn spawn(
                         took_ms = started.elapsed().as_secs_f64() * 1e3;
                         let _ = sightings.send(Arc::new(Sighting {
                             label,
+                            names: classes.names,
                             width: upright_w as u32,
                             height: upright_h as u32,
                             found,
@@ -340,13 +433,18 @@ pub fn notification(sighting: &Sighting) -> String {
                 detection.box_[2],
                 detection.box_[3],
                 detection.score,
-                sighting.label
+                sighting
+                    .names
+                    .get(detection.class)
+                    .copied()
+                    .unwrap_or(sighting.label)
             )
         })
         .collect();
     // Hand-built rather than through serde: it is five numbers per box at 2 Hz, and the shape is
     // fixed. `source` is which stream this is — each detector sends its own, and the console keeps
-    // one set of boxes per source so two detectors do not erase each other's.
+    // one set of boxes per source so two detectors do not erase each other's. A box's `label` is
+    // what it is: the detector's name for a one-class model, the class for the things detector.
     format!(
         r#"{{"jsonrpc":"2.0","method":"media.detections","params":{{"source":"{}","width":{},"height":{},"took_ms":{:.1},"boxes":[{}]}}}}"#,
         sighting.label,
@@ -399,6 +497,7 @@ pub struct CatalogEntry {
     /// Best first, as [`robotd_params::DetectorParams::models_for`] has them.
     pub models: Vec<PathBuf>,
     pub threshold: f32,
+    pub classes: Classes,
 }
 
 impl Catalog {
@@ -411,6 +510,7 @@ impl Catalog {
                     label: kind.name,
                     models: section.models_for(kind),
                     threshold: section.threshold(kind),
+                    classes: Classes::of(kind, params),
                 })
             })
             .collect();
@@ -424,6 +524,7 @@ struct Loaded {
     backend: Backend,
     size: usize,
     threshold: f32,
+    classes: Classes,
 }
 
 /// Load what a subscription asked for: the first model of each that will load, and for each that
@@ -466,6 +567,7 @@ fn load(catalog: &Catalog, names: &[String]) -> (Vec<Loaded>, Vec<String>) {
             backend,
             size: width,
             threshold: entry.threshold,
+            classes: entry.classes.clone(),
         });
     }
     (loaded, missing)
@@ -509,19 +611,30 @@ impl Looker {
                     fit
                 }
             };
-            if let Err(error) = model.backend.infer(&self.square, &mut self.raw) {
-                tracing::warn!(
-                    detector = model.label,
-                    error = %format!("{error:#}"),
-                    "inference failed"
-                );
-                continue;
-            }
-            for found in decode(&self.raw, fit, model.threshold, 0.5) {
+            let read = model
+                .backend
+                .infer(&self.square, &mut self.raw)
+                .and_then(|()| {
+                    model
+                        .classes
+                        .read(model.label, &self.raw, model.size, fit, model.threshold)
+                });
+            let found = match read {
+                Ok(found) => found,
+                Err(error) => {
+                    tracing::warn!(
+                        detector = model.label,
+                        error = %format!("{error:#}"),
+                        "inference failed"
+                    );
+                    continue;
+                }
+            };
+            for found in found {
                 let [x0, y0, x1, y1] = found.box_.map(f64::from);
                 let cx = (x0 + x1) / 2.0;
                 objects.push(proto::SeenObject {
-                    label: model.label.to_owned(),
+                    label: model.classes.label(model.label, found.class).to_owned(),
                     score: found.score,
                     box_px: [x0, y0, x1, y1],
                     ray: self
@@ -617,16 +730,19 @@ mod tests {
     fn a_sighting_serialises_as_a_notification() {
         let sighting = Sighting {
             label: "duck",
+            names: &[],
             width: 720,
             height: 1280,
             found: vec![
                 Detection {
                     score: 1.38,
                     box_: [10.0, 20.0, 110.0, 220.0],
+                    class: 0,
                 },
                 Detection {
                     score: 0.51,
                     box_: [300.5, 400.25, 350.0, 500.0],
+                    class: 0,
                 },
             ],
             took_ms: 63.55,
@@ -656,6 +772,7 @@ mod tests {
     fn an_empty_sighting_is_still_sent() {
         let line = notification(&Sighting {
             label: "duck",
+            names: &[],
             width: 720,
             height: 1280,
             found: Vec::new(),
@@ -663,5 +780,76 @@ mod tests {
         });
         let parsed: serde_json::Value = serde_json::from_str(&line).expect("valid json");
         assert_eq!(parsed["params"]["boxes"].as_array().map(Vec::len), Some(0));
+    }
+
+    /// The things detector's boxes are labelled with what they are, under the detector's source;
+    /// and a head with another number of class rows is refused, not read with the wrong names.
+    #[test]
+    fn a_box_of_the_things_detector_is_labelled_with_its_class() {
+        let things = robotd_params::detector_kind(Some("things")).expect("a things row");
+        let line = notification(&Sighting {
+            label: things.name,
+            names: things.classes,
+            width: 1280,
+            height: 720,
+            found: vec![
+                Detection {
+                    score: 0.8,
+                    box_: [10.0, 20.0, 110.0, 220.0],
+                    class: 15,
+                },
+                Detection {
+                    score: 0.6,
+                    box_: [300.0, 400.0, 350.0, 500.0],
+                    class: 58,
+                },
+            ],
+            took_ms: 20.0,
+        });
+        let parsed: serde_json::Value = serde_json::from_str(&line).expect("valid json");
+        assert_eq!(parsed["params"]["source"], "things");
+        assert_eq!(parsed["params"]["boxes"][0]["label"], "cat");
+        assert_eq!(parsed["params"]["boxes"][1]["label"], "potted plant");
+
+        let mut params = robotd_params::Params::default();
+        params.things_detector.classes = "cat, dog".into();
+        let classes = Classes::of(things, &params);
+        assert_eq!(classes.label("things", 16), "dog");
+        let fit = uyvy::Letterbox {
+            scale: 1.0,
+            pad_x: 0.0,
+            pad_y: 0.0,
+        };
+        // COCO's head at 320 px: 84 rows of 2100. One candidate, a person at 0.9 and a cat at
+        // 0.7: with only cats and dogs asked for, it is a cat.
+        let mut raw = vec![0.0f32; 84 * 2100];
+        raw[0] = 0.5;
+        raw[2100] = 0.5;
+        raw[2 * 2100] = 0.2;
+        raw[3 * 2100] = 0.2;
+        raw[4 * 2100] = 0.9;
+        raw[(4 + 15) * 2100] = 0.7;
+        let found = classes
+            .read("things", &raw, 320, fit, 0.4)
+            .expect("the things head");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].class, 15);
+        // The duck's head, five rows, is not this detector's.
+        let error = classes
+            .read("things", &raw[..5 * 2100], 320, fit, 0.4)
+            .expect_err("a one-class head");
+        assert!(
+            format!("{error:#}").contains("some other model"),
+            "{error:#}"
+        );
+        // And the duck's detector reads it as it always did.
+        let duck = Classes::default();
+        assert_eq!(duck.label("duck", 0), "duck");
+        assert_eq!(
+            duck.read("duck", &raw[..5 * 2100], 320, fit, 0.4)
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }

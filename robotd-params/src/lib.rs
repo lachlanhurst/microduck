@@ -77,9 +77,43 @@ pub struct DetectorKind {
     /// The confidence a detection needs when its section leaves `threshold` unset — a property
     /// of the model, so it lives with the model.
     pub threshold: f32,
+    /// What the model's class rows are called, in the model's own order — empty for a model
+    /// with one class, whose boxes are labelled with [`DetectorKind::name`]. A model with
+    /// several (`things`: COCO's 80) labels each box with the class it found.
+    pub classes: &'static [&'static str],
 }
 
 impl DetectorKind {
+    /// The label on a box of class `class`: the class's name, or the detector's own for a
+    /// one-class model (and for a row the table has no name for).
+    pub fn label(&self, class: usize) -> &'static str {
+        self.classes.get(class).copied().unwrap_or(self.name)
+    }
+
+    /// Which class rows a list of names asks for: `[things_detector] classes`, names separated
+    /// by commas, case and surrounding spaces ignored. `None` for an empty list or a one-class
+    /// model — every class — and beside it the names the model does not have, for the caller to
+    /// say out loud: a misspelt class is otherwise a thing the robot never sees, silently.
+    pub fn wanted(&self, list: &str) -> (Option<Vec<bool>>, Vec<String>) {
+        let names: Vec<String> = list
+            .split(',')
+            .map(|name| name.trim().to_lowercase())
+            .filter(|name| !name.is_empty())
+            .collect();
+        if names.is_empty() || self.classes.is_empty() {
+            return (None, Vec::new());
+        }
+        let mut wanted = vec![false; self.classes.len()];
+        let mut unknown = Vec::new();
+        for name in names {
+            match self.classes.iter().position(|class| *class == name) {
+                Some(index) => wanted[index] = true,
+                None => unknown.push(name),
+            }
+        }
+        (Some(wanted), unknown)
+    }
+
     /// `<DETECTOR_ROOT>/<name>` — what holds `current` and `releases/`.
     pub fn root(&self) -> PathBuf {
         PathBuf::from(DETECTOR_ROOT).join(self.name)
@@ -115,6 +149,7 @@ pub const DETECTORS: &[DetectorKind] = &[
         // From v3 the .rknn carries its boxes as fractions of the input and its scores keep
         // their 0..1 range (`docs/project/npu-bringup.md`).
         threshold: 0.35,
+        classes: &[],
     },
     DetectorKind {
         name: "person",
@@ -122,7 +157,104 @@ pub const DETECTORS: &[DetectorKind] = &[
         // Higher than the duck's: COCO's person class calls a distant Microduck a person at up
         // to ~0.66, and real people from a duck's height score 0.6–0.9.
         threshold: 0.45,
+        classes: &[],
     },
+    // Dukki's: Ultralytics' COCO yolo11n whole, all 80 classes on one head `[1, 84, N]`, so one
+    // look names people, cats, dogs, chairs and pot plants. Built for the RK3576's NPU by the
+    // dukki repository's `scripts/detector/` and installed by its `push-daemons.sh`; it is on no
+    // Hub repo, so `robotctl detector check/update things` has nothing to fetch and says so.
+    DetectorKind {
+        name: "things",
+        repo: "",
+        threshold: 0.4,
+        classes: &COCO_CLASSES,
+    },
+];
+
+/// COCO's 80 classes, in the order Ultralytics' models have them: the `things` detector's class
+/// rows. `scripts/detector/things_onnx.py` in the dukki repository writes the same list beside
+/// the model (`things_detect.names`), which is what this is checked against when a model is built.
+pub const COCO_CLASSES: [&str; 80] = [
+    "person",
+    "bicycle",
+    "car",
+    "motorcycle",
+    "airplane",
+    "bus",
+    "train",
+    "truck",
+    "boat",
+    "traffic light",
+    "fire hydrant",
+    "stop sign",
+    "parking meter",
+    "bench",
+    "bird",
+    "cat",
+    "dog",
+    "horse",
+    "sheep",
+    "cow",
+    "elephant",
+    "bear",
+    "zebra",
+    "giraffe",
+    "backpack",
+    "umbrella",
+    "handbag",
+    "tie",
+    "suitcase",
+    "frisbee",
+    "skis",
+    "snowboard",
+    "sports ball",
+    "kite",
+    "baseball bat",
+    "baseball glove",
+    "skateboard",
+    "surfboard",
+    "tennis racket",
+    "bottle",
+    "wine glass",
+    "cup",
+    "fork",
+    "knife",
+    "spoon",
+    "bowl",
+    "banana",
+    "apple",
+    "sandwich",
+    "orange",
+    "broccoli",
+    "carrot",
+    "hot dog",
+    "pizza",
+    "donut",
+    "cake",
+    "chair",
+    "couch",
+    "potted plant",
+    "bed",
+    "dining table",
+    "toilet",
+    "tv",
+    "laptop",
+    "mouse",
+    "remote",
+    "keyboard",
+    "cell phone",
+    "microwave",
+    "oven",
+    "toaster",
+    "sink",
+    "refrigerator",
+    "book",
+    "clock",
+    "vase",
+    "scissors",
+    "teddy bear",
+    "hair drier",
+    "toothbrush",
 ];
 
 /// The detector a name means, or `None` for one this build does not know. `None` names the duck,
@@ -298,6 +430,9 @@ pub struct Params {
     pub duck_detector: DetectorParams,
     /// `[person_detector]` — the same switches, for people. See [`DETECTORS`].
     pub person_detector: DetectorParams,
+    /// `[things_detector]` — the same switches for the many-class detector, and which of its
+    /// classes it reports. See [`ThingsDetectorParams`].
+    pub things_detector: ThingsDetectorParams,
     /// Which pad button runs which skill. `padd` reads this, not `robotd`.
     pub pad: PadParams,
     /// Posing the head from the pad's own IMU. `padd` reads this too.
@@ -1117,14 +1252,66 @@ impl DetectorParams {
     }
 }
 
+/// `[things_detector]` — a detector whose model has many classes (COCO's 80), so one look names
+/// whatever is in front of the robot: a person, a cat, a chair, a pot plant.
+///
+/// The four switches are [`DetectorParams`]' own and mean the same. `classes` is the one that is
+/// new: which of the model's classes are reported at all.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ThingsDetectorParams {
+    /// See [`DetectorParams::enabled`].
+    pub enabled: bool,
+    /// See [`DetectorParams::model`].
+    pub model: Option<PathBuf>,
+    /// See [`DetectorParams::hz`].
+    pub hz: Option<f64>,
+    /// See [`DetectorParams::threshold`].
+    pub threshold: Option<f32>,
+    /// The classes to report, by name, separated by commas: `"person, cat, dog, potted plant"`.
+    /// Empty is every class the model has.
+    ///
+    /// **A robot's list, not the model's.** COCO has zebras, surfboards and stop signs, and at a
+    /// low threshold a model shown a living room from the floor finds some: the list is the
+    /// things this robot can meet. A class that is off is not read, so a thing the model would
+    /// rather call a bench can still be reported as the chair it also resembles. The names are
+    /// [`DetectorKind::classes`]; one that is not among them is warned about at start.
+    pub classes: String,
+}
+
+impl ThingsDetectorParams {
+    /// The four switches every detector has, for the code that treats them all alike.
+    pub fn detector(&self) -> DetectorParams {
+        DetectorParams {
+            enabled: self.enabled,
+            model: self.model.clone(),
+            hz: self.hz,
+            threshold: self.threshold,
+        }
+    }
+}
+
 impl Params {
     /// A detector's section, by its name in [`DETECTORS`]. `None` for a name with no section —
     /// a row added to the table without its field, which a test refuses.
-    pub fn detector(&self, name: &str) -> Option<&DetectorParams> {
+    ///
+    /// By value: the sections are not all one type (`[things_detector]` has a key the others do
+    /// not), and what is common to them is four small values read once at startup.
+    pub fn detector(&self, name: &str) -> Option<DetectorParams> {
         match name {
-            "duck" => Some(&self.duck_detector),
-            "person" => Some(&self.person_detector),
+            "duck" => Some(self.duck_detector.clone()),
+            "person" => Some(self.person_detector.clone()),
+            "things" => Some(self.things_detector.detector()),
             _ => None,
+        }
+    }
+
+    /// The classes a detector's section asks for, as its `classes` key has them: empty — every
+    /// class — for the detectors with one. See [`DetectorKind::wanted`].
+    pub fn detector_classes(&self, name: &str) -> &str {
+        match name {
+            "things" => &self.things_detector.classes,
+            _ => "",
         }
     }
 }
@@ -5521,6 +5708,21 @@ mod tests {
             assert_eq!(kind.files()[0], format!("{}_detect.rknn", kind.name));
         }
         assert_eq!(params.detector("cat"), None);
+        // One-class detectors label a box with their own name; the things detector with the
+        // class it found, and its section chooses among them by name.
+        let things = detector_kind(Some("things")).unwrap();
+        assert_eq!(detector_kind(Some("duck")).unwrap().label(0), "duck");
+        assert_eq!(things.label(0), "person");
+        assert_eq!(things.label(58), "potted plant");
+        assert_eq!(things.label(80), "things", "a row past the names");
+        assert_eq!(things.wanted(""), (None, Vec::new()));
+        let (wanted, unknown) = things.wanted("Cat, dog , potted plant, pot plant,");
+        let wanted = wanted.unwrap();
+        assert_eq!(wanted.iter().filter(|on| **on).count(), 3);
+        assert!(wanted[15] && wanted[16] && wanted[58] && !wanted[0]);
+        assert_eq!(unknown, vec!["pot plant".to_owned()]);
+        assert_eq!(detector_kind(Some("duck")).unwrap().wanted("cat").0, None);
+        assert_eq!(params.detector_classes("things"), "");
         // The overlay is off and the follower's subscription is not: a section off still names
         // its models.
         let duck = detector_kind(Some("duck")).unwrap();

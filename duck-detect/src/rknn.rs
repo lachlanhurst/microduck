@@ -58,6 +58,94 @@ const RKNN_TENSOR_NHWC: c_uint = 1;
 const RKNN_MAX_DIMS: usize = 16;
 const RKNN_MAX_NAME_LEN: usize = 256;
 
+/// The calling thread's nice value, taken before a call into the runtime and put back after it.
+///
+/// **The NPU's kernel driver raises the thread that calls it to nice -19, and leaves it there.**
+/// Found on the RK3576 (driver 0.9.8, runtime 2.3.2): a process with no capability and a nice
+/// limit of 0 comes out of its first run at -19, so it is the kernel's doing and nothing a unit
+/// file can forbid. Left alone, the thread that looks through the camera twice a second, and
+/// shrinks a frame on the CPU for each look, outranks `robotd`'s control loop, which runs at
+/// nice 0 on a board where real-time scheduling is not to be had. So does the thread that loaded
+/// the model, which in `mediad` is the main one.
+///
+/// Lowering a thread's priority needs no privilege, so this takes the nice value on the way in
+/// and restores it on the way out, whatever it was. The call itself still runs raised: that is
+/// the driver's, and it is a few milliseconds mostly spent waiting for the NPU.
+///
+/// Done because a detector has no business above the control loop, not because it was caught
+/// doing harm: on Dukki the control loop missed no tick either way.
+struct Niceness(Option<c_int>);
+
+#[cfg(target_os = "linux")]
+mod nice {
+    use std::ffi::{c_int, c_uint};
+
+    unsafe extern "C" {
+        fn getpriority(which: c_int, who: c_uint) -> c_int;
+        fn setpriority(which: c_int, who: c_uint, value: c_int) -> c_int;
+        fn __errno_location() -> *mut c_int;
+    }
+
+    /// `PRIO_PROCESS` with `who` 0: on Linux, the calling thread alone.
+    const PRIO_PROCESS: c_int = 0;
+
+    /// `None` when the kernel will not say, in which case nothing is put back either.
+    pub fn get() -> Option<c_int> {
+        // SAFETY: plain libc calls on the calling thread. -1 is both a nice value and the error
+        // return, so errno is cleared first and read after, as the man page says to.
+        unsafe {
+            *__errno_location() = 0;
+            let value = getpriority(PRIO_PROCESS, 0);
+            (value != -1 || *__errno_location() == 0).then_some(value)
+        }
+    }
+
+    pub fn set(value: c_int) -> bool {
+        // SAFETY: as above.
+        unsafe { setpriority(PRIO_PROCESS, 0, value) == 0 }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+mod nice {
+    use std::ffi::c_int;
+
+    pub fn get() -> Option<c_int> {
+        None
+    }
+
+    pub fn set(_value: c_int) -> bool {
+        true
+    }
+}
+
+impl Niceness {
+    fn keep() -> Self {
+        Self(nice::get())
+    }
+}
+
+impl Drop for Niceness {
+    fn drop(&mut self) {
+        let Some(before) = self.0 else { return };
+        let Some(after) = nice::get() else { return };
+        if after == before {
+            return;
+        }
+        let restored = nice::set(before);
+        // Once a process: it happens on every run, and the first is the news.
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| {
+            tracing::info!(
+                raised_to = after,
+                put_back_to = before,
+                restored,
+                "the NPU driver raised this thread's priority; put back, as after every call"
+            );
+        });
+    }
+}
+
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 struct RknnInputOutputNum {
@@ -204,6 +292,7 @@ impl Model {
         // SAFETY: every symbol below is looked up by the name the vendor's header declares, and the
         // signatures are transcribed from it. A missing symbol is an error here rather than a jump
         // into nothing later.
+        let _niceness = Niceness::keep();
         unsafe {
             let init = *library
                 .get::<RknnInitFn>(b"rknn_init\0")
@@ -359,6 +448,7 @@ impl Model {
             size: 0,
         };
 
+        let _niceness = Niceness::keep();
         // SAFETY: the context is live, the input buffer outlives the call, and the output buffer is
         // the runtime's own until `outputs_release`.
         unsafe {

@@ -770,6 +770,23 @@ mode = "walk"
 # Unset is the model's own, 0.45: a distant duck scores up to ~0.66 as a person, real people 0.6-0.9.
 # threshold = 0.45
 
+[things_detector]
+# One model for whatever is in front of the robot: Ultralytics' COCO yolo11n whole, 80 classes, so a
+# look names people, cats, dogs, chairs, pot plants. Dukki's: built for the RK3576's NPU and
+# installed by the dukki repository's scripts (docs/vision-setup.md there), on no Hub repo, so
+# `robotctl detector update things` has nothing to fetch. Off by default. Each box in the
+# console's overlay, and in `media.detect`, is labelled with the class it is.
+# enabled = true
+# model = "/home/microduck/my_things_detector.rknn"
+# hz = 2.0
+
+# Unset is the model's own, 0.4.
+# threshold = 0.4
+
+# The classes to report, by COCO's names, separated by commas; empty is all 80. A class that is
+# off is not read: a thing the model would sooner call a bench can still come back as a chair.
+# classes = "person, cat, dog, potted plant, chair, couch"
+
 [head_imu]
 # The IMU in the robot's head, served as `head_imu.stream`: gyro, acceleration and an
 # orientation. Unset, the board decides:

@@ -1198,7 +1198,11 @@ mod tests {
         for row in m.rows() {
             assert!(!row.overridden(), "{}", row.entry.key);
             // X, Y and the bumpers ship with no skill, and an empty binding is a button switched off.
-            if !matches!(row.entry.key, "pad.x" | "pad.y" | "pad.lb" | "pad.rb") {
+            // An empty list of classes is every class the things detector's model has.
+            if !matches!(
+                row.entry.key,
+                "pad.x" | "pad.y" | "pad.lb" | "pad.rb" | "things_detector.classes"
+            ) {
                 assert!(!row.effective().is_empty(), "{}", row.entry.key);
             }
         }
@@ -1993,6 +1997,7 @@ mod tests {
                 "safety",
                 "duck_detector",
                 "person_detector",
+                "things_detector",
                 "chorale",
                 "idle",
                 "pickup",

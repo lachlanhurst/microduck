@@ -598,6 +598,7 @@ fn main() -> ExitCode {
                 };
                 match mediad::detect::spawn_first(
                     kind.name,
+                    mediad::detect::Classes::of(kind, &params),
                     &models,
                     frames.clone(),
                     section.hz(),

@@ -28,8 +28,12 @@ pub mod rknn;
 // [`uyvy`], not a second name for it here.
 pub use uyvy::{Letterbox, PAD};
 
-/// What the head emits per candidate: cx, cy, w, h, score.
+/// What a one-class head emits per candidate: cx, cy, w, h, score.
+#[cfg(test)]
 const STRIDE: usize = 5;
+
+/// The rows before the class scores: cx, cy, w, h.
+const BOX_ROWS: usize = 4;
 
 /// One detection, in the coordinates of the frame that went in — not of the letterbox.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,6 +41,9 @@ pub struct Detection {
     pub score: f32,
     /// Pixels, `x0 y0 x1 y1`, in the original frame.
     pub box_: [f32; 4],
+    /// Which of the model's classes this is: its row among the head's class rows. Always 0 for a
+    /// one-class model (the duck's, the person's).
+    pub class: usize,
 }
 
 impl Detection {
@@ -102,16 +109,75 @@ pub fn letterbox_rgb(
 /// overlapping boxes, and every consumer of this crate would otherwise have to know that. The
 /// threshold is a property of *this* model, quantised: an INT8 output tensor carries its own scale,
 /// so a value that means 0.9 on the float model is not 0.9 here. Tune it against the board.
+///
+/// For a one-class head, `[1, 5, N]`. [`decode_classes`] is the same for a head with more.
 pub fn decode(raw: &[f32], letterbox: Letterbox, threshold: f32, iou_limit: f32) -> Vec<Detection> {
-    let candidates = raw.len() / STRIDE;
-    let mut found: Vec<Detection> = Vec::new();
+    decode_classes(raw, 1, None, letterbox, threshold, iou_limit)
+}
+
+/// How many candidates a square input of `side` pixels has: strides 8, 16 and 32, so
+/// `21 · side² / 1024` — 2100 at 320.
+pub fn candidates_for(side: usize) -> usize {
+    21 * side * side / 1024
+}
+
+/// How many class rows a head of `len` values has, for a square input of `side` pixels: 1 for the
+/// duck's `[1, 5, N]`, 80 for a COCO model's `[1, 84, N]`. `None` when `len` is not a whole number
+/// of rows over the box's four, which is some other model's output and not to be decoded.
+pub fn class_rows(len: usize, side: usize) -> Option<usize> {
+    let candidates = candidates_for(side);
+    if candidates == 0 || len % candidates != 0 {
+        return None;
+    }
+    (len / candidates)
+        .checked_sub(BOX_ROWS)
+        .filter(|rows| *rows > 0)
+}
+
+/// [`decode`] for a head with `classes` class rows: `[1, 4 + classes, N]`, planar like the
+/// one-class head, the box rows first and then one row of scores per class.
+///
+/// A candidate is its best class. `wanted`, when given, is one flag per class row, and a class
+/// whose flag is off is not read at all: a candidate whose best class is unwanted can still be
+/// found as a wanted one that also clears the threshold.
+///
+/// **One box per thing, whatever the classes.** Suppression is across classes: a dog the model
+/// half takes for a cat comes back once, as the better-scoring of the two, not as a dog and a cat
+/// in the same place. What reads these names what it sees, and should name it once.
+pub fn decode_classes(
+    raw: &[f32],
+    classes: usize,
+    wanted: Option<&[bool]>,
+    letterbox: Letterbox,
+    threshold: f32,
+    iou_limit: f32,
+) -> Vec<Detection> {
+    let classes = classes.max(1);
+    let candidates = raw.len() / (BOX_ROWS + classes);
+    if candidates == 0 {
+        return Vec::new();
+    }
     let unit = box_unit(raw, candidates);
 
-    // The tensor is `[1, 5, N]`: all the cx values, then all the cy values, and so on — not five
-    // numbers per box. Reading it as interleaved gives boxes that are almost plausible, which is
-    // the worst kind of wrong.
-    for index in 0..candidates {
-        let score = raw[4 * candidates + index];
+    // The tensor is planar: all the cx values, then all the cy values, and so on, then each
+    // class's scores — not `4 + classes` numbers per box. Reading it as interleaved gives boxes
+    // that are almost plausible, which is the worst kind of wrong. So the best class of each
+    // candidate is found a row at a time, which is also the order the memory is in.
+    let mut best: Vec<(f32, usize)> = vec![(f32::MIN, 0); candidates];
+    for class in 0..classes {
+        if wanted.is_some_and(|wanted| !wanted.get(class).copied().unwrap_or(false)) {
+            continue;
+        }
+        let row = &raw[(BOX_ROWS + class) * candidates..(BOX_ROWS + class + 1) * candidates];
+        for (slot, score) in best.iter_mut().zip(row) {
+            if *score > slot.0 {
+                *slot = (*score, class);
+            }
+        }
+    }
+
+    let mut found: Vec<Detection> = Vec::new();
+    for (index, (score, class)) in best.into_iter().enumerate() {
         if score < threshold {
             continue;
         }
@@ -129,6 +195,7 @@ pub fn decode(raw: &[f32], letterbox: Letterbox, threshold: f32, iou_limit: f32)
                 unpad(cx + w / 2.0, letterbox.pad_x),
                 unpad(cy + h / 2.0, letterbox.pad_y),
             ],
+            class,
         });
     }
 
@@ -330,5 +397,70 @@ mod tests {
         for (a, b) in from_pixels[0].box_.iter().zip(from_fractions[0].box_) {
             assert!((a - b).abs() < 1e-3, "{a} against {b}");
         }
+    }
+    /// A head with several classes: each candidate is its best class, an unwanted class is not
+    /// read, and two classes on one thing are one box.
+    #[test]
+    fn a_head_with_classes_names_each_box_once() {
+        // Three classes, four candidates. Planar: 4 box rows, then one score row per class.
+        let count = 4;
+        let classes = 3;
+        let mut raw = vec![0.0f32; count * (4 + classes)];
+        let centres = [50.0, 52.0, 250.0, 150.0];
+        for (index, centre) in centres.iter().enumerate() {
+            raw[index] = *centre;
+            raw[count + index] = 160.0;
+            raw[2 * count + index] = 30.0;
+            raw[3 * count + index] = 60.0;
+        }
+        let score = |raw: &mut Vec<f32>, class: usize, index: usize, value: f32| {
+            raw[(4 + class) * count + index] = value;
+        };
+        // One thing at 50: class 0 at 0.6 on one candidate, class 1 at 0.8 on its neighbour.
+        score(&mut raw, 0, 0, 0.6);
+        score(&mut raw, 1, 1, 0.8);
+        // Another at 250, class 2; and one at 150 that is mostly class 1, a little class 0.
+        score(&mut raw, 2, 2, 0.7);
+        score(&mut raw, 1, 3, 0.9);
+        score(&mut raw, 0, 3, 0.55);
+        let fit = Letterbox {
+            scale: 1.0,
+            pad_x: 0.0,
+            pad_y: 0.0,
+        };
+
+        let all = decode_classes(&raw, classes, None, fit, 0.5, 0.5);
+        let mut named: Vec<(usize, f32)> = all.iter().map(|d| (d.class, d.score)).collect();
+        named.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        assert_eq!(
+            named,
+            vec![(1, 0.8), (1, 0.9), (2, 0.7)],
+            "the thing at 50 is one box"
+        );
+
+        // Class 1 not wanted: the thing at 50 is found as class 0, and so is the one at 150.
+        let some = decode_classes(&raw, classes, Some(&[true, false, true]), fit, 0.5, 0.5);
+        let mut named: Vec<(usize, f32)> = some.iter().map(|d| (d.class, d.score)).collect();
+        named.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        assert_eq!(named, vec![(0, 0.55), (0, 0.6), (2, 0.7)]);
+
+        // A one-class head through the same code is `decode`: the first score row alone.
+        assert_eq!(decode(&raw[..count * 5], fit, 0.5, 0.5).len(), 2);
+    }
+
+    /// The class rows are counted from the output's length and the input's side, so a model is
+    /// checked against the names it is read with before a box is believed.
+    #[test]
+    fn the_class_rows_follow_from_the_length_and_the_side() {
+        assert_eq!(candidates_for(320), 2100);
+        assert_eq!(class_rows(5 * 2100, 320), Some(1));
+        assert_eq!(class_rows(84 * 2100, 320), Some(80));
+        assert_eq!(
+            class_rows(84 * 2100 + 1, 320),
+            None,
+            "not a whole number of rows"
+        );
+        assert_eq!(class_rows(4 * 2100, 320), None, "boxes and no scores");
+        assert_eq!(class_rows(1001, 224), None, "a classifier's output");
     }
 }
