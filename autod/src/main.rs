@@ -135,6 +135,58 @@ struct Args {
     #[arg(long, default_value_t = 0.35)]
     floor_offset_within_m: f64,
 
+    /// Judge what is floor by the plane each depth frame shows, and call a near return an
+    /// obstacle once it stands this many metres out of that plane; 0 is off. For a robot whose
+    /// head does not always point where its joints say, so that no one `--floor-offset-m` suits
+    /// it: the plane tilts and sinks with the head, and a low thing still stands out of it. A
+    /// frame with no clean floor in it is judged as without this.
+    #[arg(long, default_value_t = 0.0)]
+    floor_plane_m: f64,
+
+    /// With `--floor-plane-m`: how near the sensor, metres along the floor, "near" is.
+    #[arg(long, default_value_t = obstacle::PLANE_WITHIN_M)]
+    floor_plane_within_m: f64,
+
+    /// With `--floor-plane-m`: the plane judges returns out to this, metres along the floor.
+    #[arg(long, default_value_t = obstacle::PLANE_REACH_M)]
+    floor_plane_reach_m: f64,
+
+    /// With `--floor-plane-m`: past the near distance a return must stand this much further out
+    /// of the plane per metre.
+    #[arg(long, default_value_t = obstacle::PLANE_FAR_PER_M)]
+    floor_plane_far_per_m: f64,
+
+    /// Judge what is floor by the kinematics as the robot itself corrects them, and call a near
+    /// return an obstacle once it stands this many metres above that floor; 0 is off. The
+    /// correction is measured as the robot goes: which way is up to the depth sensor from the
+    /// head's own IMU (`tofd`'s `head_imu.stream`), against the trunk's IMU and the head's
+    /// joints; and how far the floor is from the sensor's own floor returns. Needs
+    /// `--head-imu-mount`. Until both are measured, and whenever the head IMU is not heard
+    /// from, a frame is judged as without this.
+    #[arg(long, default_value_t = 0.0)]
+    floor_derived_m: f64,
+
+    /// With `--floor-derived-m`: how near the sensor, metres along the floor, "near" is.
+    #[arg(long, default_value_t = obstacle::PLANE_WITHIN_M)]
+    floor_derived_within_m: f64,
+
+    /// With `--floor-derived-m`: past the near distance a return must stand this much higher
+    /// per metre.
+    #[arg(long, default_value_t = obstacle::PLANE_FAR_PER_M)]
+    floor_derived_far_per_m: f64,
+
+    /// With `--floor-derived-m`: a frame's own measure of the floor's distance is taken for that
+    /// frame when it is within this of the slow one, metres; 0 is the slow one always. Keep it
+    /// under `--floor-derived-m`.
+    #[arg(long, default_value_t = obstacle::DERIVED_FRAME_M)]
+    floor_derived_frame_m: f64,
+
+    /// The head IMU's axes in the depth sensor's, a quaternion `w,x,y,z`: it turns the IMU's
+    /// "up" into the sensor's frame as the kinematics have it. This robot's own, from its
+    /// recordings (the floor's normal against the IMU's up, at rest over open floor).
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    head_imu_mount: Option<Vec<f64>>,
+
     /// The sensor statuses whose range may be an obstacle, comma separated. As shipped,
     /// 4,5,6,9,10,12,13; `5,9` is what ST calls valid. The floor and what counts as looked at
     /// are read as before.
@@ -485,6 +537,22 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
         );
     }
 
+    // `--floor-derived-m` is nothing without the mount it reads the head IMU through.
+    let derived_mount = if args.floor_derived_m > 0.0 {
+        match args.head_imu_mount.as_deref() {
+            Some(&[w, x, y, z]) if (w * w + x * x + y * y + z * z).sqrt() > 0.5 => {
+                Some(kinematics::Quat::new(w, x, y, z).normalized())
+            }
+            _ => {
+                return Err(std::io::Error::other(
+                    "--floor-derived-m needs --head-imu-mount w,x,y,z",
+                ));
+            }
+        }
+    } else {
+        None
+    };
+
     // Off, this process holds one connection and asks one question a second — no state stream,
     // no depth, no map: a duck nobody switched on pays nothing for the brain it is not using. On,
     // a session opens all three, and closes them when the duck is switched off again.
@@ -502,6 +570,23 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
                     offset_m: args.floor_offset_m,
                     offset_within_m: args.floor_offset_within_m,
                     ..obstacle::FloorRule::mapper()
+                });
+            }
+            if args.floor_plane_m > 0.0 {
+                shared.model.plane = Some(obstacle::PlaneRule {
+                    above_m: args.floor_plane_m,
+                    within_m: args.floor_plane_within_m,
+                    reach_m: args.floor_plane_reach_m,
+                    far_per_m: args.floor_plane_far_per_m,
+                });
+            }
+            if let Some(mount) = derived_mount {
+                shared.model.derived = Some(obstacle::DerivedRule {
+                    above_m: args.floor_derived_m,
+                    within_m: args.floor_derived_within_m,
+                    far_per_m: args.floor_derived_far_per_m,
+                    mount,
+                    frame_m: args.floor_derived_frame_m,
                 });
             }
             if args.drop_m > 0.0 {
@@ -525,6 +610,9 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
             Arc::clone(&shared),
             Duration::from_secs_f64(args.frame_lag_ms / 1000.0),
         );
+        if derived_mount.is_some() {
+            spawn_head_imu(args.tof_socket.clone(), Arc::clone(&shared));
+        }
         let (grid_res, grid_every) = if args.plan_routes {
             (PLAN_GRID_RES_M, PLAN_GRID_EVERY)
         } else {
@@ -760,6 +848,78 @@ fn depth(socket: &Path, shared: &Mutex<Shared>, lag: Duration) -> std::io::Resul
             .nearest(frame.t_ns.saturating_sub(lag.as_nanos() as u64))
         {
             shared.model.observe(&frame, &at);
+        }
+    }
+}
+
+/// Read the head IMU into the obstacle model, forever, for `--floor-derived-m`. Without it the
+/// gate judges the floor as it does without that flag, so `tofd` being down, or a head with no
+/// IMU, costs the correction and nothing else; it is retried.
+fn spawn_head_imu(socket: PathBuf, shared: Arc<Mutex<Shared>>) {
+    std::thread::spawn(move || {
+        let mut warned = false;
+        while !ended(&shared) {
+            if let Err(e) = head_imu(&socket, &shared) {
+                if !warned {
+                    tracing::warn!(
+                        error = %e, socket = %socket.display(),
+                        "no head IMU — the floor is judged without its correction until it comes"
+                    );
+                    warned = true;
+                }
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        }
+    });
+}
+
+/// How often what the floor correction has measured goes to the log.
+const DERIVED_LOG_EVERY: Duration = Duration::from_secs(30);
+
+fn head_imu(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(READ_WAKE))?;
+    let call = proto::Request::call(proto::Id::Number(1), &proto::Call::HeadImuStream);
+    let mut line = serde_json::to_vec(&call)?;
+    line.push(b'\n');
+    stream.write_all(&line)?;
+    let mut reader = BufReader::new(stream);
+    let mut raw = String::new();
+    let mut logged: Option<Instant> = None;
+    loop {
+        match next_line(&mut reader, &mut raw, shared)? {
+            None => return Ok(()),
+            Some(0) => return Err(std::io::Error::other("tofd closed the head IMU stream")),
+            Some(_) => {}
+        }
+        let Ok(request) = serde_json::from_str::<proto::Request>(&raw) else {
+            // The ack: a head with no IMU says so here.
+            if let Ok(response) = serde_json::from_str::<proto::Response>(&raw)
+                && let Ok(ack) = response.result_as::<proto::HeadImuStreamResult>()
+                && (!ack.accepted || ack.sensor.is_none())
+            {
+                return Err(std::io::Error::other(format!(
+                    "tofd has no head IMU: {}",
+                    ack.unavailable.unwrap_or_default()
+                )));
+            }
+            continue;
+        };
+        let Some(frame) = request.as_head_imu_frame() else {
+            continue;
+        };
+        let mut shared = shared.lock().unwrap_or_else(|p| p.into_inner());
+        shared.model.head_imu(obstacle::HeadImu::of(&frame));
+        if logged.is_none_or(|at| at.elapsed() >= DERIVED_LOG_EVERY)
+            && let Some((tilt_deg, down_deg, height_m)) = shared.model.derived_floor()
+        {
+            tracing::info!(
+                tilt_deg = format!("{tilt_deg:.1}"),
+                down_deg = format!("{down_deg:+.1}"),
+                height_mm = format!("{:+.0}", height_m * 1000.0),
+                "the floor as measured: the depth sensor against where the joints put it"
+            );
+            logged = Some(Instant::now());
         }
     }
 }

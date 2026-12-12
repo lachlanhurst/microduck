@@ -358,6 +358,8 @@ one does not need every daemon that reads `robotd.toml` rebuilt for it; a unit d
 | `--react-m`, `--stop-m` | The obstacle gate's two distances from the beak (§5), 0.45 and 0.15 m as shipped. In a room where every wall is within the reaction distance the duck is always reacting. |
 | `--floor-like-mapper` | A return the mapper would call floor is floor to the obstacle model too (`obstacle::FloorRule`): the sensor taken as 3° further down than the head's kinematics say, its distance as along the optical axis, and floor as anything under 3 cm plus 3 cm per metre of range. As shipped, floor is what lands within 15 % of the sensor's height of the ground by the kinematics alone, about 3 cm; a sensor that sits 3° low puts the floor 0.65 m ahead above that, and the duck stops for it. The price is the mapper's: nothing under about 5 cm high is seen half a metre off. |
 | `--floor-offset-m M`, `--floor-offset-within-m W` | With `--floor-like-mapper`: `M` metres are added to the height of a return within `W` metres of the sensor along the floor (0.35 unless given, fading out over the next 0.1 m) before it is judged, for a robot whose floor does not read at zero. Dukki's reads 2 cm low within half a metre (the median walking over four recordings, 05/12 to 08/12/2026: -1.8 to -2.6 cm), so with the margin on top nothing under 5 to 6 cm was an obstacle, and it walked into what stood 4 or 5 cm high and fell. Further off than `W` the top rows graze the floor and read it centimetres high, and raising those as well stops the walk for the floor. As shipped, 0: no offset. |
+| `--floor-plane-m H` (`--floor-plane-within-m`, `--floor-plane-reach-m`, `--floor-plane-far-per-m`) | The floor is the plane each depth frame itself shows (`obstacle::PlaneRule`), and a return is an obstacle once it stands `H` metres out of that plane, plus 6 cm per metre beyond 0.45 m along the floor. For a robot whose head does not always point where its joints say: the plane tilts and sinks with the head, so no one `--floor-offset-m` suits it. Dukki's head sat 2 to 7° further down than its joints said from one run to the next (12/12/2026), and with the offset the floor itself then stopped it. A frame with no clean floor in it is judged by the rule before this one. 0 is off. |
+| `--floor-derived-m H`, `--head-imu-mount w,x,y,z` (`--floor-derived-within-m`, `--floor-derived-far-per-m`, `--floor-derived-frame-m`) | The floor is where the kinematics put it once the robot has corrected them itself (`obstacle::DerivedRule`), and a return is an obstacle once it stands `H` metres above that. Two corrections, both measured as it goes: which way is up to the depth sensor, from the head's own IMU (`tofd`'s `head_imu.stream`) against the trunk's IMU and the head's joints, learnt only while the head is steady; and how far below the sensor the floor is, from the sensor's own floor returns, slowly, with a frame's own figure used when it is within `--floor-derived-frame-m` (3 cm) of the slow one. The mount is the head IMU's axes in the depth sensor's, this robot's own, solved from its recordings (dukki `scripts/policy/head_imu_mount.py`). Until both are measured, or when the head IMU has not been heard from for 100 ms, the frame is judged by `--floor-plane-m` if given, else as before. Every 30 s the log says what it has measured. 0 is off. |
 | `--hit-statuses`, `--hit-max-sigma-mm` | Which returns may be an obstacle (`obstacle::Quality`): the statuses named (as shipped 4, 5, 6, 9, 10, 12 and 13; ST calls 5 and 9 valid), and a sigma, by the sensor's own figure, no higher than the limit (as shipped none; it needs `tofd` built with `quality`, and a frame without sigma is taken as before). A row of an 8×8 sensor that grazes the floor a metre off comes back short and weak, and lands 5 to 30 cm above clear floor half a metre ahead, two or three zones together and frame after frame, so that the neighbour rule of §5 confirms it. Its sigma is 10 to 20 mm where a wall's is 1 or 2. Only what is taken for an obstacle is gated: a return turned away still counts as the beam having been looked along. The price: something dark, thin or far that the sensor is unsure of is not stopped for until it is close enough to be sure of. |
 | `--frame-lag-ms L` | A depth frame is paired with the robot as it was `L` ms before the frame's stamp. The stamp is the read-out and the measurement is the frame period before it; a robot whose trunk and head nod as it steps has moved on by then, and the floor ahead reads centimetres high. |
 | `--keen P` | `P` of the times (0 to 1) a walk that has ended, or the survey after it, is followed at once by another walk, before the pick of §4 gets its say; a duck under a quarter of its energy picks as ever. As shipped four walks in ten lead to another. For a robot that is out to see the house. |
@@ -595,6 +597,33 @@ returns 4 to 6 cm up and 0.4 to 0.6 m off, the floor by the look of them, and tw
 offset let in where it fades out between 0.35 and 0.45 m: `--floor-offset-within-m 0.30` is the
 thing to try if they are a nuisance.
 
+The offset did not last (11 to 12/12/2026). It puts the floor at zero only for a head that points
+where its joints say. Dukki's head sat 2 to 7° further down than that, a different amount from
+one recording to the next, and at the far end of that range the offset reads clear floor as
+something standing. Two rules that do not lean on the joints replaced it. `--floor-plane-m` takes
+the floor from the frame itself. `--floor-derived-m` corrects the kinematics, with the head's own
+IMU for the tilt and the sensor's own floor returns for the distance. Walking, the whole floor's
+reading moves together by a centimetre or two from one frame to the next; the head IMU is steady
+in about one walking frame in twenty and explains almost none of that. Only the frame's own floor
+returns take it out, which is why the derived rule uses a frame's own figure for the distance
+when it agrees with the slow one. Replayed through the gate (`obstacle_replay.rs`) over the same
+recordings, times inside the stop distance while walking:
+
+| Recording | No floor rule | Offset 0.02 | Plane 0.025 | Derived 0.035 |
+|---|---|---|---|---|
+| Autonomy, head 4° down (11.9 min) | 51 | 75 | 65 | 59 |
+| Autonomy, head 7° down (9.2 min) | 88 | 125 | 83 | 52 |
+| Autonomy, the first with the plane (10.7 min) | 49 | 66 | 69 | 68 |
+| Autonomy, two walk policies back to back (3.5 and 2.6 min) | 19, 22 | 60, 44 | 15, 20 | 13, 20 |
+| Clear floor, walked by hand | 4 | 8 | 9 | 11 |
+| A 6 cm thing, walked at by hand | 0 | 6 | 7 | 13 |
+
+The 6 cm thing is seen from 0.6 m by the plane and the derived rule alike. Live, the derived
+rule made 2.7 stops a minute with the head 4° down, and the plane alone 4.4 a minute with it 7°
+down, 15 of its 40 stops in frames the plane could not judge, which fall to the rule before it.
+Dukki runs the derived rule with the plane behind it. Neither has been tried against something 3
+to 4 cm high, which is where they would differ.
+
 With `project.drop_m` (0, off, by default) the mapper drops a return further than that under the
 floor whole, so the tread below is not drawn as floor. Past an edge the map then stays unseen,
 which to the planner is what an unexplored room looks like and the best place to go; so where a
@@ -618,8 +647,10 @@ of a wall lasts a minute.
   floor only what falls within 15 % of the sensor's height), and 15 % carried a status the mapper
   does not believe. `--dump` and `--trace` give every return and the summary the brain was
   handed, to find what a given stop was made of; `--zones` every return, floor or not, with
-  the sensor's sigma and signal; `--floor-like-mapper`, `--floor-offset-m`, `--statuses`,
-  `--max-sigma-mm` and `--frame-lag-ms` replay with those arguments' model. `route_replay.rs` with `GRID_OUT=`
+  the sensor's sigma and signal; `--floor-like-mapper`, `--floor-offset-m`, `--floor-plane-m`,
+  `--floor-derived-m` with `--head-imu-mount` (it reads the recording's `head_imu.jsonl`), `--statuses`,
+  `--max-sigma-mm` and `--frame-lag-ms` replay with those arguments' model, and `--gate-hits FILE` writes
+  what the gate took for obstacles under the rule in force. `route_replay.rs` with `GRID_OUT=`
   writes the map's grid as text, to hold a recording against.
 
 ## 8. What is not here yet

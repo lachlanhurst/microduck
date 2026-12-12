@@ -164,6 +164,337 @@ impl FloorRule {
     }
 }
 
+/// A third reading of what is floor: the floor as this very frame shows it. [`FloorRule`] places
+/// every return by the head's kinematics and asks how high it stands; a sensor that points a few
+/// degrees off where the joints say then reads the floor centimetres high or low, and by how
+/// much changes from one run to the next (Dukki, 2026-12-11 and 12: the same floor 0.3 m ahead
+/// read 2.3 cm low on a pad walk and 0.6 cm low under autonomy, the head by then really 2 to 6
+/// degrees further down than its joints reported). No fixed offset suits both. But the floor is
+/// flat, and most of what the sensor sees near the robot is floor: so fit a plane to the returns
+/// that are roughly where the floor should be, and ask of each return how far it stands out of
+/// that plane. The head's tilt, the trunk's sway after a stop and the floor's reading low all
+/// drop out, because the plane has them too.
+///
+/// A frame with no clean plane (too little floor in view, or something in it that is not flat)
+/// is judged as before, by [`Model::floor`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlaneRule {
+    /// A near return this far out of the frame's own floor plane is an obstacle, metres.
+    pub above_m: f64,
+    /// "Near": within this of the sensor, along the floor.
+    pub within_m: f64,
+    /// The plane judges returns out to this; past it they are judged as before. Equal to
+    /// `within_m`, the plane has the near returns only.
+    pub reach_m: f64,
+    /// Past `within_m` a return must stand this much further out of the plane per metre: a
+    /// plane fitted to a patch of floor a few tens of centimetres across is a degree or two
+    /// uncertain in tilt, which is centimetres at the far end of its reach.
+    pub far_per_m: f64,
+}
+
+/// [`PlaneRule::within_m`], [`PlaneRule::reach_m`] and [`PlaneRule::far_per_m`] unless said
+/// otherwise.
+pub const PLANE_WITHIN_M: f64 = 0.45;
+pub const PLANE_REACH_M: f64 = 0.9;
+pub const PLANE_FAR_PER_M: f64 = 0.06;
+/// The plane is first fitted to returns the kinematics put within this of the floor's height and
+/// within [`PLANE_SEED_WITHIN_M`] of the sensor, then to whatever lies within [`PLANE_INLIER_M`]
+/// of it out to [`PLANE_REACH_M`], and so on until it settles.
+const PLANE_SEED_BAND_M: f64 = 0.05;
+const PLANE_SEED_WITHIN_M: f64 = 0.6;
+const PLANE_MIN_RANGE_M: f64 = 0.1;
+const PLANE_INLIER_M: f64 = 0.012;
+/// A plane whose own returns lie further from it than this, rms, is not the floor alone.
+const PLANE_RMS_M: f64 = 0.006;
+/// A plane needs this many zones, over at least three rows and four columns of the sensor.
+const PLANE_MIN_ZONES: usize = 12;
+/// The fit begins from this many of the nearest returns that could be floor: three rows' worth.
+const PLANE_SEED_ZONES: usize = 24;
+
+const N_ZONES: usize = kinematics::tof::ROWS * kinematics::tof::COLS;
+
+/// One usable return for the plane fit: where it is from the sensor, in the trunk's axes, and
+/// where the kinematics put it (height above the floor, distance along it).
+#[derive(Debug, Clone, Copy)]
+struct PlanePoint {
+    p: [f64; 3],
+    height: f64,
+    horizontal: f64,
+}
+
+/// How far each usable return stands out of the floor plane fitted to the frame, and how far it
+/// is from the sensor along the floor. `None` when the frame shows no clean floor.
+fn plane_heights(
+    points: &[Option<PlanePoint>; N_ZONES],
+    up: [f64; 3],
+) -> Option<[Option<(f64, f64)>; N_ZONES]> {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // Two level axes: the plane is fitted as height over them, so it need not be level itself.
+    let x = if up[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let along = dot(x, up);
+    let e1 = [
+        x[0] - along * up[0],
+        x[1] - along * up[1],
+        x[2] - along * up[2],
+    ];
+    let norm = dot(e1, e1).sqrt();
+    let e1 = [e1[0] / norm, e1[1] / norm, e1[2] / norm];
+    let e2 = [
+        up[1] * e1[2] - up[2] * e1[1],
+        up[2] * e1[0] - up[0] * e1[2],
+        up[0] * e1[1] - up[1] * e1[0],
+    ];
+    let mut uvw = [None; N_ZONES];
+    for (slot, point) in uvw.iter_mut().zip(points) {
+        *slot = point.map(|pt| (dot(pt.p, e1), dot(pt.p, e2), dot(pt.p, up)));
+    }
+    let fit = |inliers: &[bool; N_ZONES]| -> Option<[f64; 3]> {
+        let (mut n, mut rows, mut cols) = (0usize, 0u8, 0u8);
+        let mut m = [[0.0f64; 3]; 3];
+        let mut rhs = [0.0f64; 3];
+        for i in 0..N_ZONES {
+            let (true, Some((u, v, w))) = (inliers[i], uvw[i]) else {
+                continue;
+            };
+            n += 1;
+            rows |= 1 << (i / kinematics::tof::COLS);
+            cols |= 1 << (i % kinematics::tof::COLS);
+            let row = [u, v, 1.0];
+            for a in 0..3 {
+                for b in 0..3 {
+                    m[a][b] += row[a] * row[b];
+                }
+                rhs[a] += row[a] * w;
+            }
+        }
+        if n < PLANE_MIN_ZONES || rows.count_ones() < 3 || cols.count_ones() < 4 {
+            return None;
+        }
+        let det3 = |m: &[[f64; 3]; 3]| {
+            m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+        };
+        let det = det3(&m);
+        if det.abs() < 1e-12 {
+            return None;
+        }
+        let mut out = [0.0; 3];
+        for (k, slot) in out.iter_mut().enumerate() {
+            let mut mk = m;
+            for a in 0..3 {
+                mk[a][k] = rhs[a];
+            }
+            *slot = det3(&mk) / det;
+        }
+        Some(out)
+    };
+    let out_of = |plane: &[f64; 3], i: usize| {
+        uvw[i].map(|(u, v, w)| {
+            (w - plane[0] * u - plane[1] * v - plane[2])
+                / (1.0 + plane[0] * plane[0] + plane[1] * plane[1]).sqrt()
+        })
+    };
+    // Begin with the floor at the robot's feet: the nearest of the returns that could be floor.
+    // Begun with all of them, a step up that fills the view is the plane, and the floor short
+    // of it a hole.
+    let mut seeds: Vec<(f64, usize)> = points
+        .iter()
+        .enumerate()
+        .filter_map(|(i, point)| {
+            point
+                .filter(|pt| {
+                    pt.height.abs() < PLANE_SEED_BAND_M
+                        && (PLANE_MIN_RANGE_M..PLANE_SEED_WITHIN_M).contains(&pt.horizontal)
+                })
+                .map(|pt| (pt.horizontal, i))
+        })
+        .collect();
+    seeds.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut inliers = [false; N_ZONES];
+    for &(_, i) in seeds.iter().take(PLANE_SEED_ZONES) {
+        inliers[i] = true;
+    }
+    let mut plane = fit(&inliers)?;
+    for _ in 0..4 {
+        let mut next = [false; N_ZONES];
+        for i in 0..N_ZONES {
+            next[i] = points[i]
+                .is_some_and(|pt| (PLANE_MIN_RANGE_M..PLANE_REACH_M).contains(&pt.horizontal))
+                && out_of(&plane, i).is_some_and(|d| d.abs() < PLANE_INLIER_M);
+        }
+        if next == inliers {
+            break;
+        }
+        inliers = next;
+        plane = fit(&inliers)?;
+    }
+    let (mut sum, mut n) = (0.0, 0usize);
+    for (i, inlier) in inliers.iter().enumerate() {
+        if let (true, Some(d)) = (*inlier, out_of(&plane, i)) {
+            sum += d * d;
+            n += 1;
+        }
+    }
+    if n == 0 || (sum / n as f64).sqrt() > PLANE_RMS_M {
+        return None;
+    }
+    // Floor well under the plane, and plenty of it: the plane is the top of something.
+    let under = (0..N_ZONES)
+        .filter(|&i| {
+            points[i].is_some_and(|pt| pt.horizontal < PLANE_REACH_M)
+                && out_of(&plane, i).is_some_and(|d| d < -2.0 * PLANE_INLIER_M)
+        })
+        .count();
+    if under >= PLANE_MIN_ZONES / 2 {
+        return None;
+    }
+    let mut out = [None; N_ZONES];
+    for i in 0..N_ZONES {
+        out[i] = out_of(&plane, i).zip(points[i].map(|pt| pt.horizontal));
+    }
+    Some(out)
+}
+
+/// A fourth reading of what is floor: the kinematics' reading, corrected by what the robot itself
+/// measures of how far out it is. [`FloorRule::offset_m`] is a guess at that, fixed for good, and
+/// Dukki's floor moved under it from one run to the next; [`PlaneRule`] measures it afresh in
+/// every frame, and needs a dozen returns of clean floor over three rows of the sensor to do it.
+/// Two things the robot has say what the correction should be, and both change slowly:
+///
+/// - **Which way is up, to the sensor.** The head has an IMU of its own, a few centimetres from
+///   the depth sensor and on the same rigid part. Where it says up is, against where the trunk's
+///   IMU and the head's joints put up in the sensor's frame, is how far the head really points
+///   from where its joints say (Dukki, 2026-12-11 and 12: 3 to 6.5 degrees further down, steady
+///   to a degree within a run). It is learnt while the head is calm, which walking is not, and
+///   held between.
+/// - **How far the floor is.** With up known, every return near the floor says how high the
+///   sensor stands over it; their median, against the height the kinematics give, is the rest
+///   (Dukki: 2.5 to 3.5 cm, steady to under a centimetre).
+///
+/// Both are followed with a time constant of a second or two, so a thing in view does not move
+/// the floor it stands on, and heights come out true: a return [`DerivedRule::above_m`] over the
+/// floor is an obstacle. Within [`DerivedRule::frame_m`] of that slow measure, a frame's own
+/// floor returns say how far the floor is in that frame. A frame is judged this way once both
+/// are known and while the head IMU is being heard from; otherwise as without it.
+///
+/// Through the gate over Dukki's recordings of 2026-12-11 and 12, at 3.5 cm: as many stops as
+/// [`PlaneRule`] at 2.5 cm where the head was tilted (13 and 20 against 15 and 20; the fixed
+/// offset 60 and 44) and where it was not (68 against 69; the offset 66), and a thing 6 cm high
+/// in the way from 0.6 m off, as the plane has it and the offset does not until 0.25 m.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DerivedRule {
+    /// A near return this far above the measured floor is an obstacle, metres.
+    pub above_m: f64,
+    /// "Near": within this of the sensor, along the floor.
+    pub within_m: f64,
+    /// Past `within_m` a return must stand this much higher per metre.
+    pub far_per_m: f64,
+    /// The head IMU's axes in the depth sensor's, as the kinematics have the sensor: it turns
+    /// the IMU's "up" into the frame of [`Reprojector::sensor_in_trunk`]. Found from the robot's
+    /// own recordings: at rest over open floor, the floor's normal in the sensor's frame against
+    /// the IMU's up.
+    pub mount: kinematics::Quat,
+    /// A frame's own measure of the floor's distance is taken for that frame when it is within
+    /// this of the slow one, metres; 0 is the slow one always. Walking, the floor's reading
+    /// rises and falls together from frame to frame (Dukki: a centimetre, one sigma, at 0.2 m,
+    /// two at 0.4), which neither IMU follows; the frame's own floor returns do. Kept under
+    /// `above_m`, so that a low thing filling the view cannot pass for the floor.
+    pub frame_m: f64,
+}
+
+/// [`DerivedRule::frame_m`] unless said otherwise.
+pub const DERIVED_FRAME_M: f64 = 0.03;
+
+/// The head IMU's word is taken for the tilt only while the head turns slower than this, rad/s,
+/// and its accelerometer reads within [`DERIVED_ACCEL_BAND`] m/s² of gravity: a fused attitude
+/// leans with a sustained acceleration.
+const DERIVED_MAX_GYRO: f64 = 1.0;
+const DERIVED_ACCEL_BAND: f64 = 1.5;
+const GRAVITY: f64 = 9.81;
+/// Time constants of the tilt and of the floor's distance, seconds.
+const DERIVED_TILT_S: f64 = 1.0;
+const DERIVED_HEIGHT_S: f64 = 2.0;
+/// Returns within this of where the floor is thought to be, and between [`PLANE_MIN_RANGE_M`]
+/// and [`PLANE_SEED_WITHIN_M`] of the sensor along it, say how far the floor is.
+const DERIVED_FLOOR_BAND_M: f64 = 0.04;
+/// That many of them make a measure.
+const DERIVED_FLOOR_ZONES: usize = 8;
+/// The first measure, and one that replaces a measure taken off the top of something, is the
+/// lowest run of [`DERIVED_FLOOR_ZONES`] returns that agree to within this; it replaces a
+/// measure it is more than [`DERIVED_LOWER_M`] under, once no return is left where that one
+/// put the floor.
+const DERIVED_FLAT_M: f64 = 0.015;
+const DERIVED_LOWER_M: f64 = 0.025;
+/// A tilt past this (the sine of 12 degrees) or a floor further than this from where the
+/// kinematics put it is not a correction but something wrong: a mount that is not this robot's,
+/// a head IMU gone astray. The frame is then judged as without the rule.
+const DERIVED_MAX_TILT: f64 = 0.21;
+const DERIVED_MAX_HEIGHT_M: f64 = 0.06;
+/// The head IMU sample a frame is read with is no further than this from the frame's instant.
+const DERIVED_IMU_FRESH_NS: u64 = 100_000_000;
+/// Two seconds of head IMU samples at 100 Hz.
+const HEAD_IMU_HISTORY: usize = 200;
+
+/// One head IMU sample, as much of it as [`DerivedRule`] reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeadImu {
+    /// `CLOCK_MONOTONIC`, nanoseconds.
+    pub t_ns: u64,
+    /// Up, in the IMU's own axes, by its fused attitude.
+    pub up: [f64; 3],
+    /// Calm enough for the attitude to be taken at its word.
+    pub steady: bool,
+}
+
+impl HeadImu {
+    pub fn of(frame: &proto::HeadImuFrame) -> Self {
+        let [w, x, y, z] = frame.quat.map(f64::from);
+        let accel = frame.accel.map(f64::from);
+        let gyro = frame.gyro.map(f64::from);
+        // The world's vertical in the sensor's axes: the third row of the sensor-to-world
+        // rotation. Which way along it is up is the fusion's convention; the accelerometer,
+        // which reads up at rest, says.
+        let axis = [
+            2.0 * (x * z - w * y),
+            2.0 * (y * z + w * x),
+            1.0 - 2.0 * (x * x + y * y),
+        ];
+        let sign = if dot(axis, accel) < 0.0 { -1.0 } else { 1.0 };
+        Self {
+            t_ns: frame.t_ns,
+            up: [sign * axis[0], sign * axis[1], sign * axis[2]],
+            steady: norm(gyro) < DERIVED_MAX_GYRO
+                && (norm(accel) - GRAVITY).abs() < DERIVED_ACCEL_BAND,
+        }
+    }
+}
+
+/// What [`DerivedRule`] has measured so far.
+#[derive(Debug, Clone, Copy, Default)]
+struct FloorTrack {
+    /// Up by the head IMU less up by the joints, both in the sensor's frame.
+    tilt: Option<[f64; 3]>,
+    /// The sensor's height over the floor by its own returns, less the kinematics', metres.
+    height: Option<f64>,
+    /// The last frame folded in, seconds.
+    last_t_s: Option<f64>,
+    /// How much further down the sensor points than the joints say, radians, at the last frame.
+    down: f64,
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    dot(a, a).sqrt()
+}
+
 /// Which returns may be an obstacle, by the sensor's own word on them. [`TRUSTED`] and the
 /// neighbour rule let through the weak, noisy returns an 8×8 sensor gives off a floor it looks
 /// along: a top row that grazes the floor a metre off comes back short, a few centimetres to a
@@ -360,6 +691,16 @@ pub struct Model {
     reprojector: Reprojector,
     /// A second opinion on what is floor; `None` is the reprojector's word alone.
     pub floor: Option<FloorRule>,
+    /// Judge what is floor by the plane each frame shows; `None` is the kinematics' word alone.
+    pub plane: Option<PlaneRule>,
+    /// Judge what is floor by the kinematics corrected from the head IMU and the floor's own
+    /// returns; `None` is without that. It comes first: the plane, where there is one, and then
+    /// the kinematics alone judge the frames it has nothing to say about (no head IMU heard
+    /// from, nothing measured yet).
+    pub derived: Option<DerivedRule>,
+    /// The head IMU's last two seconds ([`Model::head_imu`]), and what the rule has made of them.
+    head_imu: VecDeque<HeadImu>,
+    track: FloorTrack,
     /// Which returns may be an obstacle; `None` is every [`TRUSTED`] one.
     pub quality: Option<Quality>,
     /// Stop where the floor is missing; `None` is the gate as shipped, which knows no drops.
@@ -382,6 +723,10 @@ impl Default for Model {
         Self {
             reprojector: Reprojector::alpha(),
             floor: None,
+            plane: None,
+            derived: None,
+            head_imu: VecDeque::with_capacity(HEAD_IMU_HISTORY),
+            track: FloorTrack::default(),
             quality: None,
             drops: None,
             previous_missing: Vec::new(),
@@ -416,6 +761,179 @@ fn to_body(pose: [f64; 3], world: [f64; 2]) -> [f64; 2] {
 }
 
 impl Model {
+    /// Take one head IMU sample, for [`DerivedRule`].
+    pub fn head_imu(&mut self, sample: HeadImu) {
+        if self.head_imu.len() == HEAD_IMU_HISTORY {
+            self.head_imu.pop_front();
+        }
+        self.head_imu.push_back(sample);
+    }
+
+    /// What [`DerivedRule`] has measured: how far the sensor's up is from the joints' (degrees,
+    /// and of that how much is the sensor pointing further down), and how much higher over the
+    /// floor the sensor stands than the kinematics say (metres). `None` until both are known.
+    pub fn derived_floor(&self) -> Option<(f64, f64, f64)> {
+        let tilt = self.track.tilt?;
+        let height = self.track.height?;
+        Some((
+            (2.0 * (0.5 * norm(tilt)).min(1.0).asin()).to_degrees(),
+            self.track.down.to_degrees(),
+            height,
+        ))
+    }
+
+    /// The last frame's hits as the gate took them, before confirmation: `[x, y, height]`, the
+    /// first two in the odometry frame. For the replay, to see what a rule let through.
+    #[allow(dead_code)]
+    pub fn last_hits(&self) -> &[[f64; 3]] {
+        &self.previous
+    }
+
+    /// Each usable return's height above the floor and distance from the sensor along it, by
+    /// [`DerivedRule`]; and the frame folded into what the rule knows. `None` while the rule has
+    /// nothing to say: no head IMU sample near the frame, no tilt or floor distance measured
+    /// yet, or either past what a correction can be.
+    fn derived_heights(
+        &mut self,
+        rule: DerivedRule,
+        ranges: &[Option<f64>; N_ZONES],
+        usable: &[bool; N_ZONES],
+        at: &Sample,
+        sensor: &kinematics::Pose,
+        t_s: f64,
+    ) -> Option<[Option<(f64, f64)>; N_ZONES]> {
+        let trunk_height = at
+            .trunk_height_m
+            .unwrap_or_else(|| kinematics::Model::alpha().trunk_height_m());
+        let g = norm(at.gravity);
+        if g < 1e-6 {
+            return None;
+        }
+        let up = [-at.gravity[0] / g, -at.gravity[1] / g, -at.gravity[2] / g];
+        let imu = self
+            .head_imu
+            .iter()
+            .min_by_key(|s| s.t_ns.abs_diff(at.t_ns))
+            .copied()
+            .filter(|s| s.t_ns.abs_diff(at.t_ns) <= DERIVED_IMU_FRESH_NS)?;
+        let dt = self
+            .track
+            .last_t_s
+            .map_or(1.0 / 15.0, |last| (t_s - last).clamp(0.0, 0.5));
+        self.track.last_t_s = Some(t_s);
+
+        // Up in the sensor's frame: by the joints, and by the head IMU.
+        let by_joints = sensor.quat.conjugate().rotate(up);
+        if imu.steady {
+            let by_imu = rule.mount.rotate(imu.up);
+            let now = [
+                by_imu[0] - by_joints[0],
+                by_imu[1] - by_joints[1],
+                by_imu[2] - by_joints[2],
+            ];
+            self.track.tilt = Some(self.track.tilt.map_or(now, |was| {
+                let k = (dt / DERIVED_TILT_S).min(1.0);
+                [
+                    was[0] + k * (now[0] - was[0]),
+                    was[1] + k * (now[1] - was[1]),
+                    was[2] + k * (now[2] - was[2]),
+                ]
+            }));
+        }
+        let tilt = self.track.tilt.filter(|t| norm(*t) <= DERIVED_MAX_TILT)?;
+        let up_s = [
+            by_joints[0] + tilt[0],
+            by_joints[1] + tilt[1],
+            by_joints[2] + tilt[2],
+        ];
+        let n = norm(up_s);
+        let up_s = [up_s[0] / n, up_s[1] / n, up_s[2] / n];
+        // The sensor looks along its x: how far under level that is, by the two.
+        self.track.down =
+            (-up_s[0]).clamp(-1.0, 1.0).asin() - (-by_joints[0]).clamp(-1.0, 1.0).asin();
+
+        // Each return's rise from the sensor and its distance along the floor.
+        let axial = self.floor.is_some_and(|rule| rule.range_is_axial);
+        let mut rises = [None; N_ZONES];
+        for (i, slot) in rises.iter_mut().enumerate() {
+            let Some(raw) = ranges[i].filter(|_| usable[i]) else {
+                continue;
+            };
+            let beam = self.reprojector.beams()[i];
+            let r = if axial && beam[0] > 1e-6 {
+                raw / beam[0]
+            } else {
+                raw
+            };
+            let rise = r * dot(beam, up_s);
+            *slot = Some((rise, (r * r - rise * rise).max(0.0).sqrt()));
+        }
+
+        // How far the floor is, as a correction to the kinematics' word on it: each return near
+        // the sensor that could be floor, lowest first.
+        let by_chain = trunk_height + dot(up, sensor.pos);
+        let mut near: Vec<f64> = rises
+            .iter()
+            .flatten()
+            .filter(|(_, horizontal)| {
+                *horizontal > PLANE_MIN_RANGE_M && *horizontal < PLANE_SEED_WITHIN_M
+            })
+            .map(|(rise, _)| -rise - by_chain)
+            .filter(|h| h.abs() <= DERIVED_MAX_HEIGHT_M + DERIVED_FLOOR_BAND_M)
+            .collect();
+        near.sort_by(|a, b| b.total_cmp(a));
+        let median = |sorted: &[f64]| {
+            let mid = sorted.len() / 2;
+            if sorted.len().is_multiple_of(2) {
+                0.5 * (sorted[mid - 1] + sorted[mid])
+            } else {
+                sorted[mid]
+            }
+        };
+        // Mostly it moves slowly, with the median of the returns about where it was.
+        let mut this_frame = None;
+        if let Some(was) = self.track.height {
+            let around: Vec<f64> = near
+                .iter()
+                .copied()
+                .filter(|h| (h - was).abs() < DERIVED_FLOOR_BAND_M)
+                .collect();
+            if around.len() >= DERIVED_FLOOR_ZONES {
+                let now = median(&around);
+                this_frame = Some(now);
+                self.track.height = Some(was + (dt / DERIVED_HEIGHT_S).min(1.0) * (now - was));
+            }
+        }
+        // The floor is the lowest flat thing in view. With nothing measured yet, that is where
+        // to begin. And with no return left where the floor was measured to be, a flat run of
+        // them well under it says the measure had been taken off the top of something that is
+        // no longer in view, and the floor is down there: without this, such a measure would
+        // stand for good. Never up: a step that fills the view does not become the floor.
+        if this_frame.is_none()
+            && let Some(low) = near
+                .windows(DERIVED_FLOOR_ZONES)
+                .find(|run| {
+                    run[0] <= DERIVED_MAX_HEIGHT_M
+                        && run[0] - run[DERIVED_FLOOR_ZONES - 1] <= DERIVED_FLAT_M
+                })
+                .map(median)
+            && self
+                .track
+                .height
+                .is_none_or(|was| low > was + DERIVED_LOWER_M)
+        {
+            self.track.height = Some(low);
+        }
+        let height = self
+            .track
+            .height
+            .filter(|h| h.abs() <= DERIVED_MAX_HEIGHT_M)?;
+        let height = this_frame
+            .filter(|now| (now - height).abs() <= rule.frame_m)
+            .unwrap_or(height);
+        Some(rises.map(|z| z.map(|(rise, horizontal)| (rise + by_chain + height, horizontal))))
+    }
+
     /// Fold one frame in, seen from `at`.
     pub fn observe(&mut self, frame: &proto::TofFrame, at: &Sample) {
         let n = frame.distance_mm.len().min(frame.status.len());
@@ -437,6 +955,53 @@ impl Model {
         let sensor = self.reprojector.sensor_in_trunk(at.head);
         let t_s = secs(frame.t_ns);
 
+        let trunk_height = at
+            .trunk_height_m
+            .unwrap_or_else(|| kinematics::Model::alpha().trunk_height_m());
+        let usable: [bool; N_ZONES] =
+            std::array::from_fn(|i| self.quality.as_ref().is_none_or(|q| q.passes(frame, i, n)));
+        // The floor as the head IMU and the floor's own returns correct it.
+        let derived = self
+            .derived
+            .and_then(|rule| self.derived_heights(rule, &ranges, &usable, at, &sensor, t_s));
+        // The floor as this frame shows it, and how far each return stands out of it.
+        let plane = self.plane.and_then(|_| {
+            let reading = self.floor.unwrap_or_else(FloorRule::plain);
+            let norm = (at.gravity[0] * at.gravity[0]
+                + at.gravity[1] * at.gravity[1]
+                + at.gravity[2] * at.gravity[2])
+                .sqrt();
+            if norm < 1e-6 {
+                return None;
+            }
+            let up = [
+                -at.gravity[0] / norm,
+                -at.gravity[1] / norm,
+                -at.gravity[2] / norm,
+            ];
+            let mut points = [None; N_ZONES];
+            for (i, slot) in points.iter_mut().enumerate() {
+                let Some(raw) = ranges[i].filter(|_| usable[i]) else {
+                    continue;
+                };
+                let beam = self.reprojector.beams()[i];
+                let r = if reading.range_is_axial && beam[0] > 1e-6 {
+                    raw / beam[0]
+                } else {
+                    raw
+                };
+                let dir = sensor.quat.rotate(beam);
+                let (height, horizontal) =
+                    reading.reading(&sensor, beam, raw, at.gravity, trunk_height);
+                *slot = Some(PlanePoint {
+                    p: [r * dir[0], r * dir[1], r * dir[2]],
+                    height,
+                    horizontal,
+                });
+            }
+            plane_heights(&points, up)
+        });
+
         let mut forward = 0usize;
         let mut hits: Vec<[f64; 3]> = Vec::new();
         for (i, zone) in zones.iter().enumerate() {
@@ -448,27 +1013,55 @@ impl Model {
             if ahead && observed {
                 forward += 1;
             }
-            if let Zone::Hit {
-                point,
-                range,
-                height,
-            } = *zone
-                && height <= MAX_HEIGHT_M
-                && range <= MAX_RANGE_M
-                && self.quality.as_ref().is_none_or(|q| q.passes(frame, i, n))
-                && !self.floor.is_some_and(|rule| {
-                    ranges[i].is_some_and(|raw| {
-                        rule.is_floor(
-                            &sensor,
-                            self.reprojector.beams()[i],
-                            raw,
-                            at.gravity,
-                            at.trunk_height_m
-                                .unwrap_or_else(|| kinematics::Model::alpha().trunk_height_m()),
-                        )
-                    })
+            // By the kinematics: a hit the projection calls one and the floor rule does not
+            // call floor.
+            let (point, by_chain) = match *zone {
+                Zone::Hit {
+                    point,
+                    range,
+                    height,
+                } => (
+                    Some(point),
+                    (height <= MAX_HEIGHT_M
+                        && range <= MAX_RANGE_M
+                        && !self.floor.is_some_and(|rule| {
+                            ranges[i].is_some_and(|raw| {
+                                rule.is_floor(
+                                    &sensor,
+                                    self.reprojector.beams()[i],
+                                    raw,
+                                    at.gravity,
+                                    trunk_height,
+                                )
+                            })
+                        }))
+                    .then_some(height),
+                ),
+                Zone::Floor { point } => (Some(point), None),
+                _ => (None, None),
+            };
+            let Some(point) = point.filter(|_| usable[i]) else {
+                continue;
+            };
+            // By the frame's own floor, where it has one and the return is within its reach.
+            let by_plane = self.plane.and_then(|rule| {
+                let (out, horizontal) = plane.as_ref()?[i]?;
+                (horizontal <= rule.reach_m).then(|| {
+                    let needed =
+                        rule.above_m + rule.far_per_m * (horizontal - rule.within_m).max(0.0);
+                    (out >= needed && out <= MAX_HEIGHT_M).then_some(out)
                 })
-            {
+            });
+            // By the measured floor, where the rule has one.
+            let by_derived = self.derived.and_then(|rule| {
+                let (height, horizontal) = derived.as_ref()?[i]?;
+                let needed = rule.above_m + rule.far_per_m * (horizontal - rule.within_m).max(0.0);
+                Some(
+                    (height >= needed && height <= MAX_HEIGHT_M && horizontal <= MAX_RANGE_M)
+                        .then_some(height),
+                )
+            });
+            if let Some(height) = by_derived.or(by_plane).unwrap_or(by_chain) {
                 let xy = to_world(at.pose, [point[0], point[1]]);
                 hits.push([xy[0], xy[1], height]);
             }
@@ -1412,6 +2005,227 @@ mod tests {
             "{} hazards on bare floor",
             corrected.hazards.len()
         );
+    }
+
+    /// A head that points further down than its joints say reads the bare floor high, and with
+    /// the offset that suits a head that does not, the duck stops for it. Judged by the frame's
+    /// own floor it does not; and a low step, which the margin alone takes for floor, still
+    /// stands out of that floor, whichever way the head is off.
+    #[test]
+    fn a_low_step_stands_out_of_the_floor_the_frame_itself_shows() {
+        let mut at = looking_down(1000 * MS, [0.0; 3]);
+        at.trunk_height_m = Some(0.12);
+        let with = |offset_m: f64, plane: bool| Model {
+            floor: Some(FloorRule {
+                offset_m,
+                ..FloorRule::mapper()
+            }),
+            plane: plane.then_some(PlaneRule {
+                above_m: 0.02,
+                within_m: PLANE_WITHIN_M,
+                reach_m: PLANE_REACH_M,
+                far_per_m: PLANE_FAR_PER_M,
+            }),
+            ..Model::default()
+        };
+        // The head 6 degrees further down than the mapper's 3, the floor reading at zero.
+        let tipped = 9f64.to_radians();
+        let bare = low_step_view(&at, tipped, 0.0, 0.0, 0.32);
+        let mut offset = with(0.02, false);
+        offset.observe(&bare, &at);
+        assert!(
+            !offset.hazards.is_empty(),
+            "the phenomenon: bare floor leaves hazards under a head tipped further down"
+        );
+        let mut plane = with(0.0, true);
+        plane.observe(&bare, &at);
+        assert!(
+            plane.hazards.is_empty(),
+            "{} hazards on bare floor",
+            plane.hazards.len()
+        );
+
+        // A 4.5 cm step, under that head and under the one the offset was sized for. The plane
+        // wants three rows of floor short of the step: under the higher head that is a step
+        // 0.40 m off, not 0.32.
+        for (tip, low_m, front_m) in [(tipped, 0.0, 0.32), (3f64.to_radians(), 0.02, 0.40)] {
+            let step = low_step_view(&at, tip, low_m, 0.045, front_m);
+            let mut margin_alone = with(0.0, false);
+            margin_alone.observe(&step, &at);
+            // Under the head the offset was sized for, the margin alone takes the step for floor.
+            assert!(
+                low_m == 0.0 || margin_alone.hazards.is_empty(),
+                "the phenomenon: the step is floor to the margin alone"
+            );
+            let mut plane = with(0.0, true);
+            plane.observe(&step, &at);
+            let ahead = plane.summary(&at).unwrap().ahead_m;
+            assert!(
+                ahead < front_m - BEAK_M + 0.12,
+                "tip {:.0} deg: the step {front_m} m ahead reads {ahead:.2} m from the beak",
+                tip.to_degrees()
+            );
+        }
+    }
+
+    /// With too little floor in view there is no plane, and the frame is judged as before.
+    #[test]
+    fn a_frame_with_no_floor_in_it_is_judged_by_the_kinematics() {
+        let at = upright(1000 * MS, [0.0; 3]);
+        let mut model = Model {
+            plane: Some(PlaneRule {
+                above_m: 0.02,
+                within_m: PLANE_WITHIN_M,
+                reach_m: PLANE_REACH_M,
+                far_per_m: PLANE_FAR_PER_M,
+            }),
+            ..Model::default()
+        };
+        model.observe(&wall_ahead(at.t_ns, 500), &at);
+        let o = model.summary(&at).unwrap();
+        assert!(
+            (0.15..0.45).contains(&o.ahead_m),
+            "ahead {} for a wall ~0.5 m from the head",
+            o.ahead_m
+        );
+    }
+
+    /// The head IMU as the tests have it: in the depth sensor's own axes (the mount is no turn),
+    /// on a sensor tipped `tip` further down than the kinematics say.
+    fn head_imu_at(at: &Sample, tip: f64, steady: bool) -> HeadImu {
+        let sensor = Reprojector::alpha().sensor_in_trunk(at.head);
+        let quat = sensor.quat * kinematics::Quat::from_axis_angle([0.0, 1.0, 0.0], tip);
+        HeadImu {
+            t_ns: at.t_ns,
+            up: quat.conjugate().rotate([0.0, 0.0, 1.0]),
+            steady,
+        }
+    }
+
+    fn with_derived(above_m: f64) -> Model {
+        Model {
+            floor: Some(FloorRule::mapper()),
+            derived: Some(DerivedRule {
+                above_m,
+                within_m: PLANE_WITHIN_M,
+                far_per_m: PLANE_FAR_PER_M,
+                mount: kinematics::Quat::IDENTITY,
+                frame_m: DERIVED_FRAME_M,
+            }),
+            ..Model::default()
+        }
+    }
+
+    /// A head that points 9 degrees further down than its joints say, over a floor 2 cm
+    /// further off than the kinematics have it: the rule measures both, the bare floor is no
+    /// obstacle whichever way the head is off, and a 4.5 cm step is one.
+    #[test]
+    fn the_floor_is_where_the_head_imu_and_its_own_returns_put_it() {
+        for (tip_deg, low_m) in [(9.0f64, 0.02), (9.0, 0.0), (3.0, 0.02), (0.0, -0.01)] {
+            let tip = tip_deg.to_radians();
+            let mut at = looking_down(1000 * MS, [0.0; 3]);
+            at.trunk_height_m = Some(0.12);
+            let mut model = with_derived(0.035);
+            model.head_imu(head_imu_at(&at, tip, true));
+            model.observe(&low_step_view(&at, tip, low_m, 0.0, 0.32), &at);
+            assert!(
+                model.hazards.is_empty(),
+                "tip {tip_deg} deg, {low_m} m low: {} hazards on bare floor",
+                model.hazards.len()
+            );
+            let (tilt, down, height) = model.derived_floor().unwrap();
+            assert!(
+                (tilt - tip_deg).abs() < 0.2 && (down - tip_deg).abs() < 0.2,
+                "tip {tip_deg} deg measured as {tilt:.2} ({down:+.2} down)"
+            );
+            assert!(
+                (height - low_m).abs() < 0.004,
+                "a floor {low_m} m further off measured as {height:.3}"
+            );
+
+            // The next frame, a step ahead.
+            at.t_ns += 66 * MS;
+            model.head_imu(head_imu_at(&at, tip, true));
+            model.observe(&low_step_view(&at, tip, low_m, 0.045, 0.32), &at);
+            let ahead = model.summary(&at).unwrap().ahead_m;
+            assert!(
+                ahead < 0.32 - BEAK_M + 0.12,
+                "tip {tip_deg} deg, {low_m} m low: the step 0.32 m ahead reads {ahead:.2} m from the beak"
+            );
+        }
+    }
+
+    /// The step is the first thing the rule ever sees: it is still a step, not the floor.
+    #[test]
+    fn a_step_in_the_first_frame_is_not_taken_for_the_floor() {
+        let tip = 6f64.to_radians();
+        let mut at = looking_down(1000 * MS, [0.0; 3]);
+        at.trunk_height_m = Some(0.12);
+        let mut model = with_derived(0.035);
+        model.head_imu(head_imu_at(&at, tip, true));
+        model.observe(&low_step_view(&at, tip, 0.02, 0.045, 0.32), &at);
+        let ahead = model.summary(&at).unwrap().ahead_m;
+        assert!(
+            ahead < 0.32 - BEAK_M + 0.12,
+            "the step 0.32 m ahead reads {ahead:.2} m from the beak"
+        );
+    }
+
+    /// With no head IMU heard from, or none near the frame, or only an unsteady one, the rule
+    /// has nothing to say and the frame is judged as without it.
+    #[test]
+    fn without_a_steady_head_imu_the_frame_is_judged_as_before() {
+        let tip = 3f64.to_radians();
+        let mut at = looking_down(1000 * MS, [0.0; 3]);
+        at.trunk_height_m = Some(0.12);
+        let step = low_step_view(&at, tip, 0.02, 0.045, 0.32);
+        let late = HeadImu {
+            t_ns: at.t_ns + 500 * MS,
+            ..head_imu_at(&at, tip, true)
+        };
+        for imu in [None, Some(head_imu_at(&at, tip, false)), Some(late)] {
+            let mut model = with_derived(0.035);
+            if let Some(imu) = imu {
+                model.head_imu(imu);
+            }
+            model.observe(&step, &at);
+            assert!(model.derived_floor().is_none());
+            assert!(
+                model.hazards.is_empty(),
+                "the margin alone takes this step for floor: {imu:?}"
+            );
+        }
+        // A tilt no head has is not a correction: a mount that is not this robot's.
+        at.t_ns += 66 * MS;
+        let mut model = with_derived(0.035);
+        model.head_imu(head_imu_at(&at, 20f64.to_radians(), true));
+        model.observe(&low_step_view(&at, tip, 0.02, 0.045, 0.32), &at);
+        assert!(model.hazards.is_empty());
+    }
+
+    /// Up is the fused attitude's vertical, pointing the way the accelerometer reads at rest;
+    /// a head turning fast or an accelerometer far from gravity is not steady.
+    #[test]
+    fn a_head_imu_sample_says_where_up_is_and_whether_to_believe_it() {
+        let frame = |accel: [f32; 3], gyro: [f32; 3]| proto::HeadImuFrame {
+            t_ns: 5,
+            quat: [1.0, 0.0, 0.0, 0.0],
+            accel,
+            gyro,
+            ..Default::default()
+        };
+        let rest = HeadImu::of(&frame([0.0, 0.0, 9.8], [0.0; 3]));
+        assert_eq!(
+            (rest.t_ns, rest.up, rest.steady),
+            (5, [0.0, 0.0, 1.0], true)
+        );
+        // Upside down to the fusion's vertical: up is the other way along it.
+        assert_eq!(
+            HeadImu::of(&frame([0.0, 0.0, -9.8], [0.0; 3])).up,
+            [-0.0, -0.0, -1.0]
+        );
+        assert!(!HeadImu::of(&frame([0.0, 0.0, 9.8], [0.0, 1.5, 0.0])).steady);
+        assert!(!HeadImu::of(&frame([3.0, 0.0, 12.0], [0.0; 3])).steady);
     }
 
     #[test]

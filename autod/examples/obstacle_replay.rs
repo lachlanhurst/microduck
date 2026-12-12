@@ -3,11 +3,13 @@
 //!
 //! ```text
 //! cargo run -p autod --release --example obstacle_replay -- <session dir> [--hits] [--dump FILE] [--trace FILE]
-//!     [--zones FILE] [--floor-like-mapper] [--react-m M] [--stop-m M] [--drop-m M]
+//!     [--zones FILE] [--gate-hits FILE] [--floor-like-mapper] [--react-m M] [--stop-m M] [--drop-m M]
+//!     [--floor-offset-m M] [--floor-plane-m H] [--floor-derived-m H --head-imu-mount w,x,y,z]
 //! ```
 //!
 //! The session is the recorder's: `state.jsonl` holds `robot.state` notifications and `tof.jsonl`
-//! holds `tof.frame` ones, each `{"arrival_ns", "params"}`. Every depth frame is paired with the
+//! holds `tof.frame` ones, each `{"arrival_ns", "params"}`; `head_imu.jsonl`, where the recorder
+//! made one, holds `head_imu.frame` ones, which `--floor-derived-m` reads. Every depth frame is paired with the
 //! state nearest its `t_ns` and folded into [`obstacle::Model`], exactly as `autod` does, and the
 //! summary is read at every state sample. Printed: how long the corridor ahead read clear, inside
 //! the reaction distance and inside the stop distance; and for the returns that put something in
@@ -15,7 +17,9 @@
 //! the floor, and where the head was pointing. `--hits` lists them one by one; `--dump FILE` writes
 //! every return the model could act on, in the odometry frame, for plotting or measuring a room;
 //! `--trace FILE` writes the summary the brain was given, ten times a second, with the robot's
-//! pose, its head's yaw and the twist asked for.
+//! pose, its head's yaw and the twist asked for; `--gate-hits FILE` writes every return the gate
+//! took for an obstacle under the rule in force, which `--hits` and `--dump` (the kinematics' own
+//! reading) do not show.
 //!
 //! It answers one question a log cannot: when the duck keeps turning away from nothing, is the
 //! nothing the floor, the robot, or a wall.
@@ -35,7 +39,7 @@ mod brain {
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use duck_ipc_proto::{RobotState, TofFrame};
+use duck_ipc_proto::{HeadImuFrame, RobotState, TofFrame};
 use kinematics::tof::{COLS, Posture, ROWS, Reprojector, Zone};
 
 #[derive(serde::Deserialize)]
@@ -169,6 +173,57 @@ fn main() -> std::io::Result<()> {
             ..obstacle::FloorRule::mapper()
         });
     model.floor = floor_rule;
+    // `--floor-plane-m H`: judge what is floor by the plane each frame shows
+    // (`obstacle::PlaneRule`): a near return H out of it is an obstacle. `--floor-plane-within-m`,
+    // `--floor-plane-reach-m` and `--floor-plane-far-per-m` are its other three.
+    let floor_plane_m = number("--floor-plane-m", 0.0);
+    if floor_plane_m > 0.0 {
+        model.plane = Some(obstacle::PlaneRule {
+            above_m: floor_plane_m,
+            within_m: number("--floor-plane-within-m", obstacle::PLANE_WITHIN_M),
+            reach_m: number("--floor-plane-reach-m", obstacle::PLANE_REACH_M),
+            far_per_m: number("--floor-plane-far-per-m", obstacle::PLANE_FAR_PER_M),
+        });
+    }
+    // `--floor-derived-m H --head-imu-mount w,x,y,z`: judge what is floor by the kinematics as
+    // the head IMU and the floor's own returns correct them (`obstacle::DerivedRule`): a near
+    // return H above that floor is an obstacle. `--floor-derived-within-m`,
+    // `--floor-derived-far-per-m` and `--floor-derived-frame-m` are its other three. Needs the session's `head_imu.jsonl`.
+    let floor_derived_m = number("--floor-derived-m", 0.0);
+    let mut imu: Vec<HeadImuFrame> = Vec::new();
+    if floor_derived_m > 0.0 {
+        let mount: Vec<f64> = rest
+            .iter()
+            .position(|a| a == "--head-imu-mount")
+            .and_then(|i| rest.get(i + 1))
+            .map(|v| v.split(',').filter_map(|s| s.parse().ok()).collect())
+            .unwrap_or_default();
+        let &[w, x, y, z] = mount.as_slice() else {
+            panic!("--floor-derived-m needs --head-imu-mount w,x,y,z");
+        };
+        model.derived = Some(obstacle::DerivedRule {
+            above_m: floor_derived_m,
+            within_m: number("--floor-derived-within-m", obstacle::PLANE_WITHIN_M),
+            far_per_m: number("--floor-derived-far-per-m", obstacle::PLANE_FAR_PER_M),
+            mount: kinematics::Quat::new(w, x, y, z).normalized(),
+            frame_m: number("--floor-derived-frame-m", obstacle::DERIVED_FRAME_M),
+        });
+        imu = load(&dir.join("head_imu.jsonl")).unwrap_or_default();
+        println!("{} head IMU samples", imu.len());
+    }
+    let mut next_imu = 0usize;
+    // `--gate-hits FILE`: every return the gate took for an obstacle, by whichever rule was in
+    // force, before confirmation: `t_s,x,y,height,walking,vx_asked`, x and y in the trunk frame.
+    let mut gate_hits = rest
+        .iter()
+        .position(|a| a == "--gate-hits")
+        .and_then(|i| rest.get(i + 1))
+        .map(|f| {
+            std::io::BufWriter::new(std::fs::File::create(f).expect("cannot write the gate hits"))
+        });
+    // What the rule measured, at every frame it had a measure: `[tilt, down, height]`.
+    let mut measured: Vec<[f64; 3]> = Vec::new();
+    let (mut derived_frames, mut restarts) = (0usize, 0usize);
     // `--statuses 5,9`, `--max-sigma-mm S`, `--min-signal-kcps K`: which returns may be an
     // obstacle (`obstacle::Quality`), for trying a rule on a recording before the robot gets it.
     let value = |name: &str| {
@@ -246,6 +301,10 @@ fn main() -> std::io::Result<()> {
     for state in &states {
         let sample = obstacle::Sample::of(state);
         history.push(sample);
+        while next_imu < imu.len() && imu[next_imu].t_ns <= state.t_ns {
+            model.head_imu(obstacle::HeadImu::of(&imu[next_imu]));
+            next_imu += 1;
+        }
         // Frames up to this state, each paired with the sample nearest its own time.
         while next_frame < frames.len() && frames[next_frame].t_ns <= state.t_ns {
             let frame = &frames[next_frame];
@@ -254,6 +313,34 @@ fn main() -> std::io::Result<()> {
                 continue;
             };
             model.observe(frame, &at);
+            derived_frames += 1;
+            if let Some(out) = gate_hits.as_mut() {
+                use std::io::Write;
+                let (sin, cos) = at.pose[2].sin_cos();
+                for hit in model.last_hits() {
+                    let (dx, dy) = (hit[0] - at.pose[0], hit[1] - at.pose[1]);
+                    writeln!(
+                        out,
+                        "{:.2},{:.3},{:.3},{:.3},{},{:.2}",
+                        secs(frame.t_ns),
+                        cos * dx + sin * dy,
+                        -sin * dx + cos * dy,
+                        hit[2],
+                        u8::from(state.policy == "walk" && state.movement.requested[0] > 0.01),
+                        state.movement.requested[0],
+                    )?;
+                }
+            }
+            if let Some((tilt, down, height)) = model.derived_floor() {
+                // A floor distance that moves a centimetre and a half in one frame began again.
+                if measured
+                    .last()
+                    .is_some_and(|m| (m[2] - height * 1000.0).abs() > 15.0)
+                {
+                    restarts += 1;
+                }
+                measured.push([tilt, down, height * 1000.0]);
+            }
             let n = frame.distance_mm.len().min(frame.status.len());
             if n != ROWS * COLS {
                 continue;
@@ -499,6 +586,21 @@ fn main() -> std::io::Result<()> {
          unseen {unseen_s:.0} s (of {total:.0} s); {stops_while_walking} times it went inside the stop distance",
         react_m, stop_m
     );
+    if floor_derived_m > 0.0 && !measured.is_empty() {
+        let stat = |k: usize| {
+            let mean = measured.iter().map(|m| m[k]).sum::<f64>() / measured.len() as f64;
+            let var =
+                measured.iter().map(|m| (m[k] - mean).powi(2)).sum::<f64>() / measured.len() as f64;
+            (mean, var.sqrt())
+        };
+        let ((tilt, tilt_sd), (down, down_sd), (height, height_sd)) = (stat(0), stat(1), stat(2));
+        println!(
+            "the floor as measured, over {} of {derived_frames} frames: the sensor's up {tilt:.1} deg from the joints' (sd {tilt_sd:.1}), \
+             pointing {down:+.1} deg further down (sd {down_sd:.1}), standing {height:+.0} mm higher (sd {height_sd:.0}); \
+             the floor's distance began again {restarts} times",
+            measured.len()
+        );
+    }
     if drop_m > 0.0 {
         println!(
             "cap: walking forward {walking_s:.0} s and {walked_m:.1} m asked; a drop within {cap_within_m} m for {capped_s:.1} s of it, {caps} times; held to {cap_vx} m/s it asks {lost_m:.2} m less"
