@@ -613,7 +613,7 @@ recordings, times inside the stop distance while walking:
 |---|---|---|---|---|
 | Autonomy, head 4° down (11.9 min) | 51 | 75 | 65 | 59 |
 | Autonomy, head 7° down (9.2 min) | 88 | 125 | 83 | 52 |
-| Autonomy, the first with the plane (10.7 min) | 49 | 66 | 69 | 68 |
+| Autonomy, head 3° down (10.9 min) | 49 | 66 | 69 | 68 |
 | Autonomy, two walk policies back to back (3.5 and 2.6 min) | 19, 22 | 60, 44 | 15, 20 | 13, 20 |
 | Clear floor, walked by hand | 4 | 8 | 9 | 11 |
 | A 6 cm thing, walked at by hand | 0 | 6 | 7 | 13 |
