@@ -1295,3 +1295,63 @@ fn a_couch_on_legs_is_drawn_whole_and_the_floor_before_it_is_clear() {
         "no stop said what was tall"
     );
 }
+
+/// A room mapped with an odometry that tells the truth, then a lap with one that reads long, as
+/// Dukki's does: each time the robot arrives somewhere, before it has stood and looked, how far
+/// from where it really is does the mapper have it?
+fn arrival_errors(walk: bool) -> (Vec<f64>, Vec<Event>) {
+    let mut cfg = MapperConfig {
+        track_correction_per_m: 0.10,
+        track_max_correction_rad: 5f64.to_radians(),
+        ..MapperConfig::default()
+    };
+    cfg.walk.enabled = walk;
+    let mut steps = first_stop();
+    steps.extend(lap());
+    let mut r = run(
+        Mapper::new(cfg),
+        Robot::new(living_room(), Pose2::new(1.0, 0.8, 0.0), Drift::NONE),
+        &steps,
+    );
+    r.robot.drift = Drift {
+        scale: 0.12,
+        ..realistic_drift()
+    };
+    let from = r.events.len();
+    let mut errs = Vec::new();
+    for s in lap() {
+        continue_run(&mut r, std::slice::from_ref(&s));
+        if matches!(s, Step::Walk { .. }) {
+            let pose = r.mapper.pose().expect("tracking");
+            errs.push(pose.dist(r.robot.truth));
+        }
+    }
+    (errs, r.events.split_off(from))
+}
+
+#[test]
+fn with_the_walk_filter_it_knows_where_it_is_on_arriving() {
+    let (carried, _) = arrival_errors(false);
+    let (walked, events) = arrival_errors(true);
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let used = count(&events, |e| matches!(e, Event::Walked { used: true, .. }));
+    let refused = count(&events, |e| matches!(e, Event::Walked { used: false, .. }));
+    eprintln!(
+        "on arriving, {} times: odometry from the last stop {:.3} m off on average (worst {:.3}), the walk filter {:.3} m (worst {:.3}); taken at {used} stops, not trusted at {refused}",
+        carried.len(),
+        mean(&carried),
+        carried.iter().fold(0.0f64, |a, &b| a.max(b)),
+        mean(&walked),
+        walked.iter().fold(0.0f64, |a, &b| a.max(b)),
+    );
+    assert!(
+        used >= 12 && refused <= 2,
+        "taken {used}, not trusted {refused}"
+    );
+    assert!(
+        mean(&walked) < 0.6 * mean(&carried),
+        "the filter {:.3} m, odometry {:.3} m",
+        mean(&walked),
+        mean(&carried)
+    );
+}

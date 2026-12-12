@@ -177,6 +177,55 @@ that leaves disconnected becomes its own island (§4).
 **Two consecutive stops must agree** before a loop closure or a relocalization is believed. Every
 single-window acceptance path the first maploc had eventually false-positived through the keyhole.
 
+### 3.1 Between the stops (`walk`, off by default)
+
+As above, the robot's place is known at a stop and carried by odometry to the next one, and a stop
+whose match is not believed is drawn where odometry had it. On a robot whose odometry is good to a
+few centimetres between stops that is enough. On one whose feet skid (Dukki: forward distance read
+5 to 10 % long, differently for each walk policy) the stops ask for corrections near the limit, and
+the refused ones put walls in the wrong place.
+
+With `walk.enabled` a particle filter (`maploc::mcl`) rides along while the robot is tracking:
+
+- **A few hundred guesses**, each a pose in the map and a forward scale of its own for the
+  odometry. Every state sample moves each guess by the odometry step, scaled by its own scale, with
+  noise that grows with the distance walked and, for the heading, a little with time.
+- **Every depth frame weighs them**: the frame's obstacle returns, placed by each guess, are read
+  off the same likelihood field the matcher uses, built from every stop of the map proper (not
+  those of a join still on probation). One frame counts as `frame_returns` independent returns
+  however many zones it has, so that 60 correlated zones do not settle the matter in one frame. A
+  frame mostly off the known map says nothing; standing still, only every `still_every`th frame
+  counts. The guesses are redrawn in proportion to their weights when too few of them carry it.
+- **Only tall returns** (`walk.tall_only`, at or above `project.tall_m`, §2.2) are weighed when
+  the projector has a tall band. A floor read as a low wall under a tilted head is never tall; fed
+  every return, the filter lost the robot for good in two of twelve recorded runs, once reporting
+  a spread of a few centimetres while six metres out.
+- **At a stop** the filter's pose as the keyframe opened takes odometry's place as the prediction:
+  the match window is centred on it, the correction limits are measured from it, and a stop whose
+  match is not believed is placed there, held by an edge of its own kind (`EdgeKind::Walk`, robust
+  like a match, never tighter than `edge_m` / `edge_rad`: a filter's spread says how much its
+  guesses agree, not how right they are). A believed stop redraws the guesses closely around
+  itself and keeps their scales.
+- **Trusted only so far.** When the filter has the robot further from odometry's own prediction
+  than a match would be allowed to move the stop (`walk.trust` times the limits), the stop goes
+  back to odometry and the guesses are redrawn loosely there. The same test decides whether
+  `Mapper::pose` gives the filter's pose between stops (`walk.publish`) or odometry's.
+- **Not a relocalizer.** Lost, carried, fallen or seated, the filter waits; when the mapper has
+  found the robot (§4) the guesses are redrawn around where it was found. A few hundred guesses
+  and an 8×8 sensor do not find a robot in a whole map.
+
+Each stop logs what the filter did (`Event::Walked`: how far from odometry, its spread, the scale
+it has learnt, taken or not). A map saved with walk edges does not load in a `mapd` without them.
+
+Measured on twelve recorded autonomy runs of Dukki and two more made with it on (dukki
+`docs/mapping-study.md` §23): arriving at a believed stop after 0.3 m or more, the filter alone is
+3.7 to 4.1 cm from the stop's final place at the median where odometry carried from the last stop
+is 5.7 to 8.6 cm, with tails no better than odometry's; in the mapper the correction a believed
+stop asks for halves, the share of stops believed does not change beyond the filter's own random
+draws, and the map's stops agree with one another a few points better. It costs about 0.02 ms a
+frame at 400 guesses. In the simulator (`tests/sim.rs`), a room mapped true and then walked with an
+odometry 12 % long: 10.0 cm off on arriving without it, 4.4 cm with.
+
 ## 4. Losing and finding itself
 
 Four things break odometry's chain: being **carried** (the pick-up detector's `picked_up`; the

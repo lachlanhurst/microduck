@@ -412,6 +412,21 @@ fn log_event(e: &Event) {
                 .unwrap_or_default(),
             "relocalization search: {outcome}"
         ),
+        Event::Walked {
+            moved,
+            spread_m,
+            spread_rad,
+            scale,
+            used,
+        } => tracing::info!(
+            dx = format!("{:.3}", moved.x),
+            dy = format!("{:.3}", moved.y),
+            dyaw_deg = format!("{:.1}", moved.yaw.to_degrees()),
+            spread = format!("{:.3} m {:.1}°", spread_m, spread_rad.to_degrees()),
+            scale = format!("{:.3}", scale),
+            used,
+            "walk filter at the stop, against odometry"
+        ),
         Event::EdgeRejected { kind, from, to } => {
             tracing::info!(?kind, from, to, "edge rejected by the optimized map")
         }

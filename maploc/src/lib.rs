@@ -15,6 +15,7 @@
 //!   matcher  — correlative search with a per-direction covariance
 //!   graph    — the pose graph, sparse Levenberg–Marquardt with a robust kernel
 //!   mapper   — the loop: stops, tracking, loop closure, losing and finding itself, islands
+//!   mcl      — a particle filter that tracks the robot on the map it has, walking or standing
 //!   grid     — the occupancy grid a planner or a viewer reads
 //!   sim      — a synthetic world with ground truth, for the tests
 //!
@@ -32,6 +33,7 @@ pub mod input;
 pub mod keyframe;
 pub mod mapper;
 pub mod matcher;
+pub mod mcl;
 pub mod project;
 pub mod se2;
 pub mod sim;

@@ -40,6 +40,9 @@ pub enum EdgeKind {
     Loop,
     /// A keyframe placed by relocalization after a carry, a fall or a power cycle.
     Relocalize,
+    /// A keyframe whose match was not believed, placed where the walk filter had the robot
+    /// (`mapper::WalkConfig`): what was seen on the way there, against the map.
+    Walk,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

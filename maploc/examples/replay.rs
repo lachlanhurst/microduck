@@ -139,6 +139,7 @@ fn kind(e: &Event) -> &'static str {
         Event::Bumped { .. } => "bumped",
         Event::Relocalized { .. } => "relocalized",
         Event::EdgeRejected { .. } => "edge_rejected",
+        Event::Walked { .. } => "walked",
         Event::Searched { .. } => "searched",
         Event::RelocalizationConfirmed { .. } => "relocalization_confirmed",
         Event::RelocalizationUndone { .. } => "relocalization_undone",
@@ -228,6 +229,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let started = std::time::Instant::now();
+    let field_cfg = cfg.field.clone();
+    let mut believed: std::collections::HashSet<u32> = Default::default();
     let mut m = Mapper::new(cfg);
     let (
         mut kfs,
@@ -288,6 +291,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 kind: kind(&ev),
                 text: format!("{ev:?}"),
             });
+            if let Event::Keyframe { id, matched, .. } = &ev
+                && (matched.as_ref().is_some_and(|m| m.accepted) || *id == 0)
+            {
+                believed.insert(*id);
+            }
             if let Event::Keyframe { id, .. } = ev {
                 export.keyframes.push(KeyframeOut {
                     id,
@@ -316,6 +324,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Event::Covered { .. } => covered += 1,
                 Event::MapRestarted { .. } => {}
                 Event::Searched { .. }
+                | Event::Walked { .. }
                 | Event::Bumped { .. }
                 | Event::RelocalizationConfirmed { .. }
                 | Event::RelocalizationUndone { .. } => {}
@@ -330,6 +339,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "keyframes {kfs} (matched {matched}, fully pinned {full}), covered stops {covered}, discarded stops {discarded}, loops {loops}, rejected edges {rejected}, lost {lost}, relocalized {reloc}"
     );
     println!("mapper time {:.2} s", elapsed.as_secs_f64());
+    // How well the map's stops agree with one another, whatever placed them: each stop's wall
+    // cells against the walls and clear floor of all the others. A stop drawn in the wrong place
+    // puts its walls on floor the others saw clear.
+    {
+        let kfs: Vec<(Pose2, &maploc::keyframe::Keyframe)> = m.map_keyframes().collect();
+        // [all stops, the stops whose match was not believed]: cells known, on walls, on clear.
+        let mut tally = [[0usize; 3]; 2];
+        let mut unbelieved = 0;
+        for (i, (pose, kf)) in kfs.iter().enumerate() {
+            let not = !believed.contains(&kf.id);
+            unbelieved += usize::from(not);
+            let others: Vec<_> = kfs
+                .iter()
+                .enumerate()
+                .filter(|&(j, _)| j != i)
+                .map(|(_, &o)| o)
+                .collect();
+            let Some(f) = maploc::field::Field::build(&field_cfg, &others, 0.5) else {
+                continue;
+            };
+            for &c in &kf.occ {
+                let (a, b) = f.cell(pose.apply(kf.cell_center(c)));
+                if let Some(k) = f.index(a, b)
+                    && f.known[k]
+                {
+                    let what = if f.ll[k] > -0.5 {
+                        1
+                    } else if f.ll[k] < f.ll_unknown && !f.occ[k] {
+                        2
+                    } else {
+                        0
+                    };
+                    for t in tally.iter_mut().take(1 + usize::from(not)) {
+                        t[0] += 1;
+                        if what > 0 {
+                            t[what] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let [[known, on_wall, on_clear], [k2, w2, c2]] = tally;
+        println!(
+            "agreement {} stops, {known} wall cells where another stop has looked: on its walls {on_wall}, on floor it saw clear {on_clear}; not believed {unbelieved} stops, {k2} cells: {w2}, {c2}",
+            kfs.len()
+        );
+    }
     if let Some(p) = m.pose() {
         println!(
             "final pose {:.3} {:.3} {:.1}°",

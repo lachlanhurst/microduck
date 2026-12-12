@@ -51,6 +51,7 @@ use crate::grid::OccupancyGrid;
 use crate::input::{Coverage, DepthFrame, History, StateSample};
 use crate::keyframe::{Keyframe, KeyframeBuilder, KeyframeConfig};
 use crate::matcher::{MatchConfig, MatchResult, Window, match_local, match_wide};
+use crate::mcl::{Estimate, Mcl, MclConfig};
 use crate::project::{ProjectConfig, Projected, Projector};
 use crate::se2::{Pose2, wrap};
 
@@ -112,10 +113,70 @@ impl Default for OdomCalConfig {
     }
 }
 
+/// Localising while walking, between the stops.
+///
+/// The mapper as it was knows where the robot is only at a stop: between two of them it carries
+/// odometry, and a stop whose match is not believed is drawn where odometry puts it. With this on
+/// a particle filter ([`crate::mcl`]) rides along: every depth frame taken on the walk weighs a few
+/// hundred guesses against the map as it stands, and at the next stop the filter's place, not
+/// odometry's, is where the match is looked for and what its correction is measured from. A stop
+/// whose match is not believed is placed there too, held by an edge of its own
+/// ([`EdgeKind::Walk`]). A believed stop puts the guesses back around itself.
+///
+/// The filter is trusted only so far: when it has taken the robot further from odometry's
+/// prediction than a match would be allowed to (`trust` times that), the stop goes back to
+/// odometry and the guesses are redrawn there. Off by default.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WalkConfig {
+    pub enabled: bool,
+    /// Give the filter's place as the robot's pose between stops ([`Mapper::pose`]), not only as
+    /// the next stop's starting guess.
+    pub publish: bool,
+    /// Weigh only the returns that stand [`ProjectConfig::tall_m`] or more over the floor (all of
+    /// them when that is zero). A floor read as a low wall under a tilted head is never tall, and
+    /// on Dukki's recordings the filter fed everything went wrong three times as often.
+    pub tall_only: bool,
+    /// How far from odometry's prediction the filter may put a stop, as a multiple of what a
+    /// match may move one.
+    pub trust: f64,
+    /// Spread of the guesses redrawn around a believed stop.
+    pub anchor_m: f64,
+    pub anchor_rad: f64,
+    /// The same when they are redrawn around a place nothing vouched for: odometry's, after the
+    /// filter was not trusted, or a relocalization's.
+    pub loose_m: f64,
+    pub loose_rad: f64,
+    /// The least spread the edge of a stop placed by the filter is given, whatever the guesses'
+    /// own: a filter's spread says how much its guesses agree, not how right they are.
+    pub edge_m: f64,
+    pub edge_rad: f64,
+    pub mcl: MclConfig,
+}
+
+impl Default for WalkConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            publish: true,
+            tall_only: true,
+            trust: 1.0,
+            anchor_m: 0.03,
+            anchor_rad: 0.035,
+            loose_m: 0.08,
+            loose_rad: 0.09,
+            edge_m: 0.05,
+            edge_rad: 0.05,
+            mcl: MclConfig::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MapperConfig {
     pub odom_cal: OdomCalConfig,
+    pub walk: WalkConfig,
     pub motion: MotionConfig,
     pub project: ProjectConfig,
     pub keyframe: KeyframeConfig,
@@ -338,6 +399,7 @@ impl Default for MapperConfig {
             reloc_max_sigma_xy_m: 0.08,
             reloc_max_sigma_yaw_rad: 3f64.to_radians(),
             reloc_yaw_prior_rad: 10f64.to_radians(),
+            walk: WalkConfig::default(),
             track_max_correction_m: 0.10,
             track_correction_per_m: 0.0,
             reloc_candidates: 3,
@@ -469,6 +531,16 @@ pub enum Event {
     MapRestarted {
         dropped: usize,
         kept: usize,
+    },
+    /// [`WalkConfig`]: where the filter had the robot as a stop began, against odometry's
+    /// prediction of it (`moved`, in odometry's frame of the stop), and whether the stop took it.
+    Walked {
+        moved: Pose2,
+        spread_m: f64,
+        spread_rad: f64,
+        /// The filter's own running estimate of the odometry's forward scale.
+        scale: f64,
+        used: bool,
     },
     /// An edge the optimized graph refused, removed.
     EdgeRejected {
@@ -629,7 +701,24 @@ pub struct Mapper {
     broke_from: Option<Pose2>,
     /// After a bump: the next tracking match's window, wider than odometry alone would want.
     widen: Option<(f64, f64)>,
+    /// [`WalkConfig`]: the filter, the map it weighs against, where it had the robot when the
+    /// open keyframe began, and what the stop just placed wants done with the guesses.
+    walk: Option<Mcl>,
+    walk_field: Option<Field>,
+    walk_open: Option<Estimate>,
+    walk_next: WalkNext,
     events: Vec<Event>,
+}
+
+/// What a placed stop wants done with the walk filter's guesses.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WalkNext {
+    /// Nothing: the stop took the filter's place, or said nothing about where the robot is.
+    Keep,
+    /// Redraw them closely around the robot: the stop's match was believed.
+    Tight,
+    /// Redraw them loosely around the robot.
+    Loose,
 }
 
 impl Mapper {
@@ -681,6 +770,10 @@ impl Mapper {
             pickup_since: None,
             broke_from: None,
             widen: None,
+            walk: None,
+            walk_field: None,
+            walk_open: None,
+            walk_next: WalkNext::Loose,
             events: Vec::new(),
         }
     }
@@ -794,6 +887,27 @@ impl Mapper {
 
     /// The robot's pose in the map now, when it knows it.
     pub fn pose(&self) -> Option<Pose2> {
+        self.walk_pose().or_else(|| self.carried_pose())
+    }
+
+    /// [`WalkConfig`]: where the walk filter has the robot, while that is no further from where
+    /// odometry carries the last stop than a match at the next stop would be allowed to be.
+    pub fn walk_pose(&self) -> Option<Pose2> {
+        let c = &self.cfg.walk;
+        if !(c.enabled && c.publish) || self.walk_field.is_none() || self.widen.is_some() {
+            return None;
+        }
+        let (e, by_odometry) = (self.walk.as_ref()?.estimate(), self.carried_pose()?);
+        let d = by_odometry.between(e.pose);
+        let limit_m = self.cfg.track_max_correction_m
+            + self.cfg.track_correction_per_m * self.path_since_match;
+        (d.x.hypot(d.y) <= c.trust * limit_m
+            && d.yaw.abs() <= c.trust * self.cfg.track_max_correction_rad)
+            .then_some(e.pose)
+    }
+
+    /// Where odometry carries the last stop's place.
+    fn carried_pose(&self) -> Option<Pose2> {
         match self.loc {
             Loc::Tracking { map_from_odom } => self
                 .history
@@ -866,6 +980,7 @@ impl Mapper {
         }
         self.last_odom = Some(s);
         self.history.push(s);
+        self.walk_step(s);
         self.drain_frames();
 
         let act = s.activity;
@@ -951,6 +1066,7 @@ impl Mapper {
                     let Some(state) = self.history.at(t) else {
                         continue;
                     };
+                    self.walk_weigh(&f, &state);
                     let motion = self.cfg.motion.enabled;
                     match self.builder.as_mut() {
                         Some(b) if t >= b.t_start_ns() && self.trailing.is_none() => {
@@ -1002,6 +1118,10 @@ impl Mapper {
         }
         self.trailing = None;
         self.builder = Some(b);
+        self.walk_open = match (&self.walk, self.loc) {
+            (Some(w), Loc::Tracking { .. }) => Some(w.estimate()),
+            _ => None,
+        };
         self.builder_path = self.path;
         self.builder_turn = self.turn;
         self.builder_walked = self.walked;
@@ -1014,9 +1134,121 @@ impl Mapper {
         };
         let frames = b.n_frames();
         match b.finish(self.keyframes.len() as u32) {
-            Some(kf) => self.place(kf),
+            Some(kf) => {
+                self.walk_next = WalkNext::Loose;
+                self.place(kf);
+                self.walk_after_stop();
+            }
             None => self.events.push(Event::Discarded { frames }),
         }
+    }
+
+    /// [`WalkConfig`]: carry the guesses along with odometry. A robot that is lost has no map
+    /// frame to guess in; when it is found the guesses are redrawn around where it was found.
+    fn walk_step(&mut self, s: StateSample) {
+        if !self.cfg.walk.enabled {
+            return;
+        }
+        let a = s.activity;
+        let (Loc::Tracking { map_from_odom }, false) = (
+            self.loc,
+            a.picked_up || a.fallen || a.sitting || a.unpowered,
+        ) else {
+            self.walk_next = WalkNext::Loose;
+            if let Some(w) = self.walk.as_mut() {
+                // Keep its odometry current, so that the carry is not taken for a walk.
+                w.step(s.odom_pose(), s.t_ns);
+            }
+            self.walk_field = None;
+            return;
+        };
+        if self.keyframes.is_empty() {
+            return;
+        }
+        let here = map_from_odom.compose(s.odom_pose());
+        let c = &self.cfg.walk;
+        match self.walk.as_mut() {
+            None => {
+                let mut w = Mcl::new(c.mcl.clone(), here, c.loose_m, c.loose_rad, 0x6475_6b6b);
+                w.step(s.odom_pose(), s.t_ns);
+                self.walk = Some(w);
+                self.walk_next = WalkNext::Keep;
+            }
+            Some(w) => {
+                w.step(s.odom_pose(), s.t_ns);
+                if self.walk_field.is_none() {
+                    // Tracking again after being lost, bumped or switched off.
+                    let (m, r) = self.widen.unwrap_or((c.loose_m, c.loose_rad));
+                    w.anchor(here, m.max(c.loose_m), r.max(c.loose_rad));
+                }
+            }
+        }
+        if self.walk_field.is_none() {
+            self.walk_field = self.walk_map();
+        }
+    }
+
+    /// The map the filter weighs against: every stop of the map proper, but for those of a join
+    /// still on probation.
+    fn walk_map(&self) -> Option<Field> {
+        let main = self.main_island();
+        let on_trial = self.probation.map(|p| p.first);
+        let nodes: Vec<usize> = (0..self.keyframes.len())
+            .filter(|&i| {
+                self.island[i] == main
+                    && !self.keyframes[i].occ.is_empty()
+                    && on_trial.is_none_or(|first| i < first)
+            })
+            .collect();
+        self.field_of(&nodes)
+    }
+
+    /// One depth frame, taken with the robot in `state`, against the map.
+    fn walk_weigh(&mut self, f: &DepthFrame, state: &StateSample) {
+        let (Some(w), Some(field), Some(now), Loc::Tracking { .. }) = (
+            self.walk.as_mut(),
+            self.walk_field.as_ref(),
+            self.last_odom,
+            self.loc,
+        ) else {
+            return;
+        };
+        let a = state.activity;
+        if a.sitting || a.fallen || a.picked_up || a.unpowered {
+            return;
+        }
+        let p = self.projector.project(f, state);
+        let seen = if self.cfg.walk.tall_only && self.cfg.project.tall_m > 0.0 {
+            &p.tall
+        } else {
+            &p.hits
+        };
+        // The returns are in odometry's frame; the guesses are where the trunk is now.
+        let back = now.odom_pose().inverse();
+        let returns: Vec<[f64; 2]> = seen.iter().map(|&q| back.apply(q)).collect();
+        w.weigh(field, &returns);
+    }
+
+    /// A stop has been placed: the map has changed, and the stop may have said where the robot is.
+    fn walk_after_stop(&mut self) {
+        if !self.cfg.walk.enabled {
+            return;
+        }
+        let (Loc::Tracking { map_from_odom }, Some(now)) = (self.loc, self.last_odom) else {
+            self.walk_field = None;
+            return;
+        };
+        self.walk_field = self.walk_map();
+        let c = &self.cfg.walk;
+        let here = map_from_odom.compose(now.odom_pose());
+        if let Some(w) = self.walk.as_mut() {
+            match self.walk_next {
+                WalkNext::Keep => {}
+                WalkNext::Tight => w.anchor(here, c.anchor_m, c.anchor_rad),
+                WalkNext::Loose => w.anchor(here, c.loose_m, c.loose_rad),
+            }
+        }
+        self.walk_next = WalkNext::Keep;
     }
 
     /// Put back down. A brief pick-up was a bump, not a carry: look nearby rather than
@@ -1226,7 +1458,41 @@ impl Mapper {
 
     fn track(&mut self, kf: Keyframe, map_from_odom: Pose2) {
         let (frames, occ, free) = (kf.n_frames, kf.occ.len(), kf.free.len());
-        let predicted = map_from_odom.compose(kf.odom);
+        let by_odometry = map_from_odom.compose(kf.odom);
+        // How far a believed match may move the stop. On probation that is at least as far as a
+        // join can be out by its own making — two stops' places agreeing to `agree_m` and a
+        // search that steps 2° — or a right join a few degrees out is refused at every stop
+        // after it (measured: four in a row wanting 6° with nine tenths of the scan on walls).
+        let (mut limit_m, mut limit_rad) = (
+            self.cfg.track_max_correction_m
+                + self.cfg.track_correction_per_m * self.path_since_match,
+            self.cfg.track_max_correction_rad,
+        );
+        if self.probation.is_some() {
+            limit_m = limit_m.max(PROBATION_OUT_M);
+            limit_rad = limit_rad.max(PROBATION_OUT_RAD);
+        }
+        // Where the walk filter had the robot when the stop began, if it is to be trusted.
+        self.walk_next = WalkNext::Keep;
+        let walked = self.walk_open.take().filter(|_| self.widen.is_none());
+        let by_walk = walked.filter(|e| {
+            let c = by_odometry.between(e.pose);
+            c.x.hypot(c.y) <= self.cfg.walk.trust * limit_m
+                && c.yaw.abs() <= self.cfg.walk.trust * limit_rad
+        });
+        if let Some(e) = walked {
+            self.events.push(Event::Walked {
+                moved: by_odometry.between(e.pose),
+                spread_m: e.spread_m,
+                spread_rad: e.spread_rad,
+                scale: e.scale,
+                used: by_walk.is_some(),
+            });
+            if by_walk.is_none() {
+                self.walk_next = WalkNext::Loose;
+            }
+        }
+        let predicted = by_walk.map_or(by_odometry, |e| e.pose);
         let main = self.main_island();
 
         // The map around the prediction, and where in it this stop fits. On probation after a
@@ -1268,19 +1534,6 @@ impl Mapper {
             .field_of(&local)
             .and_then(|f| match_local(&f, &kf, win, &self.cfg.matcher).map(|m| (m, f)));
 
-        // How far a believed match may move the stop. On probation that is at least as far as a
-        // join can be out by its own making — two stops' places agreeing to `agree_m` and a
-        // search that steps 2° — or a right join a few degrees out is refused at every stop
-        // after it (measured: four in a row wanting 6° with nine tenths of the scan on walls).
-        let (mut limit_m, mut limit_rad) = (
-            self.cfg.track_max_correction_m
-                + self.cfg.track_correction_per_m * self.path_since_match,
-            self.cfg.track_max_correction_rad,
-        );
-        if self.probation.is_some() {
-            limit_m = limit_m.max(PROBATION_OUT_M);
-            limit_rad = limit_rad.max(PROBATION_OUT_RAD);
-        }
         let good = m.as_ref().is_some_and(|(m, _)| {
             m.n_points >= self.cfg.min_match_points
                 && m.known_frac >= self.cfg.min_known_frac
@@ -1330,6 +1583,7 @@ impl Mapper {
                 || p.stops >= self.cfg.reloc_probation_patience.max(1)
             {
                 self.undo_join();
+                self.walk_next = WalkNext::Loose;
                 // Lost again: the stop held out as a suspect, if any, and this one carry the
                 // island on.
                 if let Some(prev) = self.suspect.take() {
@@ -1345,6 +1599,7 @@ impl Mapper {
             if self.contradictions >= 2 {
                 // Two stops in a row disagree with the map: the pose is wrong, not the map.
                 self.contradictions = 0;
+                self.walk_next = WalkNext::Loose;
                 self.last_pose = Some(predicted);
                 if self.since_full > 0 {
                     self.optimize();
@@ -1430,6 +1685,7 @@ impl Mapper {
             return;
         }
 
+        let before = self.chain;
         let node = self.add_node(kf, predicted, main, false);
         self.link(node);
         self.chain = Some(node);
@@ -1445,6 +1701,24 @@ impl Mapper {
                 kind: EdgeKind::Match,
             });
             self.note_pinned(&m.info, self.keyframes[node].t_end_ns);
+            self.walk_next = WalkNext::Tight;
+        } else if let (Some(e), Some(r)) = (by_walk, local.first().copied().or(before)) {
+            // Not matched, or not believed: what the walk there saw holds the stop where the
+            // filter put it, against the odometry that would have put it elsewhere.
+            let c = &self.cfg.walk;
+            let (sm, sr) = (e.spread_m.max(c.edge_m), e.spread_rad.max(c.edge_rad));
+            let info = [
+                [1.0 / (sm * sm), 0.0, 0.0],
+                [0.0, 1.0 / (sm * sm), 0.0],
+                [0.0, 0.0, 1.0 / (sr * sr)],
+            ];
+            self.graph.add_edge(Edge {
+                from: r,
+                to: node,
+                z: self.graph.nodes[r].between(e.pose),
+                info,
+                kind: EdgeKind::Walk,
+            });
         }
         match covered_by {
             Some(by) => self.events.push(Event::Covered {
