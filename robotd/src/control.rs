@@ -134,6 +134,18 @@ const HEAD_JOINTS: std::ops::Range<usize> = 5..9;
 /// dropped packet, far too short to mistake a fresh press for a hold.
 const CHAIN_WINDOW: f64 = 0.15;
 
+/// How long the policy's targets take to ease in from the pose the robot was held at, when it takes
+/// a robot held in its seat ([`Controller::ease_in_from`]).
+///
+/// Dukki, 20/12/2026: on the Start after a power-on, the sit-stand network's first tick asked for
+/// the left hip pitch 20 to 25 degrees deeper than the seat it was handed, and over the next
+/// half second it swung the head yaw out to 73 degrees and back, the trunk at up to 2.4 rad/s.
+/// The robot held at the bring-up seat (the training keyframe) is not where the network keeps it:
+/// the neck sags 16 degrees past its target and the hip rolls splay. Offline, the network's answer
+/// to that pose was the same whatever previous action it was seeded with. One second leaves a
+/// second of the two-second settle for the network to hold its own seat before it rises.
+pub const HANDOVER_S: f64 = 1.0;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tuning {
     /// Scales raw policy output before it becomes a joint offset. The prototype's current
@@ -331,6 +343,16 @@ pub struct Controller {
     auto_rise: bool,
     /// The network the last [`Self::step`] ran. `None` before the first.
     last_net: Option<Net>,
+    /// Easing the policy in from a held pose — [`Self::ease_in_from`]. `None` when not.
+    handover: Option<Handover>,
+}
+
+/// The policy's targets eased in from a held pose: the pose, and how far through it is.
+#[derive(Clone, Copy, Debug)]
+struct Handover {
+    from: [f64; NUM_JOINTS],
+    elapsed: f64,
+    total: f64,
 }
 
 impl Controller {
@@ -347,6 +369,7 @@ impl Controller {
             sit_settle: 0.0,
             auto_rise: false,
             last_net: None,
+            handover: None,
         }
     }
 
@@ -391,6 +414,7 @@ impl Controller {
         self.sit_settle = from.sit_settle;
         self.auto_rise = from.auto_rise;
         self.last_net = from.last_net;
+        self.handover = from.handover;
     }
 
     /// Reset the feedback state.
@@ -402,6 +426,7 @@ impl Controller {
         self.policy.reset();
         self.last_action = [0.0; NUM_JOINTS];
         self.previous = None;
+        self.handover = None;
     }
 
     /// The policy was stopped on purpose: end whatever move is in flight, and keep the seat.
@@ -635,6 +660,24 @@ impl Controller {
         self.previous = Some(*pose);
     }
 
+    /// Ease the policy's targets in from `pose` over `secs`, rather than handing it the robot in
+    /// one tick. For a robot held still in a pose the network did not choose — the seat the
+    /// bring-up ramp puts it in — whose first answer is a lunge (see [`HANDOVER_S`]).
+    ///
+    /// Each tick commands `pose` plus a smoothstep fraction of the way to the policy's (filtered)
+    /// targets, and the observation feeds back the same fraction of the way from `pose`'s action to
+    /// the policy's: the network is told what was actually commanded, so it does not keep pushing
+    /// against a robot that is only partly following, which offline ran its head yaw to 80
+    /// degrees. At the end both are the policy's own. Call after [`Self::seed_from_pose`] with the
+    /// same pose.
+    pub fn ease_in_from(&mut self, pose: &[f64; NUM_JOINTS], secs: f64) {
+        self.handover = (secs > 0.0).then_some(Handover {
+            from: *pose,
+            elapsed: 0.0,
+            total: secs,
+        });
+    }
+
     /// One tick.
     ///
     /// `body_active` says a client is holding the body-pose mode: the twist is zeroed and
@@ -845,6 +888,29 @@ impl Controller {
             }
         }
         self.previous = Some(targets);
+
+        if let Some(handover) = self.handover.as_mut() {
+            handover.elapsed += dt;
+            let t = (handover.elapsed / handover.total).clamp(0.0, 1.0);
+            let w = t * t * (3.0 - 2.0 * t);
+            let from = handover.from;
+            for (joint, target) in targets.iter_mut().enumerate() {
+                // A legacy network leaves the mouth to the caller, who drives it directly.
+                if joint == MOUTH_INDEX && !drives_mouth {
+                    continue;
+                }
+                *target = from[joint] + w * (*target - from[joint]);
+                if scale.abs() > 1e-6 {
+                    let held = ((from[joint] - DEFAULT_POSITION[joint]) / scale) as f32;
+                    self.last_action[joint] = held + w as f32 * (self.last_action[joint] - held);
+                }
+            }
+            // The filter carries on from what was commanded.
+            self.previous = Some(targets);
+            if t >= 1.0 {
+                self.handover = None;
+            }
+        }
 
         // Advance the windows, after the tick that used them — the prototype advances its
         // phase after the motor write.
@@ -1431,6 +1497,69 @@ mod tests {
                 .enumerate()
                 .all(|(i, a)| i == 3 || *a == 0.0)
         );
+    }
+
+    /// **Easing in from a held pose.** The first tick commands nearly the held pose and feeds
+    /// nearly its action back; by the end the targets and the feedback are the network's own, as
+    /// an uneased controller fed the same would have them; and a reset ends it.
+    #[test]
+    #[ignore = "requires ONNX Runtime >= 1.23"]
+    fn easing_in_starts_at_the_held_pose_and_ends_at_the_policy() {
+        let sensors = duck_control::Sensors::default();
+        let mut pose = DEFAULT_POSITION;
+        pose[2] -= 0.3;
+        pose[3] += 1.0;
+        let step = |c: &mut Controller| {
+            c.step(&sensors, &Command::default(), false, 0.02, 1.0)
+                .unwrap()
+                .targets
+        };
+
+        let mut eased = full_controller();
+        eased.seed_from_pose(&pose);
+        eased.ease_in_from(&pose, HANDOVER_S);
+        let mut plain = full_controller();
+        plain.seed_from_pose(&pose);
+
+        let first = step(&mut eased);
+        let unheld = step(&mut plain);
+        for j in 0..NUM_JOINTS {
+            assert!(
+                (first[j] - pose[j]).abs() <= 0.01 * (unheld[j] - pose[j]).abs() + 1e-9,
+                "joint {j}: the first tick stays at the held pose ({} against {})",
+                first[j],
+                unheld[j]
+            );
+            if j != MOUTH_INDEX {
+                // The action that would hold `pose` at the walk's scale, which the fixture runs at.
+                let held = (pose[j] - DEFAULT_POSITION[j]) / Tuning::default().action_scale;
+                let (fed, own) = (eased.last_action[j] as f64, plain.last_action[j] as f64);
+                assert!(
+                    (fed - held).abs() <= 0.01 * (own - held).abs() + 1e-6,
+                    "joint {j}: fed back {fed} for the held {held}, the network's own {own}"
+                );
+            }
+        }
+
+        for _ in 0..(HANDOVER_S / 0.02).round() as usize {
+            step(&mut eased);
+        }
+        assert!(eased.handover.is_none(), "over after HANDOVER_S");
+        // Same sensors every tick, so the network's own answer is the plain controller's settled one.
+        for _ in 0..200 {
+            step(&mut plain);
+            step(&mut eased);
+        }
+        let (a, b) = (step(&mut eased), step(&mut plain));
+        assert!(
+            a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-6),
+            "{a:?} against {b:?}"
+        );
+        assert_eq!(eased.last_action, plain.last_action);
+
+        eased.ease_in_from(&pose, HANDOVER_S);
+        eased.reset();
+        assert!(eased.handover.is_none(), "a reset ends the easing");
     }
 
     /// A deliberate stop keeps the seat and drops the move in flight; a reset forgets both.

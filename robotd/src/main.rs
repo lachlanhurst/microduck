@@ -4674,9 +4674,12 @@ async fn control_loop<T: RobotIo>(
             {
                 controller.reset();
             }
-            // A seated robot is held in its seat, not at home: start the network from there.
+            // A seated robot is held in its seat, not at home: start the network from there, and
+            // ease its targets in rather than taking its first answer, which from the bring-up
+            // seat is a lunge (`control::HANDOVER_S`).
             if start_from_hold && let Some(controller) = controller.as_mut() {
                 controller.seed_from_pose(&hold);
+                controller.ease_in_from(&hold, control::HANDOVER_S);
             }
             // Every time the policy takes the robot, watch it get up — a robot that is already
             // standing passes in `limp_fall_arm_ms`. Kept, not restarted, across a retry's own
@@ -6225,30 +6228,41 @@ fn remove_skill_request(
     }
 }
 
-/// The seat the ramp brings a sitting robot to, in wire order.
+/// The seat the ramp brings a sitting robot to, in wire order: Dukki's sit-stand network's own.
 ///
-/// The sitstand policy's own SIT keyframe (`mjlab_microduck`, `microduck_sit_env_cfg.py`,
-/// `SITTING_TARGET_OVERRIDES`): knees ±1.35, hip pitch the home pose's tilted 0.05 forward, ankles
-/// and hip roll at 0. Stability-verified there — held, it settles at 3–5° of tilt, where the
-/// keyframe before it tipped over backwards within a second. The hip yaw and the head, which the
-/// keyframe leaves alone, stay at the home pose. Keep in step with that file: the rise is trained
-/// from this seat.
+/// The legs are where the network (still50 11749) holds them once it has settled in its seat: the
+/// median of its targets over 3,547 settled seated ticks on the robot, 20/12/2026. They lean the
+/// trunk forward to about 5 degrees and are not quite mirrored (both hip rolls about +7.5 degrees),
+/// as the network sits on the real robot. Until then this was the training keyframe (`microduck_rl`
+/// `SITTING_TARGET_OVERRIDES`: knees ±1.35, hip pitch ∓0.4079, ankles and hip rolls 0). Held there,
+/// a robot that had slumped sat leaned back up to 16 degrees, and the network's first answer when
+/// Start handed it over was a lunge: the hip pitch 20 to 25 degrees deeper in one tick and the head
+/// yaw swung out to 70 degrees, the trunk at up to 2.4 rad/s (dukki `docs/policy-testing.md`
+/// section 18).
+///
+/// The neck is aimed at 10 degrees where the network holds about 20. From a slumped head (neck at
+/// 44 to 46 degrees, limp) the 2 s ramp at the policy's gain leaves it 15 to 20 degrees short of
+/// its target, so aiming at 20 left it at 35 to 40, where the network keeps it at about 25 to 27;
+/// offline, that sag alone set off a 5 to 9 degree first answer. The head pitch, yaw and roll stay
+/// at the home pose.
+///
+/// The posture check (`posture.rs`) must still read this as seated; its tests check that.
 const SEAT_POSITION: [f64; NUM_JOINTS] = [
-    0.0,     // left_hip_yaw
-    0.0,     // left_hip_roll
-    -0.4079, // left_hip_pitch
-    1.35,    // left_knee
-    0.0,     // left_ankle
-    DEFAULT_POSITION[5],
+    -0.023, // left_hip_yaw
+    0.131,  // left_hip_roll
+    -0.558, // left_hip_pitch
+    1.331,  // left_knee
+    -0.038, // left_ankle
+    0.175,  // neck_pitch: 10 degrees, see above
     DEFAULT_POSITION[6],
     DEFAULT_POSITION[7],
     DEFAULT_POSITION[8],
     DEFAULT_POSITION[9],
-    0.0,    // right_hip_yaw
-    0.0,    // right_hip_roll
-    0.4079, // right_hip_pitch
-    -1.35,  // right_knee
-    0.0,    // right_ankle
+    0.075,  // right_hip_yaw
+    0.138,  // right_hip_roll
+    0.483,  // right_hip_pitch
+    -1.354, // right_knee
+    0.122,  // right_ankle
 ];
 
 /// Torque has just come on: where should the ramp take the robot?
