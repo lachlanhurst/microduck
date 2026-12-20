@@ -5,6 +5,12 @@
 //! three things. While `sayd` talks it moves the beak, so `autod` leaves the beak alone; the
 //! quacks wait, since two sounds at once is noise; and what the microphone hears is the duck.
 //!
+//! Whoever answers may be `thinkd` in `sayd`'s place (`--say-socket /run/thinkd/think.sock`),
+//! which has a language model write the words and hands them to `sayd` a piece at a time.
+//! Two things here are for it, and a plain `sayd` is none the worse for them: what the camera
+//! has in view goes with every remark ([`Voice::seeing`]), and a piece that is said to have
+//! `more` after it keeps the duck speaking through the gap before the next.
+//!
 //! **Nothing here may hold up a tick.** The socket is non-blocking in both directions, a
 //! `sayd` that is not there is looked for again every few seconds, and every failure is the
 //! same failure: the duck says nothing this time.
@@ -22,6 +28,21 @@ const RETRY: Duration = Duration::from_secs(5);
 const PENDING: Duration = Duration::from_secs(4);
 /// Kept quiet after the sound should have ended: the player and ALSA run a little behind.
 const TAIL: Duration = Duration::from_millis(300);
+/// After a piece that has more to come, the next is taken to be on its way for this long.
+const BETWEEN: Duration = Duration::from_secs(4);
+/// What the camera had in view goes with a remark if it is no older than this.
+const IN_VIEW_FRESH: Duration = Duration::from_secs(2);
+
+/// One thing the camera has in view, as a remark is told of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InView {
+    /// The detector's name for it.
+    pub label: String,
+    /// How far over the floor, where the map could say.
+    pub distance_m: Option<f64>,
+    /// Which way from straight ahead of the camera, radians, left positive.
+    pub bearing_rad: f64,
+}
 
 pub struct Voice {
     socket: PathBuf,
@@ -32,6 +53,9 @@ pub struct Voice {
     /// Speech is coming out, or about to, until then.
     until: Option<Instant>,
     next_id: u64,
+    /// What the camera had in view at its last look, and when that was.
+    in_view: Vec<InView>,
+    in_view_at: Option<Instant>,
 }
 
 impl Voice {
@@ -43,7 +67,16 @@ impl Voice {
             partial: Vec::new(),
             until: None,
             next_id: 1,
+            in_view: Vec::new(),
+            in_view_at: None,
         }
+    }
+
+    /// What the camera had in view at its latest look. It goes with the remarks asked for in
+    /// the next couple of seconds, for an answerer that makes something of it.
+    pub fn seeing(&mut self, in_view: Vec<InView>, at: Instant) {
+        self.in_view = in_view;
+        self.in_view_at = Some(at);
     }
 
     fn connect(&mut self, now: Instant) -> Option<&mut UnixStream> {
@@ -81,13 +114,32 @@ impl Voice {
     pub fn remark_about(&mut self, occasion: &str, thing: Option<&str>, now: Instant) {
         let id = self.next_id;
         self.next_id += 1;
-        let Some(stream) = self.connect(now) else {
-            return;
-        };
         let mut params = serde_json::json!({ "occasion": occasion });
         if let Some(thing) = thing {
             params["with"] = serde_json::json!({ "thing": thing });
         }
+        let fresh = self
+            .in_view_at
+            .is_some_and(|at| now.saturating_duration_since(at) < IN_VIEW_FRESH);
+        if fresh && !self.in_view.is_empty() {
+            params["sees"] = self
+                .in_view
+                .iter()
+                .map(|seen| {
+                    let mut one = serde_json::json!({
+                        "label": seen.label,
+                        "bearing_rad": (seen.bearing_rad * 100.0).round() / 100.0,
+                    });
+                    if let Some(metres) = seen.distance_m {
+                        one["distance_m"] = serde_json::json!((metres * 100.0).round() / 100.0);
+                    }
+                    one
+                })
+                .collect();
+        }
+        let Some(stream) = self.connect(now) else {
+            return;
+        };
         let line = format!(
             "{}\n",
             serde_json::json!({
@@ -139,6 +191,9 @@ impl Voice {
     }
 
     fn heard(&mut self, message: &serde_json::Value, now: Instant) {
+        // A piece of something longer: the gap after it is not the end.
+        let more = message.pointer("/params/more").and_then(|m| m.as_bool()) == Some(true);
+        let after = if more { BETWEEN } else { TAIL };
         match message.get("method").and_then(|m| m.as_str()) {
             Some("say.started") => {
                 let seconds = message
@@ -146,9 +201,9 @@ impl Voice {
                     .and_then(serde_json::Value::as_f64)
                     .unwrap_or(0.0)
                     .clamp(0.0, 60.0);
-                self.until = Some(now + Duration::from_secs_f64(seconds) + TAIL);
+                self.until = Some(now + Duration::from_secs_f64(seconds) + after);
             }
-            Some("say.done") => self.until = Some(now + TAIL),
+            Some("say.done") => self.until = Some(now + after),
             Some(_) => {}
             // An answer to a request: only one that says nothing will be said changes anything.
             None => {
@@ -238,6 +293,70 @@ mod tests {
         let asked: serde_json::Value = serde_json::from_str(&asked).unwrap();
         assert_eq!(asked["params"]["occasion"], "saw");
         assert_eq!(asked["params"]["with"]["thing"], "potted plant");
+    }
+
+    #[test]
+    fn what_the_camera_sees_goes_with_a_remark_while_it_is_fresh() {
+        let path = socket("sees");
+        let listener = UnixListener::bind(&path).unwrap();
+        let mut voice = Voice::new(path);
+        let t0 = Instant::now();
+        voice.seeing(
+            vec![
+                InView {
+                    label: "dog".into(),
+                    distance_m: Some(0.912),
+                    bearing_rad: 0.4567,
+                },
+                InView {
+                    label: "chair".into(),
+                    distance_m: None,
+                    bearing_rad: -0.1,
+                },
+            ],
+            t0,
+        );
+        voice.remark_about("saw", Some("dog"), t0 + Duration::from_secs(1));
+        // Ten seconds on, the look is old news.
+        voice.remark("musing", t0 + Duration::from_secs(10));
+        let (sayd, _) = listener.accept().unwrap();
+        let mut lines = BufReader::new(sayd).lines();
+        let first: serde_json::Value =
+            serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+        assert_eq!(
+            first["params"]["sees"],
+            serde_json::json!([
+                { "label": "dog", "bearing_rad": 0.46, "distance_m": 0.91 },
+                { "label": "chair", "bearing_rad": -0.1 },
+            ])
+        );
+        let second: serde_json::Value =
+            serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+        assert_eq!(second["params"]["occasion"], "musing");
+        assert!(second["params"].get("sees").is_none());
+    }
+
+    #[test]
+    fn a_piece_with_more_to_come_keeps_the_duck_speaking_through_the_gap() {
+        let path = socket("more");
+        let listener = UnixListener::bind(&path).unwrap();
+        let mut voice = Voice::new(path);
+        let t0 = Instant::now();
+        voice.remark("musing", t0);
+        let (mut sayd, _) = listener.accept().unwrap();
+        sayd.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"say.started\",\"params\":{\"text\":\"Oh!\",\"duration_s\":0.5,\"more\":true}}\n").unwrap();
+        sayd.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"say.done\",\"params\":{\"text\":\"Oh!\",\"said\":true,\"more\":true}}\n").unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        let t1 = t0 + Duration::from_millis(600);
+        voice.poll(t1);
+        // The opener is over and the line is still being made.
+        assert!(voice.speaking(t1 + Duration::from_secs(2)));
+        sayd.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"say.started\",\"params\":{\"text\":\"A dog.\",\"duration_s\":1.0,\"more\":false}}\n").unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        let t2 = t1 + Duration::from_secs(1);
+        voice.poll(t2);
+        assert!(voice.speaking(t2 + Duration::from_millis(1200)));
+        assert!(!voice.speaking(t2 + Duration::from_millis(1400)));
     }
 
     #[test]

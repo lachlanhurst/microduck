@@ -26,6 +26,7 @@ mod map;
 mod obstacle;
 mod plan;
 mod sight;
+mod things;
 mod voice;
 
 use std::io::{BufRead, BufReader, Write};
@@ -223,6 +224,15 @@ struct Args {
     #[arg(long)]
     walk_turns: bool,
 
+    /// Forget the map each time somebody switches the duck on: every outing starts a map of
+    /// its own from where the duck stands, and nothing a wrong map remembers (a wall that was
+    /// a door, an edge marked where the floor is whole) is carried into it. Not when the
+    /// switch is already on as this process starts, which is a restart in the middle of an
+    /// outing or `[autonomous] enabled` at boot. As shipped the map is kept until somebody
+    /// wipes it (`robotctl map wipe`).
+    #[arg(long)]
+    fresh_map: bool,
+
     /// Stop where the floor is missing: a beam that should reach the floor within 0.6 m and
     /// comes back with nothing, or from more than this many metres under the floor. 0 is the
     /// gate as shipped, to which the top of a stair is clear floor. Where a drop stops the duck
@@ -244,7 +254,8 @@ struct Args {
     #[arg(long)]
     speak: bool,
 
-    /// `sayd`'s socket, for `--speak`.
+    /// `sayd`'s socket, for `--speak`; or `thinkd`'s (`/run/thinkd/think.sock`), which answers
+    /// the same requests with words a language model writes and has `sayd` say them.
     #[arg(long, default_value = "/run/sayd/say.sock")]
     say_socket: PathBuf,
 
@@ -269,6 +280,44 @@ struct Args {
     /// `mediad`'s socket, for `--see`.
     #[arg(long, default_value = "/run/mediad/media.sock")]
     media_socket: PathBuf,
+
+    /// Remember where the things the camera names are: each is put on the map (by the foot of
+    /// its box on the floor, or the wall the map has behind it), kept from session to session in
+    /// the state directory, and listed on the status socket for the dashboard's map. A thing
+    /// met again where it was, or a dog somewhere new, gets a word of its own.
+    #[arg(long, requires = "see")]
+    remember: bool,
+
+    /// How long before a look is heard its picture was taken, milliseconds (`--remember`): the
+    /// camera's own delay and the detector's. The head is where it was then, not where it is now.
+    #[arg(long, default_value_t = 150.0)]
+    see_lag_ms: f64,
+
+    /// Walk up to the people and pets the camera finds and greet them: a word on setting off
+    /// (`sayd`'s `approach` phrases), a walk to `--greet-m` short of where the memory of things
+    /// has them, by a route over the map where it shows one, and a greeting there (`greet`),
+    /// looking up at a person. Somebody who is gone by then gets `missed`. Only while the map
+    /// knows where the duck is, and from no further than three metres.
+    #[arg(long, requires = "remember")]
+    greet: bool,
+
+    /// Whom to greet (`--greet`): the detector's names for them.
+    #[arg(long, value_delimiter = ',', default_value = "person,cat,dog")]
+    greet_things: Vec<String>,
+
+    /// How far from somebody the duck stops to greet them, metres (`--greet`).
+    #[arg(long, default_value_t = brain::Options::default().greet_m)]
+    greet_m: f64,
+
+    /// The same kind of friend is not walked up to again for this long, seconds (`--greet`):
+    /// a person greeted is left alone for a while, though a cat may still get its turn.
+    #[arg(long, default_value_t = 180.0)]
+    greet_again_s: f64,
+
+    /// The least score the detector must have given somebody before the duck walks up to them
+    /// (`--greet`); they must also have been found in three looks.
+    #[arg(long, default_value_t = 0.6)]
+    greet_score: f32,
 
     /// Looks a second asked of `mediad` (`--see`).
     #[arg(long, default_value_t = sight::Options::default().hz)]
@@ -439,6 +488,10 @@ const PLAN_GRID_EVERY: Duration = Duration::from_secs(3);
 const PLAN_GRID_RES_M: f64 = 0.05;
 /// How often the novelty grid is written to the state directory, while it is in the map's frame.
 const VISITS_EVERY: Duration = Duration::from_secs(60);
+/// How long what the memory made of a sighting stays the word for it.
+const MET_FRESH: Duration = Duration::from_secs(5);
+/// A word about a visit waits this long for the duck to finish what it is saying.
+const HELD_FOR: Duration = Duration::from_secs(4);
 
 fn main() -> std::process::ExitCode {
     let args = Args::parse();
@@ -480,6 +533,8 @@ struct Shared {
     ended: bool,
     /// What `mapd` last said, and when.
     map: Option<(brain::MapFix, Instant)>,
+    /// Stops in `mapd`'s map, as it last said.
+    map_keyframes: Option<u32>,
     /// The newest grid, and a counter bumped with each, so the loop hands each one over once.
     grid: Option<(Arc<map::Grid>, u64)>,
 }
@@ -561,6 +616,18 @@ fn run(args: &Args, params: &robotd_params::Params) -> std::io::Result<()> {
         let on_at_start = wait_until_on(&mut commands, &mut next_id)?;
         let first_sight = at_start && on_at_start;
         at_start = false;
+        if args.fresh_map && !on_at_start {
+            match wipe_map(&args.map_socket) {
+                Ok(stops) => tracing::info!(
+                    stops,
+                    "switched on — the map is forgotten, and a new one starts here"
+                ),
+                Err(e) => tracing::warn!(
+                    error = %e,
+                    "the map could not be wiped — carrying on with the one there is"
+                ),
+            }
+        }
 
         let shared = Arc::new(Mutex::new(Shared::default()));
         {
@@ -924,6 +991,19 @@ fn head_imu(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
     }
 }
 
+/// Ask `mapd` to forget its map (`--fresh-map`). Says how many stops it had.
+fn wipe_map(socket: &Path) -> std::io::Result<u32> {
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let answer = request(&mut stream, &mut 1, &proto::Call::MapWipe)?
+        .ok_or_else(|| std::io::Error::other("mapd's answer could not be read"))?;
+    if let Some(error) = answer.error {
+        return Err(std::io::Error::other(error.message));
+    }
+    let wiped: proto::MapWipeResult = answer.result_as().map_err(std::io::Error::other)?;
+    Ok(wiped.keyframes)
+}
+
 /// Read `map.stream` into what the brain needs, forever, reconnecting while `mapd` is away; and
 /// fetch the grid every [`GRID_EVERY`] while the map knows where the robot is.
 fn spawn_map(socket: PathBuf, shared: Arc<Mutex<Shared>>, grid_res: f64, grid_every: Duration) {
@@ -996,6 +1076,7 @@ fn map_stream(socket: &Path, shared: &Mutex<Shared>) -> std::io::Result<()> {
             continue;
         };
         let mut s = shared.lock().unwrap_or_else(|p| p.into_inner());
+        s.map_keyframes = Some(state.keyframes);
         let fix = match (state.pose, state.lost) {
             (Some(pose), _) => {
                 // Paired with the odometry of the same instant; a pose that cannot be paired is
@@ -1036,6 +1117,34 @@ fn fetch_grid(socket: &Path, res_m: f64) -> std::io::Result<Option<map::Grid>> {
 struct SavedVisits {
     saved_at: u64,
     cells: Vec<(i32, i32, f32)>,
+}
+
+fn unix_now_s() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
+fn save_things(path: &Path, saved: &things::Saved) {
+    let tmp = path.with_extension("tmp");
+    let result = serde_json::to_vec(saved)
+        .map_err(std::io::Error::other)
+        .and_then(|bytes| std::fs::write(&tmp, bytes))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if let Err(e) = result {
+        tracing::debug!(error = %e, path = %path.display(), "things not saved");
+    }
+}
+
+fn load_things(path: &Path) -> Option<things::Saved> {
+    let bytes = std::fs::read(path).ok()?;
+    match serde_json::from_slice(&bytes) {
+        Ok(saved) => Some(saved),
+        Err(e) => {
+            tracing::warn!(error = %e, path = %path.display(), "unreadable things — starting afresh");
+            None
+        }
+    }
 }
 
 fn unix_now() -> u64 {
@@ -1254,6 +1363,8 @@ fn drive(
         speak: args.speak,
         talk: args.talk,
         muse_s: args.muse_s.max(0.0),
+        greet: args.greet,
+        greet_m: args.greet_m.clamp(0.3, 1.5),
     };
     if brain.options != brain::Options::default() {
         tracing::info!(options = ?brain.options, "the brain, as this robot asks for it");
@@ -1300,6 +1411,8 @@ fn drive(
     let mut recovery = Recovery::Idle;
     // The map: the last grid handed to the brain, and the novelty grid kept across reboots.
     let mut grid_seq = 0u64;
+    // The size of the map the remembered things were saved with, until it has been checked.
+    let mut things_from: Option<u32> = None;
     let visits_path = args.state_dir.join("visits.json");
     let restored = load_visits(&visits_path);
     if !restored.is_empty() {
@@ -1310,6 +1423,34 @@ fn drive(
         brain.restore_visits(restored);
     }
     let mut visits_saved = Instant::now();
+    // Where the things the camera names are, kept across sessions like the visits.
+    let things_path = args.state_dir.join("things.json");
+    let head = kinematics::head::HeadFk::alpha();
+    let mut memory = args.remember.then(|| {
+        let mut memory = things::Memory::new(things::Options::default());
+        if let Some(saved) = load_things(&things_path) {
+            // Whether it is still the same map is known once `mapd` has said how big its is.
+            things_from = Some(saved.keyframes);
+            memory.restore(saved, unix_now_s());
+            tracing::info!(things = memory.known().count(), "remembering what is where");
+        }
+        memory
+    });
+    let mut map_stops: Option<u32> = None;
+    let mut grid_now: Option<Arc<map::Grid>> = None;
+    // What the memory made of a thing just seen, for the word said about it.
+    let mut met: std::collections::HashMap<String, (&'static str, Instant)> =
+        std::collections::HashMap::new();
+    // Greeting (`--greet`): whom the brain is offered and whom it is visiting, and a word about
+    // a visit waiting for the duck to finish what it is saying.
+    let mut greeting = args.greet.then(|| {
+        things::Visits::new(things::Greeting {
+            kinds: args.greet_things.clone(),
+            again_s: args.greet_again_s.max(0.0),
+            min_score: args.greet_score,
+        })
+    });
+    let mut held: Option<(brain::Remark, Option<String>, Instant)> = None;
     let mut status_at = Instant::now();
     let mut status_seq = 0u64;
 
@@ -1407,6 +1548,9 @@ fn drive(
                 // Kept for the next session, which starts a fresh brain.
                 if let Some(visits) = brain.visits_in_map() {
                     save_visits(&visits_path, visits);
+                }
+                if let (Some(memory), Some(stops)) = (memory.as_ref(), map_stops) {
+                    save_things(&things_path, &memory.saved(unix_now_s(), stops));
                 }
                 // The laser and the brain's ball game: `robotd` switches them off with the switch.
                 // The session ends; the streams close.
@@ -1578,6 +1722,18 @@ fn drive(
             {
                 grid_seq = *seq;
                 brain.set_grid(Arc::clone(grid));
+                grid_now = Some(Arc::clone(grid));
+            }
+            if let (Some(memory), Some(stops)) = (memory.as_mut(), s.map_keyframes) {
+                // A map that has shrunk to nothing, or is far smaller than the one the things
+                // were saved with, is another map: nothing remembered is anywhere in it.
+                let wiped = map_stops.is_some_and(|was| was > 1 && stops <= 1)
+                    || things_from.take().is_some_and(|was| stops < was / 2);
+                if wiped && !memory.is_empty() {
+                    tracing::info!(stops, "the map is a new one — forgetting what was where");
+                    memory.clear();
+                }
+                map_stops = Some(stops);
             }
             match s.map {
                 Some((fix, at)) if tick.duration_since(at) < MAP_STALE => fix,
@@ -1593,7 +1749,117 @@ fn drive(
             if let Some(visits) = brain.visits_in_map() {
                 save_visits(&visits_path, visits);
             }
+            if let (Some(memory), Some(stops)) = (memory.as_ref(), map_stops) {
+                save_things(&things_path, &memory.saved(unix_now_s(), stops));
+            }
         }
+        // What the camera found since the last tick, put on the map: only while the duck knows
+        // where it is, and never while it is down or being carried.
+        if let (Some(memory), Some(sight)) = (memory.as_mut(), sight.as_mut()) {
+            let looks = sight.take_looks();
+            let lag = Duration::from_secs_f64(args.see_lag_ms.max(0.0) / 1000.0);
+            // The robot as it was when a look was taken.
+            let sample_at = |heard: Instant| {
+                let ago = (tick.duration_since(heard) + lag).as_nanos() as u64;
+                shared
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .history
+                    .nearest(state.sample.t_ns.saturating_sub(ago))
+                    .unwrap_or(state.sample)
+            };
+            // What the latest look had in view, for whoever writes the duck's words: which
+            // way each thing is from where the body is heading (the head may be turned), and
+            // how far, from where the foot of its box meets the floor. Neither needs the map,
+            // so a duck that is lost in it still knows near from far; where the map can place
+            // a thing (below), its range is the one kept.
+            let mut in_view: Option<(Instant, Vec<voice::InView>)> =
+                looks.last().map(|(heard, found)| {
+                    let then = sample_at(*heard);
+                    let eye = things::Eye::of(&head, &then);
+                    let seen = found
+                        .iter()
+                        .filter(|seen| seen.score >= args.see_score)
+                        .map(|seen| voice::InView {
+                            label: seen.label.clone(),
+                            distance_m: eye
+                                .as_ref()
+                                .and_then(|eye| things::floor_range(seen, eye, &memory.options)),
+                            bearing_rad: eye
+                                .as_ref()
+                                .and_then(|eye| eye.bearing(seen.ray))
+                                .map_or_else(
+                                    // The ray's x is to the camera's right.
+                                    || -seen.ray[0].atan(),
+                                    |bearing| brain::wrap_angle(bearing - then.pose[2]),
+                                ),
+                        })
+                        .collect();
+                    (*heard, seen)
+                });
+            let latest = looks.len().saturating_sub(1);
+            if let (brain::MapFix::Known(to_map), false) = (fix, busy || looks.is_empty()) {
+                let now_s = unix_now_s();
+                for (look, (heard, found)) in looks.into_iter().enumerate() {
+                    let then = sample_at(heard);
+                    let Some(eye) = things::Eye::of(&head, &then) else {
+                        continue;
+                    };
+                    for seen in &found {
+                        let Some(placed) =
+                            things::place(seen, &eye, to_map, grid_now.as_deref(), &memory.options)
+                        else {
+                            continue;
+                        };
+                        if look == latest
+                            && let Some((_, in_view)) = in_view.as_mut()
+                            && let Some(one) =
+                                in_view.iter_mut().find(|one| one.label == seen.label)
+                        {
+                            one.distance_m = Some(placed.range_m);
+                        }
+                        let how =
+                            memory.saw(&seen.label, placed.at, placed.range_m, seen.score, now_s);
+                        let occasion = match how {
+                            things::Met::Again { .. } => Some("saw_again"),
+                            things::Met::Moved { .. } => Some("saw_moved"),
+                            things::Met::New | things::Met::Same => None,
+                        };
+                        if let Some(occasion) = occasion {
+                            tracing::info!(
+                                thing = %seen.label,
+                                x = format!("{:.2}", placed.at[0]),
+                                y = format!("{:.2}", placed.at[1]),
+                                by = ?placed.by,
+                                occasion,
+                                "a remembered thing"
+                            );
+                            met.insert(seen.label.clone(), (occasion, tick));
+                        }
+                    }
+                }
+                memory.tidy(now_s);
+            }
+            if let (Some(voice), Some((heard, in_view))) = (voice.as_mut(), in_view) {
+                voice.seeing(in_view, heard);
+            }
+        }
+        // Somebody to greet: while the brain is on a visit, the one it is visiting, wherever
+        // the memory now has them; otherwise whoever of a kind that is due one is nearest.
+        let friend = match (greeting.as_mut(), memory.as_ref(), fix) {
+            (Some(greeting), Some(memory), brain::MapFix::Known(to_map)) => {
+                let now_s = unix_now_s();
+                let here = map::apply(to_map, [state.sample.pose[0], state.sample.pose[1]]);
+                greeting
+                    .offer(memory, brain.visiting(), here, now_s, tick)
+                    .map(|thing| brain::Friend {
+                        at: thing.at,
+                        age_s: (now_s - thing.last_s).max(0.0),
+                        tall: thing.label == "person",
+                    })
+            }
+            _ => None,
+        };
         let world = brain::World {
             busy,
             petting: state.hearing.is_some_and(|h| h.petting),
@@ -1608,8 +1874,15 @@ fn drive(
             laser: state.laser,
             ball: state.ball,
             map: fix,
+            friend,
         };
         let step = brain.step(dt, &world);
+        if let Some(greeting) = greeting.as_mut()
+            && let Some(who) = greeting.taken(brain.visiting().is_some(), tick)
+        {
+            tracing::info!(who, state = ?brain.state(), "a visit");
+        }
+        let visiting = greeting.as_ref().and_then(|greeting| greeting.who());
         if args.status_socket.is_some() && tick.duration_since(status_at) >= STATUS_EVERY {
             status_at = tick;
             status_seq += 1;
@@ -1632,6 +1905,8 @@ fn drive(
                     "drop_ahead": drop_ahead,
                     "drop_caution": drop_caution,
                     "hazards": hazards,
+                    "things": memory.as_ref().map(|m| m.status(unix_now_s())),
+                    "visiting": visiting,
                 })
                 .to_string(),
             );
@@ -1731,15 +2006,44 @@ fn drive(
         commands.write_all(&frame)?;
         commands.flush()?;
 
-        if let (Some(remark), Some(voice)) = (step.remark, voice.as_mut()) {
+        // A word about a visit is about somebody, and worth waiting a moment for: `sayd` says
+        // one thing at a time, and the walk over is often shorter than the word it began with.
+        let about_a_visit = |remark: &brain::Remark| {
+            matches!(
+                remark,
+                brain::Remark::Approach | brain::Remark::Greet | brain::Remark::Missed
+            )
+        };
+        if let Some(remark) = step.remark.filter(about_a_visit) {
+            held = Some((remark, visiting.map(str::to_owned), tick));
+        }
+        if let (Some((remark, who, at)), Some(voice)) = (held.take(), voice.as_mut()) {
+            if speaking && tick.duration_since(at) < HELD_FOR {
+                held = Some((remark, who, at));
+            } else if !speaking {
+                voice.remark_about(remark.occasion(), who.as_deref(), tick);
+                if let (Some(sight), Some(who)) = (sight.as_mut(), who.as_deref()) {
+                    // Greeted, they are not also remarked on as something seen.
+                    sight.mentioned(who, tick);
+                }
+            }
+        } else if let (Some(remark), Some(voice)) =
+            (step.remark.filter(|r| !about_a_visit(r)), voice.as_mut())
+        {
             voice.remark(remark.occasion(), tick);
         } else if !speaking
+            && visiting.is_none()
             && let (Some(sight), Some(voice)) = (sight.as_mut(), voice.as_mut())
             && let Some(thing) = sight.notice(tick)
         {
             // The brain had nothing to say this tick and nothing is being said: a word for
             // what the camera sees.
-            voice.remark_about("saw", Some(&thing), tick);
+            // A thing the memory has just met again, or found moved, gets that word.
+            let occasion = met
+                .remove(&thing)
+                .filter(|(_, at)| tick.duration_since(*at) < MET_FRESH)
+                .map_or("saw", |(occasion, _)| occasion);
+            voice.remark_about(occasion, Some(&thing), tick);
             brain.spoke();
         }
         if step.ground_pick {
@@ -1812,6 +2116,33 @@ fn request(
 
 #[cfg(test)]
 mod tests {
+
+    /// `--fresh-map` asks `mapd` for exactly a wipe, and reports the stops it had.
+    #[test]
+    fn a_fresh_map_is_asked_of_mapd() {
+        use std::io::{BufRead, Write};
+        let path = std::env::temp_dir().join(format!("autod-wipe-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("no socket");
+        let mapd = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut asked = String::new();
+            std::io::BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut asked)
+                .unwrap();
+            let request: proto::Request = serde_json::from_str(&asked).unwrap();
+            let answer = proto::Response::ok(request.id, &proto::MapWipeResult { keyframes: 7 });
+            let mut line = serde_json::to_vec(&answer).unwrap();
+            line.push(b'\n');
+            (&stream).write_all(&line).unwrap();
+            request.method
+        });
+        assert_eq!(wipe_map(&path).unwrap(), 7);
+        assert_eq!(mapd.join().unwrap(), proto::method::MAP_WIPE);
+        let _ = std::fs::remove_file(&path);
+        // No `mapd` at all is an error to report, not to stop for.
+        assert!(wipe_map(&path).is_err());
+    }
 
     /// Whoever connects to the status socket is sent the newest line, and the next one after it.
     #[test]

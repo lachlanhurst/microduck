@@ -554,8 +554,16 @@ pub struct DropRule {
     pub within_m: f64,
     /// No drop is read from a frame taken with the head pitching faster than this, rad/s: the
     /// frame is a measurement over tens of milliseconds, and the floor is then not where the
-    /// head's angle at one instant puts it. Zero is no such limit.
+    /// head's angle at one instant puts it. Zero is no such limit, and `pitch_slack_s` is then
+    /// what keeps a nod from reading as a drop.
     pub max_pitch_rate: f64,
+    /// How long the head's pitch may have been moving for by the time it is read against a frame,
+    /// seconds: a frame is a measurement over tens of milliseconds, and it is paired with the
+    /// joints at one instant. A head pitching at `rate` is taken to be within `rate` times this
+    /// of where the joints put it, and a beam is asked for the floor, and found missing by its
+    /// depth, only if it would be with the head that much higher. Zero is no allowance, which is
+    /// right only with `max_pitch_rate` throwing such frames away.
+    pub pitch_slack_s: f64,
     /// Floor missing further off than `within_m`, out to this, stops nothing: it is a warning
     /// ([`Model::drop_caution`]), on which the brain slows and bears away. Looked for as a stop,
     /// floor this far off stopped the duck for nothing every few minutes; as a warning the cost
@@ -569,6 +577,7 @@ impl DropRule {
             below_m,
             within_m: DROP_WITHIN_M,
             max_pitch_rate: DROP_PITCH_RATE,
+            pitch_slack_s: DROP_PITCH_SLACK_S,
             far_m: DROP_FAR_M,
         }
     }
@@ -576,7 +585,16 @@ impl DropRule {
 
 /// [`DropRule::within_m`] and [`DropRule::max_pitch_rate`] unless said otherwise.
 pub const DROP_WITHIN_M: f64 = 0.6;
-pub const DROP_PITCH_RATE: f64 = 0.5;
+/// No limit: a frame from a pitching head is read with [`DROP_PITCH_SLACK_S`] allowed for, not
+/// thrown away. At 0.5 rad/s, as this was until 17/12/2026, 55 % of the frames of a duck walking
+/// on its own were thrown away (its head nods at a median 0.55 rad/s) and, a drop wanting two
+/// frames running, one frame in five could show one; the longest such gap in a run was 2 to 3 s.
+pub const DROP_PITCH_RATE: f64 = 0.0;
+/// Replayed over ten runs (26 minutes of walking on flat floor, and four visits to the top of a
+/// flight of stairs): with no allowance and no limit the flat floor stops the duck 25 times,
+/// with 0.1 s 7 times, with 0.15 s 4 and with 0.2 s 3, against 2 with frames thrown away at
+/// 0.5 rad/s; the stairs are read in the first two frames that show them with any of these.
+pub const DROP_PITCH_SLACK_S: f64 = 0.15;
 pub const DROP_FAR_M: f64 = 1.0;
 /// Half the width of the strip in which a drop stops the duck: wider than the body's own
 /// ([`HALF_WIDTH_M`]), since an edge is not walked along at arm's length the way a wall is, and a
@@ -1120,6 +1138,8 @@ impl Model {
             self.previous_far.clear();
             return;
         }
+        // How far off the joints' word on the head's pitch may be for this frame, radians.
+        let slack = pitch_rate * rule.pitch_slack_s;
         let floor = self.floor.unwrap_or_else(FloorRule::plain);
         let g = at.gravity;
         let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
@@ -1160,7 +1180,13 @@ impl Model {
             }
             let reach = height / fall;
             let level = (1.0 - fall * fall).max(0.0).sqrt();
-            if reach * level > rule.within_m.max(rule.far_m) {
+            // With the head as much higher as it may be, the beam must still be one that meets
+            // the floor near enough to be asked for it.
+            let fall_high = fall - slack * level;
+            if fall_high <= 0.05
+                || height / fall_high * (1.0 - fall_high * fall_high).max(0.0).sqrt()
+                    > rule.within_m.max(rule.far_m)
+            {
                 continue;
             }
             meets[i] = (
@@ -1192,7 +1218,7 @@ impl Model {
                     sigma /= beam[0];
                 }
                 let h = height - r * fall;
-                if h < -(rule.below_m + 3.0 * sigma * fall) {
+                if h < -(rule.below_m + 3.0 * sigma * fall + r * level * slack) {
                     Beam::Missing
                 } else if h >= -DROP_FLOOR_BAND_M
                     && h < floor.margin_m + floor.margin_per_m * r * level
@@ -1691,16 +1717,53 @@ mod tests {
         assert!(model.summary(&at).unwrap().ahead_m < 0.02);
     }
 
-    /// A frame taken with the head nodding says nothing of drops.
+    /// A head that nods as it walks still reads a stairwell: the far side of one is a metre and
+    /// more under the floor, which no nod accounts for. Thrown away for the nod, as these frames
+    /// were, the duck's head moving as it does on its own left one frame in five to read a drop
+    /// by, and at the top of a flight of stairs (17/12/2026) the stop came 0.4 s late.
     #[test]
-    fn a_nodding_head_reads_no_drop() {
+    fn a_nodding_head_still_reads_a_stairwell() {
         let mut model = with_drops();
+        let mut read = Vec::new();
         for (k, t) in [1000u64, 1066, 1132].into_iter().enumerate() {
             let mut at = looking_down(t * MS, [0.0; 3]);
-            at.head[1] += 0.1 * k as f64;
-            model.observe(&floor_to(&model, &at, 0.3, None), &at);
-            assert!(!model.drop_ahead(&at, 1.0));
+            at.head[1] += 0.07 * k as f64;
+            model.observe(&floor_to(&model, &at, 0.3, Some(0.9)), &at);
+            read.push(model.drop_ahead(&at, 1.0));
         }
+        assert_eq!(read, [false, true, true]);
+    }
+
+    /// A head caught mid-nod is not where its joints say: here 0.15 rad higher, over flat floor.
+    /// Read at the joints' word, the beams that reach furthest come back from under the floor;
+    /// read with the nod allowed for, they are beams that may not have been on the floor at all,
+    /// and nothing is made of them.
+    #[test]
+    fn a_head_higher_than_its_joints_say_reads_no_drop_while_it_nods() {
+        let frames = |model: &mut Model| {
+            for (k, t) in [1000u64, 1066, 1132, 1198].into_iter().enumerate() {
+                let mut at = looking_down(t * MS, [0.0; 3]);
+                at.head[1] -= 0.1 * k as f64;
+                // Where the head was while the frame was taken.
+                let mut was = at;
+                was.head[1] -= 0.15;
+                let f = floor_to(model, &was, 10.0, None);
+                model.observe(&f, &at);
+            }
+            let at = looking_down(1198 * MS, [0.0; 3]);
+            (model.drop_ahead(&at, 1.0), model.drop_caution(&at, 0.8))
+        };
+        assert_eq!(frames(&mut with_drops()), (false, None));
+        // The same frames at the joints' word, with no allowance: floor gone missing.
+        let mut trusting = Model {
+            drops: Some(DropRule {
+                pitch_slack_s: 0.0,
+                max_pitch_rate: 0.0,
+                ..DropRule::new(0.12)
+            }),
+            ..Model::default()
+        };
+        assert_ne!(frames(&mut trusting), (false, None));
     }
 
     #[test]

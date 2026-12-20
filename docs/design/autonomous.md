@@ -113,6 +113,15 @@ two cooperating clients and one fact `robotd` reports.
   engaged does not sit the robot down: it was not the one driving. With autonomy off, `padd` is
   unchanged. `pad_map::engage` is the rule. `netpadd` does not take part: a UDP pad is a program
   somebody is running on purpose, and it drives as it always has.
+- **The pad can be the switch** (`padd --home-autonomy`, off as shipped). A tap of Home then sends
+  `robot.autonomous`, on and then off, in place of the flashlight: for a robot with no flashlight
+  that is started away from a computer or a tag. Switched on, the press is a switch and not a
+  touch: `padd` sends its one zero twist on the next tick and stays silent until the pad has been
+  let go of and touched again, so the brain does not wait out `pad_idle_s`. Switched off, the pad
+  drives. The greeting sounds for on, the coo for off. A tap on the release, as the flashlight
+  is, because the hold that powers a pad off must not send the robot wandering as the pad leaves.
+  Going quiet also forgets `padd`'s holds where it used to mark them spent: no frame is mapped
+  while it is quiet, so a spent hold swallowed a Start or Home tap that was the first touch.
 - **`robotd` says whose twist it is.** Clients name themselves in `hello {client}`, and
   `robot.state.move.source` carries the name of the client whose `robot.move` filled the twist
   slot (v60).
@@ -367,7 +376,7 @@ one does not need every daemon that reads `robotd.toml` rebuilt for it; a unit d
 | `--walk-turns` | A turn of more than 0.7 rad towards the next goal is made walking, on a circle, where the map has seen the floor the circle crosses clear for 0.3 m to either side and nothing is inside the reaction distance. The circle is walked at 0.25 m/s at most (0.28 m radius at a 1 rad/s turn), and tighter where the goal is near, so that the goal is never inside it; a goal too near for the slowest walk, no map, or ground not seen clear, and the turn is on the spot as shipped. A walked turn that meets something goes on on the spot. |
 | `--drop-m D` | Stop where the floor is missing: a beam that the head's geometry says reaches the floor within 0.6 m and that comes back with nothing, or from more than `D` metres under the floor. As shipped the gate knows no drops (§5: nothing coming back is "observed clear", a return under the floor is the floor). Where a drop stops the duck is kept off until it is switched off. Below. |
 | `--status-socket PATH` | A line of JSON four times a second to whoever connects: the brain's state, the route it is walking, where it was stopped and is keeping off, what the gate has ahead. Nothing is read from it. For a viewer; the unit has `/run/autod` for it. |
-| `--speak`, `--say-socket PATH` | Where the brain has a word for what is happening, it raises a remark (`brain::Remark`: switched on, the floor ending at an edge not met before, boxed in, a walk ended by something in the way, lost and found in the map, a voice, a hand on its head, setting off, tired, standing about), and `main.rs` asks `sayd` on its socket (`/run/sayd/say.sock` unless given) for one of that occasion's phrases (`say/phrases.txt`); up again after a fall and giving up on one are asked for from the get-up watch. Remarks are at least 12 s apart, the edge excepted, which has its own 30 s; several are raised only some of the times. While `sayd` talks it has the beak (`autod` sends no `robot.mouth`), the quacks are dropped, and what the microphone hears is the duck's own. The remarks have their own dice: a duck that speaks gives the commands of one that does not, tick for tick. With no `sayd` answering the duck quacks as shipped. |
+| `--speak`, `--say-socket PATH` | Where the brain has a word for what is happening, it raises a remark (`brain::Remark`: switched on, the floor ending at an edge not met before, boxed in, a walk ended by something in the way, lost and found in the map, a voice, a hand on its head, setting off, tired, standing about), and `main.rs` asks `sayd` on its socket (`/run/sayd/say.sock` unless given) for one of that occasion's phrases (`say/phrases.txt`); up again after a fall and giving up on one are asked for from the get-up watch. Remarks are at least 12 s apart, the edge excepted, which has its own 30 s; several are raised only some of the times. While `sayd` talks it has the beak (`autod` sends no `robot.mouth`), the quacks are dropped, and what the microphone hears is the duck's own. The remarks have their own dice: a duck that speaks gives the commands of one that does not, tick for tick. With no `sayd` answering the duck quacks as shipped. The socket may be `thinkd`'s (`/run/thinkd/think.sock`, crate `think`), which speaks `sayd`'s protocol in its place: a language model on the NPU writes the words for the occasion and `sayd` says them a piece at a time as they are written, and a remark the model cannot answer goes to `sayd`'s phrases as before. For it a remark also carries `sees`, the things in the camera's latest look with which way each is and, where the map could place it, how far (`voice::InView`; `sayd` ignores it), and a piece announced with `more` to come keeps the beak and the quacks waiting through the gap before the next. |
 | `--talk X` | How much a duck that speaks has to say: the chance of each remark is multiplied by X and the waits between remarks (the 12 s, the idle wait) divided by it. 1 as shipped. |
 | `--muse-s N` | Never quiet for long: after N to 2N seconds with nothing said, the brain raises `Remark::Musing` (the `musing` phrases, about nothing in particular) whatever it is doing, a nap apart. 0 as shipped: it speaks only when there is an occasion. The brain also raises `Remark::Survey` at one stop to look around in five. |
 | `--see`, `--media-socket PATH` | Say what the camera sees (`sight.rs`): for as long as the duck is on its own, `mediad` is asked for looks with its `things` detector (`media.detect`), read without waiting like `sayd`'s answers, and a thing found gets a word: `sayd` is asked for occasion `saw` with the thing's name, and says one of the thing's own phrases (`saw_dog`) where the phrases file has some. `--see-hz` (2) looks a second, `--see-looks` (2) looks running a thing must be found in, `--see-score` (0.5) the least score, `--see-again-s` (45) before the same thing is spoken of again, `--see-gap-s` (8) after anything else said. The brain's own remarks come first, and are told of these (`Brain::spoke`) so that they keep their distance. Needs `--speak`. |
@@ -489,8 +498,9 @@ and only once the edge is within a step. So the sign is the floor missing where 
 says it should be, not a thing seen. Where the edge is, is known from one side only: no nearer
 than the furthest floor the same column of the sensor saw short of the missing beam. The hazard
 goes there, and at the beak when no floor was seen short of it. A missing beam is believed with
-a neighbour in the same frame and another within 0.15 m in the frame before, and no drop is read
-from a frame taken with the head pitching faster than 0.5 rad/s.
+a neighbour in the same frame and another within 0.15 m in the frame before. A frame taken with
+the head pitching is read with the pitch allowed for (below, 17/12/2026); until then it was thrown
+away above 0.5 rad/s.
 
 What it costs on flat floor is measured; what it does at an edge is not. Readings under the floor
 are not rare on Dukki's floor: in the fifth run 1,329 returns the sensor was sure of landed 10 cm
@@ -630,6 +640,56 @@ which to the planner is what an unexplored room looks like and the best place to
 drop has stopped the duck is shut to routes for as long as it stays switched on, where the memory
 of a wall lasts a minute.
 
+**Walked over the edge (17/12/2026).** On its own from an empty map
+(`mapsession-think2-softJ-20261217-110731`), Dukki stopped at the top of the stairs and marked
+it, and 42 s later came at the same edge 0.34 m along, was told to stop with the edge no more
+than 8 cm past its beak while walking at 0.37 m/s, and went over; it was caught by hand. The
+recording replayed (`obstacle_replay`, with `--zones` for every return):
+
+- It came at the edge round the end of a wall. The wall was inside the reaction distance on its
+  left, the gate turned it right at 0.8 rad/s, away from the wall and round its end, and with the
+  wall clear the open stairwell was the clearest way there was: the walk went back to 0.33 to
+  0.37 m/s.
+- In the half second before the stairwell came into view the head was on a side glance, 0.5 rad
+  to the left of a walk that was turning right.
+- The first frame to show the stairwell (5 beams back from more than a metre under the floor) was
+  0.42 s before the stop, with the edge at most 0.20 m past the beak. Seven frames showed it, 17
+  to 36 beams each from the second on. The rule threw at least three of them away for the head
+  pitching (0.54 to 0.81 rad/s) and wants two kept frames running: the first two it read a drop
+  in were the sixth and seventh.
+- So a walking head had made the rule nearly blind, and had since autonomy began: on its own the
+  duck's head pitches at a median 0.55 rad/s while it walks (the walk policy, softJ or nohopF
+  alike), 55 % of walking frames were thrown away, 18 to 21 % could confirm a drop, and the
+  longest stretch with none that could was 1 to 3 s in each of nine runs. The stair approaches
+  that set the rule's distances (07/12) were walked by the pad with the head still.
+- The warning never came: the floor 0.6 to 1.0 m off was behind the wall.
+- The mark of 42 s before shut 0.2 m of floor to routes, and nothing else looked at it.
+
+Three changes, none of them tried at the stair:
+
+- A pitching head is allowed for, not thrown away (`DropRule::pitch_slack_s`, 0.15 s;
+  `max_pitch_rate` now off). The head is taken to be within its pitch rate times 0.15 s of where
+  the joints put it: a beam is asked for the floor only if it would meet it near enough with the
+  head that much higher, and a return is under the floor only by `--drop-m` and that much more of
+  its range. The far side of a stairwell is a metre and more under the floor, which no nod is.
+  Replayed, this run's stop comes at the second frame, about 0.4 s earlier, with the edge at most
+  0.19 m past the beak, and the duck also stops as it walks past near the stair top 70 s before. Over
+  26 minutes of walking on flat floor in six runs the rule stops the duck 4 times where it did
+  twice, one of them for what looks like the same stairwell seen on 12/12 (with no allowance and
+  no limit, 25 times; 0.1 s, 7; 0.2 s, 3).
+- A place marked as where the floor ends warns and stops by itself (`with_marked_drops`): within
+  0.35 m of the way and 0.8 m of the beak it is the warning (0.2 m/s, bearing away, no glances),
+  and within 0.25 m of the way and 0.3 m of the beak it is a drop ahead, which is 0.2 m further
+  back than the beak was when the sensor stopped it. By the recording's odometry the first mark
+  was about 0.25 m to the right of the way from two seconds before the stop.
+- No side glance while the walk turns faster than 0.3 rad/s, turns first, or has something
+  inside the reaction distance.
+
+Still as they were: a mark is one point for an edge a metre wide, and is forgotten when `autod`
+restarts or the map is wiped; the planner sends the duck to unseen floor, and past an edge the
+floor is unseen for good; a stop from 0.37 m/s takes about 0.1 m; and a false stop for a drop now
+leaves a mark that slows the duck there until `autod` restarts.
+
 `--status-socket` is what Dukki's map viewer draws the route, the stops and the gate from
 (`scripts/policy/map_view.py` in the dukki repository).
 
@@ -652,6 +712,93 @@ of a wall lasts a minute.
   `--max-sigma-mm` and `--frame-lag-ms` replay with those arguments' model, and `--gate-hits FILE` writes
   what the gate took for obstacles under the rule in force. `route_replay.rs` with `GRID_OUT=`
   writes the map's grid as text, to hold a recording against.
+
+### Where things are (`--remember`)
+
+A duck that says what it sees (`--see`) hears, for each of `mediad`'s looks, what the detector
+found and where in the picture: the camera rays of each box's centre and foot. With `--remember`
+each finding is put on the map and kept (`things.rs`).
+
+- **A thing that stands on the floor** (a person, a dog, a chair) is where the ray of its foot
+  meets the floor, by the head's joints and the trunk's measured gravity and height: the
+  projection `robotd`'s follower walks after. A box cut off by the bottom of the picture has its
+  foot nearer than that, so it is no further than the first wall the map has that way.
+- **A thing that does not** (a television, a cup) is put at the first wall `mapd`'s grid has
+  along its bearing, the cabinet or table it is on, and not placed where the map has none.
+- The robot is taken as it was `--see-lag-ms` (150) before the look was heard, from the last
+  second of state samples: during a head sweep the head is not where it was.
+- Only while the map pose is known, and never fallen or carried.
+
+The memory joins a finding to a thing of the same name within 0.7 m plus a fifth of the distance
+it was seen from, the near sightings counting most for its place. A thing found in one look only
+is dropped after a minute; a thing that moves about (person, cat, dog, bird, ball) is where it
+was last seen and is dropped five minutes after. A remembered thing met again where it was after
+two minutes away is raised to `sayd` as `saw_again`, and the one remembered dog met somewhere
+else as `saw_moved`, in place of `saw`. What is known goes out on the status socket (`things`:
+name, place, looks, age) and into `things.json` in the state directory every minute and at the
+end of a session. A map that shrinks to nothing, or is less than half the size of the one the
+things were saved with, is another map, and the memory is emptied.
+
+`autod/examples/things_replay.rs` runs it over a recording with the looks
+`things_watch.py` logged beside it. On the one such run there is (11/12/2026, 1,310 looks) repeat
+findings of the same thing fall 0.2 to 0.5 m apart, and most findings of chairs and beds
+are single looks that never repeat: what the memory can know is set by the detector, not by the
+geometry.
+
+### Walking up to somebody (`--greet`)
+
+With `--greet` the duck goes over to the people and pets it sees and says hello. It builds on
+`--remember`: who is where is the memory's word, in the map's frame, so it happens only while
+the map knows where the duck is.
+
+- **Who.** `main.rs` offers the brain one friend a tick (`World::friend`): the nearest thing of
+  a kind in `--greet-things` (person, cat, dog) that the memory takes as there, found in three
+  looks one after another (none more than a second after the last, `Thing::run`) with a score
+  of `--greet-score` (0.6) or better among them, seen in the last ten seconds, and of a kind not
+  visited in the last `--greet-again-s` (180). The looks have to be running ones: counted over
+  all the time a person has been known, one stray look that says person sets the duck off. That is surer than what earns a remark:
+  a word about a person who is not there costs nothing, a walk across the room to nobody does.
+  While a visit is on it offers the one being visited, wherever the memory now has them.
+- **When.** Somebody seen in the last two seconds interrupts Chill, LookAround and Wander.
+  Somebody seen in the last six is gone to when the brain was about to pick its next state
+  anyway, which is how a survey that swept the head past them ends. Not within 30 s of the last
+  visit, not below 0.2 energy, not while warned of a drop, and not from further than 3 m.
+- **The way (Approach).** With `--plan-routes`, a route to the floor the map has seen clear
+  that is `--greet-m` (0.5) to 0.9 m from them with no wall of the map's between it and them,
+  the shortest walk winning: round the end of a wall to their side of it. Where the map has no
+  such floor (a person in the middle of a room often stands on floor it has not seen), the
+  straight line to a spot `--greet-m` short of them, unless the map has a wall on it or the
+  duck was lately stopped on it. No way, no visit, and none looked for again for 4 s. The walk
+  is Wander's, obstacle gate, drop caution and all, without the side glances: the head stays on
+  the way, which is where they are. When they move 0.35 m the way is set afresh, at most every
+  1.5 s. It lasts 40 s at most.
+- **Arriving.** Within 0.1 m of the stand-off from them; or at the end of the way; or when what
+  the sensor has ahead, inside the react distance, is towards them and about as far off as
+  they are (within 0.45 m). That last is them, legs and all: the place is not marked as shut
+  and the duck does not turn away. Anything else that stops the walk is gone round by a new way
+  (three times at most) or ends the visit.
+- **The greeting (Greet).** Four to six seconds standing: the body turns to face them when
+  they are more than 0.5 rad off, the head does the rest, pitched up 0.45 rad at a person and
+  level at a pet, cocking from side to side. Somebody who came to the duck (already within
+  0.75 m) is greeted where it stands. Somebody not seen for 8 s on arriving has gone: a look to
+  both sides instead.
+- **Words.** `approach` on setting off, `greet` in front of them, `missed` when they have
+  gone, each with the friend's name, so `sayd` takes `greet_person` and so on. These are said
+  whatever was said just before (a visit is paced by the visits), and `main.rs` holds one up to
+  4 s for the duck to finish what it is saying. Nothing the camera sees is remarked on during
+  a visit, and whoever was greeted is not then also "seen".
+
+`World::friend` is `None` on a robot without the argument, and the brain then draws no dice
+and takes no branch it did not before: ten minutes with and without are the same commands
+(`with_nobody_about_a_duck_that_greets_is_the_same_duck`). In the test rooms, with a stand-in
+for the camera that puts a person and a cat a hand's width or two out
+(`in_the_rooms_whoever_is_about_is_greeted`, three seeds of ten minutes): 3 to 6 greetings,
+from 0.5 to 1.0 m, none through a wall, never nearer than 0.49 m to anybody on a visit, and
+the rooms explored as far as without (96 to 99 % of the floor mapped).
+
+Not there yet: it has not run on a robot; it does not follow somebody who walks off (it goes
+to where they were last seen, and says they have gone); the camera does not tell one person
+from another, so "the same kind" is the whole of whom it has greeted.
 
 ## 8. What is not here yet
 

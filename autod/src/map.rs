@@ -79,8 +79,23 @@ impl Grid {
         )
     }
 
+    /// How far from `from` the first wall is along `bearing`, if there is one within `max_m`.
+    /// The first quarter metre is not looked at: the duck's own place is never a wall, and a
+    /// thing the camera can name is not that near.
+    pub fn first_wall(&self, from: [f64; 2], bearing: f64, max_m: f64) -> Option<f64> {
+        let (s, c) = bearing.sin_cos();
+        let step = self.res / 2.0;
+        let mut d = 0.25;
+        while d <= max_m {
+            if self.at([from[0] + d * c, from[1] + d * s]) == Cell::Wall {
+                return Some(d);
+            }
+            d += step;
+        }
+        None
+    }
+
     /// The cell holding map point `p`.
-    #[cfg(test)]
     pub fn at(&self, p: [f64; 2]) -> Cell {
         let i = ((p[0] - self.origin[0]) / self.res).floor();
         let j = ((p[1] - self.origin[1]) / self.res).floor();

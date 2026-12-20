@@ -268,11 +268,16 @@ fn main() -> std::io::Result<()> {
             below_m: drop_m,
             within_m: gap("--drop-within-m", obstacle::DROP_WITHIN_M),
             max_pitch_rate: gap("--drop-pitch-rate", obstacle::DROP_PITCH_RATE),
+            pitch_slack_s: gap("--drop-pitch-slack-s", obstacle::DROP_PITCH_SLACK_S),
             far_m: gap("--drop-far-m", obstacle::DROP_FAR_M),
         });
     }
     let (mut drop_stops, mut drop_stops_walking, mut drop_s) = (0usize, 0usize, 0.0f64);
-    let mut drop_log: Vec<(f64, [f64; 3], bool)> = Vec::new();
+    let mut drop_log: Vec<(f64, [f64; 3], bool, usize)> = Vec::new();
+    // How many returns of each of the last frames (half a second of them) came from 0.8 m or more
+    // under the floor, by the joints' own geometry: a stairwell does that in a dozen beams and
+    // more, a head caught nodding at a wall in none or a few.
+    let mut deep_lately: std::collections::VecDeque<usize> = std::collections::VecDeque::new();
     // What a cap on the speed would cost: time walking forward with a drop remembered within
     // `--cap-within-m` of the beak, and the ground not covered were the walk held to `--cap-vx`.
     let (cap_within_m, cap_vx) = (gap("--cap-within-m", 0.8), gap("--cap-vx", 0.2));
@@ -360,11 +365,25 @@ fn main() -> std::io::Result<()> {
             let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt().max(1e-6);
             let up = [-g[0] / norm, -g[1] / norm, -g[2] / norm];
             let walking = state.policy == "walk" && state.movement.requested[0] > 0.01;
-            for (i, zone) in reprojector
-                .project(&ranges, at.head, &posture)
+            let zones_now = reprojector.project(&ranges, at.head, &posture);
+            let deep = zones_now
                 .iter()
-                .enumerate()
-            {
+                .filter(|zone| match **zone {
+                    Zone::Floor { point } | Zone::Hit { point, .. } => {
+                        at.trunk_height_m.unwrap_or(0.12)
+                            + up[0] * point[0]
+                            + up[1] * point[1]
+                            + up[2] * point[2]
+                            < -0.8
+                    }
+                    _ => false,
+                })
+                .count();
+            deep_lately.push_back(deep);
+            if deep_lately.len() > 8 {
+                deep_lately.pop_front();
+            }
+            for (i, zone) in zones_now.iter().enumerate() {
                 if let Some(out) = zones_out.as_mut() {
                     use std::io::Write;
                     let ruled = floor_rule.is_some_and(|rule| {
@@ -574,7 +593,12 @@ fn main() -> std::io::Result<()> {
                 let walking = state.policy == "walk" && state.movement.requested[0] > 0.01;
                 drop_stops += 1;
                 drop_stops_walking += usize::from(walking);
-                drop_log.push((secs(state.t_ns), sample.pose, walking));
+                drop_log.push((
+                    secs(state.t_ns),
+                    sample.pose,
+                    walking,
+                    deep_lately.iter().copied().max().unwrap_or(0),
+                ));
             }
         }
         was_stop = stop;
@@ -608,9 +632,9 @@ fn main() -> std::io::Result<()> {
         println!(
             "drops: {drop_stops} of those times for missing floor ({drop_stops_walking} while walking forward), {drop_s:.0} s"
         );
-        for (t, pose, walking) in &drop_log {
+        for (t, pose, walking, deep) in &drop_log {
             println!(
-                "  drop at {t:.1} s, odometry {:.2} {:.2} {:.2}{}",
+                "  drop at {t:.1} s, odometry {:.2} {:.2} {:.2}{}; {deep} returns from 0.8 m or more under the floor in a frame of the half second before",
                 pose[0],
                 pose[1],
                 pose[2],

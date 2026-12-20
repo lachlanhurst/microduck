@@ -65,6 +65,12 @@ pub enum Remark {
     /// Nothing in particular, whatever it is doing: it has been quiet too long
     /// ([`Options::muse_s`]).
     Musing,
+    /// Setting off towards somebody it has seen ([`Options::greet`]). `main.rs` knows who.
+    Approach,
+    /// Standing in front of them.
+    Greet,
+    /// Arrived, and nobody is there any more.
+    Missed,
 }
 
 impl Remark {
@@ -84,6 +90,9 @@ impl Remark {
             Remark::Idle => "idle",
             Remark::Survey => "survey",
             Remark::Musing => "musing",
+            Remark::Approach => "approach",
+            Remark::Greet => "greet",
+            Remark::Missed => "missed",
         }
     }
 }
@@ -138,6 +147,18 @@ pub enum MapFix {
     Known(Se2),
 }
 
+/// Somebody to walk up to and greet ([`Options::greet`]): a person or a pet the camera has
+/// found, where the memory of things (`things.rs`) has it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Friend {
+    /// Where it stands, in the map's frame.
+    pub at: [f64; 2],
+    /// Seconds since the camera last found it there.
+    pub age_s: f64,
+    /// Somebody to look up at (a person), not across at (a cat).
+    pub tall: bool,
+}
+
 /// Everything the brain reads, once a tick.
 #[derive(Debug, Clone, Copy)]
 pub struct World {
@@ -168,6 +189,9 @@ pub struct World {
     pub laser: Laser,
     pub ball: Ball,
     pub map: MapFix,
+    /// Somebody to greet, if the camera has found anybody: the one being visited while a visit
+    /// is on, and otherwise whoever is due one. `None` on a robot that greets nobody.
+    pub friend: Option<Friend>,
 }
 
 /// What the brain is about, for somebody watching (`autod --status-socket`). Places are in the
@@ -189,6 +213,8 @@ pub struct Status {
     pub stops: Vec<StopMark>,
     /// Goals of routes an obstacle ended, not goals again for a while.
     pub failed: Vec<[f64; 2]>,
+    /// Where the somebody being walked up to or greeted is.
+    pub visit: Option<[f64; 2]>,
 }
 
 /// Where the duck was stopped, and is keeping off.
@@ -450,6 +476,20 @@ const DROP_STEER: f64 = 0.8;
 /// Stopped by a drop while standing or turning this near a place already marked as one, the
 /// duck is at the same edge and marks nothing more.
 const DROP_MARKED_NEAR_M: f64 = 0.5;
+/// A place marked as where the floor ends warns as the sensor's own warning does
+/// ([`World::drop_caution`]) when it is this near the way ahead, to either side, and inside
+/// [`DROP_CAUTION_M`] of the beak.
+const MARKED_CAUTION_HALF_M: f64 = 0.35;
+/// And stops the duck, as a drop the sensor reads does, this far short of the mark: the mark is a
+/// tenth of a metre past where the beak was when the sensor stopped it, so the duck stops a fifth
+/// of a metre further back than it did then. The sensor's stop is only as early as the edge came
+/// into its view: at the top of a flight of stairs, 17/12/2026, an edge marked 42 s before and
+/// 0.34 m along was come at round the end of a wall, seen 0.4 s before the beak was on it, and
+/// walked over.
+const MARKED_STOP_M: f64 = 0.3;
+/// No side glance while the walk turns faster than this, rad/s: the ground it is turning onto is
+/// ground the depth sensor has not seen, and the head belongs on it.
+const GLANCE_MAX_WZ: f64 = 0.3;
 /// Walking, the head looks at where the duck will be this far on, so the depth sensor is on the
 /// ground the feet are about to cross.
 const LOOK_AHEAD_M: f64 = 0.4;
@@ -467,6 +507,52 @@ const SURVEY_TURNED_RAD: f64 = 1.0;
 /// is not a reason to stop living, and stops made while lost still become an island the map can
 /// join later.
 const LOST_PATIENCE_S: f64 = 90.0;
+/// A friend is walked up to from no further than this, metres as the crow flies, and by no
+/// longer a way than [`VISIT_ROUTE_MAX_M`]: the duck says hello to who is in the room, and does
+/// not cross the house for it.
+const VISIT_MAX_M: f64 = 3.0;
+const VISIT_ROUTE_MAX_M: f64 = 5.0;
+/// Seen this lately, a friend is there now: reason enough to drop a walk or a look around for.
+const VISIT_FRESH_S: f64 = 2.0;
+/// Seen this lately, it is still worth setting off for when the duck was about to pick
+/// something to do anyway: a survey sweeps the head past somebody and is over seconds later.
+const VISIT_RECENT_S: f64 = 6.0;
+/// Arrived, and not seen for this long: nobody is there.
+const VISIT_GONE_S: f64 = 8.0;
+/// The floor to greet somebody from is looked for from a little inside the stand-off to this
+/// far outside it, metres.
+const VISIT_SPOT_M: f64 = 0.4;
+/// A wall of the map's this near where somebody is may be them, and does not hide them.
+const VISIT_SELF_M: f64 = 0.3;
+/// A friend who has moved this far from where the way was set for is walked to afresh, at most
+/// every [`VISIT_REAIM_S`]: where the camera puts somebody wanders by a hand's width or two.
+const VISIT_MOVED_M: f64 = 0.35;
+const VISIT_REAIM_S: f64 = 1.5;
+/// Within this of the stand-off from them, the duck has arrived, wherever the way was leading;
+/// and within [`VISIT_GOAL_M`] of the end of the way, wherever they are.
+const VISIT_REACHED_M: f64 = 0.1;
+const VISIT_GOAL_M: f64 = 0.12;
+/// Something in the way this near where the friend is, towards it, and within
+/// [`VISIT_THEM_M`] of as far off as the friend is, is the friend: the camera puts somebody a
+/// hand's width or two out, and legs have a width of their own.
+const VISIT_NEAR_M: f64 = 1.0;
+const VISIT_THEM_M: f64 = 0.45;
+const VISIT_TOWARDS_RAD: f64 = 0.6;
+/// The longest a walk up to somebody lasts, seconds.
+const VISIT_MAX_S: f64 = 40.0;
+/// After a visit, none for this long: a duck that greets the same legs every ten seconds is a
+/// nuisance. Which friend is due a visit at all is `main.rs`'s to say.
+const VISIT_GAP_S: f64 = 30.0;
+/// A way to a friend that was not found is not looked for again for this long.
+const VISIT_RETRY_S: f64 = 4.0;
+/// Too tired to go visiting below this.
+const VISIT_MIN_E: f64 = 0.2;
+/// A greeting lasts this long, seconds; a look round for somebody who has gone, [`MISSED_S`].
+const GREET_S: (f64, f64) = (4.0, 6.0);
+const MISSED_S: f64 = 3.5;
+/// Further off to one side than this, the body turns to face who it greets; the head does the
+/// rest.
+const GREET_FACING_RAD: f64 = 0.5;
 /// Goals keep this far from a wall the map knows, along the whole path.
 const MAP_WALL_M: f64 = 0.15;
 /// How far around a goal counts towards "what is there to discover", and how much that weighs
@@ -597,6 +683,14 @@ pub struct Options {
     /// ([`Remark::Musing`]), whatever it is doing, a nap apart. 0, as shipped: it speaks only
     /// when there is an occasion.
     pub muse_s: f64,
+    /// Walk up to somebody the camera has found ([`World::friend`]) and greet them: a word on
+    /// setting off, a walk to [`Options::greet_m`] short of them, and a greeting there, looking
+    /// up at a person. Only with a map that knows where the duck is, which is what the friend's
+    /// place is in. As shipped the brain knows nobody.
+    pub greet: bool,
+    /// How far from somebody the duck stops to greet them, metres, from the middle of its body
+    /// to where the camera puts them.
+    pub greet_m: f64,
 }
 
 impl Default for Options {
@@ -619,6 +713,8 @@ impl Default for Options {
             speak: false,
             talk: 1.0,
             muse_s: 0.0,
+            greet: false,
+            greet_m: 0.5,
         }
     }
 }
@@ -663,6 +759,18 @@ pub enum State {
     /// Backing into a wall: everything stopped, body pose off, and a short step forward if the way
     /// ahead is clear.
     Brace,
+    /// Walking up to somebody the camera has found: a walk like Wander's, to a spot short of
+    /// them, the head on the way there.
+    Approach,
+    /// In front of them: facing them, looking up at a person, a word of greeting. Or, when
+    /// nobody is there after all, a look to both sides for them.
+    Greet,
+}
+
+/// A way to somebody: over the map's seen floor, or the straight line where the map has none.
+enum Way {
+    Route(Route),
+    Straight([f64; 2]),
 }
 
 pub struct Brain {
@@ -831,6 +939,17 @@ pub struct Brain {
     failed: Vec<([f64; 2], f64)>,
     /// The nap about to be entered is somebody else's sit, adopted: allowed even with naps off.
     adopting: bool,
+    /// Who the duck is walking up to or greeting, as last heard of (their place is the map's).
+    visit: Option<Friend>,
+    /// Where they were when the way there was last settled, and when that was.
+    visit_aimed: [f64; 2],
+    visit_aim_at: f64,
+    /// No new visit before this, and when a way to somebody was last looked for and not found,
+    /// both on the behaviour clock.
+    visit_next: f64,
+    visit_tried: f64,
+    /// This greeting found nobody there.
+    greet_missed: bool,
 }
 
 impl Brain {
@@ -930,6 +1049,12 @@ impl Brain {
             replans: 0,
             failed: Vec::new(),
             adopting: false,
+            visit: None,
+            visit_aimed: [0.0; 2],
+            visit_aim_at: 0.0,
+            visit_next: 0.0,
+            visit_tried: f64::NEG_INFINITY,
+            greet_missed: false,
         }
     }
 
@@ -971,7 +1096,7 @@ impl Brain {
 
     /// What the brain is about, for somebody watching.
     pub fn status(&self) -> Status {
-        let walking = self.state == State::Wander;
+        let walking = self.walking_to_goal();
         Status {
             state: format!("{:?}", self.state),
             energy: self.energy,
@@ -1004,7 +1129,18 @@ impl Brain {
                 })
                 .collect(),
             failed: self.failed.iter().map(|(p, _)| *p).collect(),
+            visit: self.visit.map(|friend| friend.at),
         }
+    }
+
+    /// Where the somebody being walked up to or greeted was last heard to be, in the map.
+    pub fn visiting(&self) -> Option<[f64; 2]> {
+        self.visit.map(|friend| friend.at)
+    }
+
+    /// On a walk to a goal: its own (Wander) or somebody's (Approach).
+    fn walking_to_goal(&self) -> bool {
+        matches!(self.state, State::Wander | State::Approach)
     }
 
     /// A place in odometry's frame, in the brain's.
@@ -1043,6 +1179,55 @@ impl Brain {
     /// The robot's pose in the brain's frame.
     fn here(&self) -> [f64; 3] {
         map::apply_pose(self.offset, self.last_pose)
+    }
+
+    /// The world as it was given, and with it what the duck remembers of where the floor ends
+    /// (the marks of [`Remark::Edge`], kept for good): a mark near the way ahead is a warning,
+    /// and one just ahead is a drop ahead, whatever the sensor makes of the place this time. It
+    /// read the place as a drop once; a second reading waits on the head being turned to it.
+    fn with_marked_drops(&self, mut world: World) -> World {
+        let [x, y, yaw] = self.here();
+        let (sin, cos) = yaw.sin_cos();
+        let (mut warned, mut side) = (0usize, 0.0f64);
+        let mut nearest: Option<(f64, f64)> = None;
+        for (mark, kept) in &self.blocked {
+            if !kept.is_infinite() {
+                continue;
+            }
+            let (dx, dy) = (mark[0] - x, mark[1] - y);
+            let (ahead, left) = (cos * dx + sin * dy, cos * dy - sin * dx);
+            let gap = ahead - crate::obstacle::BEAK_M;
+            if ahead <= 0.0 {
+                continue;
+            }
+            if left.abs() < MARKED_CAUTION_HALF_M && gap < DROP_CAUTION_M {
+                warned += 1;
+                side += left;
+            }
+            if left.abs() < crate::obstacle::DROP_HALF_WIDTH_M
+                && gap < MARKED_STOP_M
+                && nearest.is_none_or(|(nearer, _)| gap < nearer)
+            {
+                nearest = Some((gap, left));
+            }
+        }
+        if warned > 0 && world.drop_caution.is_none() {
+            let mean = side / warned as f64;
+            world.drop_caution = Some(if mean.abs() < 0.03 {
+                0.0
+            } else {
+                -mean.signum()
+            });
+        }
+        // Not over something the sensor is already stopping the duck for.
+        if let (Some((_, left)), Some(o)) = (nearest, world.obstacle.as_mut())
+            && o.ahead_m >= self.options.stop_m
+        {
+            o.ahead_m = 0.0;
+            o.away = if left > 0.0 { -1.0 } else { 1.0 };
+            world.drop_ahead = true;
+        }
+        world
     }
 
     /// Lost, and still patient about it: survey in place rather than walk.
@@ -1105,7 +1290,6 @@ impl Brain {
         self.fix = fix;
     }
 
-    #[cfg(test)]
     pub fn state(&self) -> State {
         self.state
     }
@@ -1221,7 +1405,7 @@ impl Brain {
         // a minute and a half; a nap refills most of it.
         let de = match self.state {
             State::Zoomies => -dt / 25.0,
-            State::Wander => -dt / 110.0,
+            State::Wander | State::Approach => -dt / 110.0,
             State::TurnInPlace => -dt / 70.0,
             State::Nap => dt / 40.0,
             State::Petted => dt / 60.0,
@@ -1247,7 +1431,7 @@ impl Brain {
 
         // Novelty grid: dwell time in the current cell, capped so old haunts are not infinitely
         // repulsive, and decayed slowly so places become fresh again.
-        if self.state == State::Wander {
+        if self.walking_to_goal() {
             let stepped =
                 (world.pose[0] - self.last_pose[0]).hypot(world.pose[1] - self.last_pose[1]);
             self.bout.path_m += stepped;
@@ -1273,6 +1457,11 @@ impl Brain {
         let turned = wrap_angle(world.pose[2] - self.last_pose[2]);
         self.last_pose = world.pose;
         self.take_fix(world.map);
+        // What is remembered of where the floor ends counts with what the sensor says of it now.
+        let marked = self.with_marked_drops(*world);
+        let world = &marked;
+        self.drop_ahead = world.drop_ahead;
+        self.drop_caution = world.drop_caution;
         // Backing up: said once per stretch, with what was moving the robot, and stopped at once
         // with a wall behind.
         let backing = self.back_v < BACK_V;
@@ -1300,7 +1489,9 @@ impl Brain {
             *w = (*w + dt as f32).min(60.0);
         }
         // Lost while walking: stop and look instead.
-        if self.lost_mode() && matches!(self.state, State::Wander | State::Zoomies) {
+        if self.lost_mode()
+            && matches!(self.state, State::Wander | State::Zoomies | State::Approach)
+        {
             self.enter(State::Survey);
         }
         self.decay_tick += 1;
@@ -1395,6 +1586,8 @@ impl Brain {
                     | State::Ruffle
                     | State::Dance
                     | State::Sneeze
+                    | State::Approach
+                    | State::Greet
             )
         {
             tracing::info!(energy = self.energy, "a dot! chasing it");
@@ -1402,6 +1595,31 @@ impl Brain {
             self.start_quack_burst();
             sound = Some(Sound::Chirp);
         }
+
+        // Somebody to greet. While a visit is on, the newest word on where they are, or with
+        // none a count of how long it has been; otherwise somebody seen this moment is reason
+        // to drop a walk or a look around and go over.
+        if matches!(self.state, State::Approach | State::Greet) {
+            match world.friend {
+                Some(friend) => self.visit = Some(friend),
+                None => {
+                    if let Some(friend) = self.visit.as_mut() {
+                        friend.age_s += dt;
+                    }
+                }
+            }
+        } else if let Some(friend) = world.friend
+            && matches!(self.state, State::Chill | State::LookAround | State::Wander)
+            && !world.petting
+            && self.visit_wanted(&friend, VISIT_FRESH_S)
+        {
+            self.begin_visit(friend);
+        }
+        if self.state == State::Approach {
+            self.visit_step(world);
+        }
+        // The walk up to somebody reached the spot it was making for.
+        let mut greet_now = false;
 
         match self.state {
             State::Chill => {
@@ -1442,7 +1660,8 @@ impl Brain {
                     ];
                 }
             }
-            State::Wander => {
+            State::Wander | State::Approach => {
+                let approaching = self.state == State::Approach;
                 if self.retarget_in <= 0.0 {
                     self.retarget_in = self.rng.range(1.2, 3.0);
                     // Tired ducks amble; fresh ones trot.
@@ -1479,12 +1698,26 @@ impl Brain {
                 }
                 // A walk that walls have turned has no one goal to arrive at: it has arrived when
                 // it has covered the ground it set out to.
-                let covered = self.options.clear_turns && !self.planned && self.outing_m <= 0.0;
-                if (distance < GOAL_REACHED_M && last_leg) || covered {
+                let covered = !approaching
+                    && self.options.clear_turns
+                    && !self.planned
+                    && self.outing_m <= 0.0;
+                // A walk up to somebody ends by how near they are (`visit_step`), a little before
+                // this; its goal is only where to stand when it could not be picked that near.
+                let reached_m = if approaching {
+                    VISIT_GOAL_M
+                } else {
+                    GOAL_REACHED_M
+                };
+                if (distance < reached_m && last_leg) || covered {
                     self.bout.reached = true;
-                    self.survey_next = self.fix != MapFix::Off;
-                    // The bout is over; the transition below picks what comes next.
-                    self.t_state = self.state_dur;
+                    if approaching {
+                        greet_now = true;
+                    } else {
+                        self.survey_next = self.fix != MapFix::Off;
+                        // The bout is over; the transition below picks what comes next.
+                        self.t_state = self.state_dur;
+                    }
                 } else if self.t_state - self.bout.progress_at > GOAL_PATIENCE_S {
                     tracing::info!(left_m = distance, "no closer to the goal — giving up on it");
                     self.t_state = self.state_dur;
@@ -1521,10 +1754,18 @@ impl Brain {
                 };
                 // Rubbernecking, but brief: short side glances that snap back to looking into
                 // the turn, so the head-mounted ToF keeps re-observing the walking corridor.
-                // Warned that the floor may end ahead, no glances: the head stays on the way.
+                // Warned that the floor may end ahead, no glances: the head stays on the way. Nor
+                // on the way to somebody, who is where the way leads and whom the camera in that
+                // head is keeping an eye on. Nor with something inside the reaction distance or
+                // the walk turning: the duck is then walking onto ground the sensor has not seen,
+                // and a glance takes its 45 degrees off that ground for half a second and more
+                // (at the stair, 17/12/2026: a glance left while the duck turned right round the
+                // end of a wall, and the stairwell behind the wall came into view 0.4 s before
+                // the beak was over it).
                 let cautioned = self.drop_caution.is_some();
+                let steering = pressed || far_off || self.wander_wz.abs() > GLANCE_MAX_WZ;
                 self.glance_in -= dt;
-                if cautioned {
+                if cautioned || approaching || steering {
                     if self.glancing {
                         self.glancing = false;
                         self.glance_in = self.rng.range(1.5, 3.5);
@@ -2013,6 +2254,40 @@ impl Brain {
                 };
                 self.cmd = [vx, 0.0, 0.0];
             }
+            State::Greet => {
+                let t = self.t_state;
+                let here = self.here();
+                // Which way they are from where the body points.
+                let off = self.visit.map_or(0.0, |friend| {
+                    wrap_angle((friend.at[1] - here[1]).atan2(friend.at[0] - here[0]) - here[2])
+                });
+                // The body turns to face them when they are well off to one side; the head does
+                // the rest, and leads.
+                let wz = if off.abs() > GREET_FACING_RAD {
+                    0.7 * self.max_turn * off.signum()
+                } else {
+                    0.0
+                };
+                self.cmd = [0.0, 0.0, wz];
+                if self.greet_missed {
+                    // Nobody. A slow look to both sides for them.
+                    self.head = [0.0, 0.10, 0.8 * (two_pi * t / MISSED_S).sin(), 0.0];
+                } else {
+                    // Up at a person, across at a cat, with the head cocked from side to side.
+                    head_alpha = 0.3;
+                    let up = if self.visit.is_some_and(|friend| friend.tall) {
+                        0.45
+                    } else {
+                        0.05
+                    };
+                    self.head = [
+                        0.05,
+                        up,
+                        off.clamp(-0.8, 0.8),
+                        0.25 * (two_pi * 0.8 * t).sin(),
+                    ];
+                }
+            }
             State::Survey => {
                 self.cmd = [0.0; 3];
                 // One slow sweep, left then right then back, over the survey: the ToF's 45° wedge
@@ -2127,6 +2402,11 @@ impl Brain {
             }
         }
 
+        if greet_now && self.state == State::Approach {
+            self.enter(State::Greet);
+            self.cmd = [0.0; 3];
+        }
+
         // Listening: while a reply is brewing (or just delivered), hold an attentive head-up pose.
         if matches!(self.state, State::Chill | State::LookAround) && self.clock < self.perk_until {
             self.head = [0.05, 0.35, 0.0, 0.0];
@@ -2134,12 +2414,24 @@ impl Brain {
         }
 
         // The current state's time is up (GroundPick and Nap manage their own exits).
-        if self.t_state >= self.state_dur
+        let time_up = self.t_state >= self.state_dur
             && !matches!(
                 self.state,
                 State::GroundPick | State::Nap | State::Laser | State::BallPlay
-            )
-        {
+            );
+        // About to pick something to do, with somebody seen a moment ago: go over to them. Not
+        // straight from a visit, nor with a survey owed to the map.
+        let visiting = time_up
+            && !matches!(self.state, State::Approach | State::Greet)
+            && !self.survey_next
+            && !world.petting
+            && match world.friend {
+                Some(friend) if self.visit_wanted(&friend, VISIT_RECENT_S) => {
+                    self.begin_visit(friend)
+                }
+                _ => false,
+            };
+        if time_up && !visiting {
             let can_zoom = world
                 .obstacle
                 .is_some_and(|o| o.age_s <= FRESH_S && o.ahead_m > 1.2);
@@ -2248,7 +2540,9 @@ impl Brain {
     fn head_out(&self) -> [f64; 4] {
         let mut h = self.head;
         h[1] += 0.35 * self.mouth_now();
-        if matches!(self.state, State::Wander | State::Zoomies) && self.cmd[0] > 0.02 {
+        if matches!(self.state, State::Wander | State::Zoomies | State::Approach)
+            && self.cmd[0] > 0.02
+        {
             h[1] += 0.12 * (std::f64::consts::TAU * 2.2 * self.t_state).sin();
         }
         h
@@ -2558,7 +2852,7 @@ impl Brain {
                 let (stop_m, react_m) = (self.options.stop_m, self.options.react_m);
                 if o.ahead_m < stop_m {
                     tracing::info!(ahead_m = o.ahead_m, "obstacle ahead — turning away");
-                    if self.state == State::Wander {
+                    if self.walking_to_goal() {
                         // Remember where the way was shut, so the next goal is not behind the same
                         // wall. Just past the beak, along the heading the duck was walking.
                         let [x, y, yaw] = self.here();
@@ -2591,23 +2885,42 @@ impl Brain {
                             );
                             self.blocked.push((shut, f64::INFINITY));
                         }
-                        // On a route, something the map did not know is in the way: now it is
-                        // known, plan round it and walk on, rather than turn and start again.
-                        // Not to where this route was going: the map is wrong about the way.
-                        if self.planned {
-                            self.failed.push((self.bout.goal, self.clock));
-                        }
-                        if self.planned
-                            && self.replans < MAX_REPLANS
-                            && let Some(route) = self.plan_route(true)
-                        {
-                            self.replans += 1;
-                            self.bout.log(self.here());
-                            self.begin_route(route);
-                            return (0.0, 0.0, Gate::Stopped);
+                        if self.state == State::Approach {
+                            // Something between the duck and whom it is walking up to (near
+                            // them, it would have been taken for them): round it, where the
+                            // map shows a way round, and otherwise the visit is off.
+                            if self.replans < MAX_REPLANS
+                                && let Some(friend) = self.visit
+                                && let Some(way) = self.visit_way(friend.at)
+                            {
+                                self.replans += 1;
+                                self.bout.log(self.here());
+                                self.take_way(way);
+                                self.visit_aimed = friend.at;
+                                self.visit_aim_at = self.clock;
+                                return (0.0, 0.0, Gate::Stopped);
+                            }
+                            tracing::info!("no way round to whom the duck was walking up to");
+                        } else {
+                            // On a route, something the map did not know is in the way: now it
+                            // is known, plan round it and walk on, rather than turn and start
+                            // again. Not to where this route was going: the map is wrong about
+                            // the way.
+                            if self.planned {
+                                self.failed.push((self.bout.goal, self.clock));
+                            }
+                            if self.planned
+                                && self.replans < MAX_REPLANS
+                                && let Some(route) = self.plan_route(true)
+                            {
+                                self.replans += 1;
+                                self.bout.log(self.here());
+                                self.begin_route(route);
+                                return (0.0, 0.0, Gate::Stopped);
+                            }
                         }
                     }
-                    if self.state == State::Wander
+                    if self.walking_to_goal()
                         && self.options.survey_stops
                         && self.fix != MapFix::Off
                         && self.moved_since_survey()
@@ -2668,6 +2981,204 @@ impl Brain {
                 }
             }
         }
+    }
+
+    /// Whether to go and greet `friend`, last seen no longer ago than `fresh_s`: only with a map
+    /// that knows where the duck is (the friend's place is the map's), not too soon after the
+    /// last visit, not too tired, not by a drop, and not across the house.
+    fn visit_wanted(&self, friend: &Friend, fresh_s: f64) -> bool {
+        if !self.options.greet
+            || friend.age_s > fresh_s
+            || !self.in_map
+            || !matches!(self.fix, MapFix::Known(_))
+            || self.lost_mode()
+            || self.clock < self.visit_next
+            || self.clock - self.visit_tried < VISIT_RETRY_S
+            || self.energy <= VISIT_MIN_E
+            || self.drop_caution.is_some()
+        {
+            return false;
+        }
+        let here = self.here();
+        (friend.at[0] - here[0]).hypot(friend.at[1] - here[1]) <= VISIT_MAX_M
+    }
+
+    /// Set off towards `friend`, with a word about it; or greet them from here, when they are
+    /// within reach already (they came to the duck). False when there is no way to them.
+    fn begin_visit(&mut self, friend: Friend) -> bool {
+        let here = self.here();
+        let away = (friend.at[0] - here[0]).hypot(friend.at[1] - here[1]);
+        if away <= self.options.greet_m + GOAL_REACHED_M {
+            tracing::info!(
+                away_m = format!("{away:.2}"),
+                "somebody right here — greeting them"
+            );
+            self.visit = Some(friend);
+            self.enter(State::Greet);
+            return true;
+        }
+        let Some(way) = self.visit_way(friend.at) else {
+            tracing::info!(
+                away_m = format!("{away:.2}"),
+                "somebody to greet, and no way to them"
+            );
+            self.visit_tried = self.clock;
+            return false;
+        };
+        tracing::info!(
+            away_m = format!("{away:.2}"),
+            x = format!("{:.2}", friend.at[0]),
+            y = format!("{:.2}", friend.at[1]),
+            by_map = matches!(way, Way::Route(_)),
+            "somebody to greet — walking up to them"
+        );
+        self.enter(State::Approach);
+        self.take_way(way);
+        self.visit = Some(friend);
+        self.visit_aimed = friend.at;
+        self.visit_aim_at = self.clock;
+        self.say(Remark::Approach);
+        true
+    }
+
+    /// The way to somewhere to greet somebody at `friend` from. With [`Options::plan`], a route
+    /// to the floor the map has seen clear that is [`Options::greet_m`] from them or a little
+    /// more, with nothing the map knows between it and them, and the shortest walk from here:
+    /// round the end of a couch to the side its sitter's feet are on. Otherwise, and where the
+    /// map has no such floor (a person in the middle of a room often stands on floor it has not
+    /// seen), the straight line to a spot that far short of them, unless the map has a wall on
+    /// it or the duck was lately stopped on it.
+    fn visit_way(&mut self, friend: [f64; 2]) -> Option<Way> {
+        let [x, y, _] = self.here();
+        let away = (friend[0] - x).hypot(friend[1] - y).max(1e-6);
+        let stand = self.options.greet_m;
+        let spot = [
+            friend[0] + stand * (x - friend[0]) / away,
+            friend[1] + stand * (y - friend[1]) / away,
+        ];
+        let now = self.clock;
+        self.blocked.retain(|(_, at)| now - at <= BLOCKED_S);
+        let grid = self.grid.clone().filter(|g| g.has_floor());
+        if self.options.plan
+            && let Some(grid) = grid.as_ref()
+        {
+            let shut: Vec<[f64; 2]> = self
+                .blocked
+                .iter()
+                .filter(|(_, at)| now - at <= PLAN_SHUT_S)
+                .map(|(p, _)| *p)
+                .collect();
+            // In plain view of them: no wall of the map's on the line, up to the last of it,
+            // where they may be one themselves (somebody who stood there through a survey, or
+            // sits on the couch the map has).
+            let in_view = |p: [f64; 2]| {
+                let d = (friend[0] - p[0]).hypot(friend[1] - p[1]);
+                let steps = (d / (0.5 * grid.res())).ceil().max(1.0) as usize;
+                (0..=steps).all(|i| {
+                    let t = i as f64 / steps as f64;
+                    d * (1.0 - t) < VISIT_SELF_M
+                        || grid.at([p[0] + t * (friend[0] - p[0]), p[1] + t * (friend[1] - p[1])])
+                            != map::Cell::Wall
+                })
+            };
+            let route = Field::flood(grid, [x, y], &shut, PLAN_SHUT_M).and_then(|field| {
+                field
+                    .reached()
+                    .filter_map(|(k, p)| {
+                        let off = (p[0] - friend[0]).hypot(p[1] - friend[1]) - stand;
+                        (-0.1..=VISIT_SPOT_M)
+                            .contains(&off)
+                            .then(|| (field.walk_m(k) + 2.0 * off.abs(), k, p))
+                    })
+                    .filter(|(_, _, p)| in_view(*p))
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .and_then(|(_, k, _)| field.route(k))
+            });
+            if let Some(route) = route.filter(|route| route.length_m <= VISIT_ROUTE_MAX_M) {
+                return Some(Way::Route(route));
+            }
+        }
+        let steps = (away / 0.1).ceil().max(1.0) as usize;
+        let open = (1..=steps).all(|i| {
+            let t = i as f64 / steps as f64;
+            let p = [x + t * (spot[0] - x), y + t * (spot[1] - y)];
+            !grid.as_ref().is_some_and(|g| g.wall_near(p, MAP_WALL_M))
+                && !self
+                    .blocked
+                    .iter()
+                    .any(|(b, _)| (b[0] - p[0]).hypot(b[1] - p[1]) < BLOCKED_M)
+        });
+        open.then_some(Way::Straight(spot))
+    }
+
+    /// Walk `way`, from here.
+    fn take_way(&mut self, way: Way) {
+        match way {
+            Way::Route(route) => self.begin_route(route),
+            Way::Straight(spot) => {
+                let here = self.here();
+                self.goal = Some(spot);
+                self.route.clear();
+                self.planned = false;
+                self.turn_walked = None;
+                self.bout = Bout::starting(here, spot);
+                self.bout.progress_at = self.t_state;
+            }
+        }
+    }
+
+    /// A tick of walking up to somebody, before the walk itself: arrived, when they are within
+    /// the stand-off or what the sensor has ahead is where they are; and the way set afresh
+    /// when they have moved.
+    fn visit_step(&mut self, world: &World) {
+        let Some(friend) = self.visit else {
+            self.enter(State::LookAround);
+            return;
+        };
+        let here = self.here();
+        let (dx, dy) = (friend.at[0] - here[0], friend.at[1] - here[1]);
+        let away = dx.hypot(dy);
+        let towards = wrap_angle(dy.atan2(dx) - here[2]).abs() < VISIT_TOWARDS_RAD;
+        let react_m = self.options.react_m;
+        // What the sensor has ahead is them when it is about as far off as they are: the jamb of
+        // the door they stand beyond is not.
+        let them = world.obstacle.is_some_and(|o| {
+            o.age_s <= STALE_S
+                && o.ahead_m < react_m
+                && (o.ahead_m + crate::obstacle::BEAK_M - away).abs() <= VISIT_THEM_M
+        });
+        if away <= self.options.greet_m + VISIT_REACHED_M
+            || (them && towards && away <= VISIT_NEAR_M)
+        {
+            self.bout.reached = true;
+            self.enter(State::Greet);
+            return;
+        }
+        let moved = (friend.at[0] - self.visit_aimed[0]).hypot(friend.at[1] - self.visit_aimed[1]);
+        if moved > VISIT_MOVED_M && self.clock - self.visit_aim_at >= VISIT_REAIM_S {
+            self.visit_aim_at = self.clock;
+            if away > VISIT_MAX_M + 1.0 {
+                tracing::info!(
+                    away_m = format!("{away:.2}"),
+                    "they have gone too far to follow"
+                );
+                self.enter(State::LookAround);
+            } else if let Some(way) = self.visit_way(friend.at) {
+                self.take_way(way);
+                self.visit_aimed = friend.at;
+            }
+        }
+    }
+
+    /// A word that is said whenever its occasion comes, whatever was said before it: setting
+    /// off to somebody and greeting them are paced by the visits, not by the gap between remarks.
+    fn say(&mut self, what: Remark) {
+        if !self.options.speak {
+            return;
+        }
+        self.remark = Some(what);
+        self.remark_cool = REMARK_GAP_S / self.talk();
+        self.quiet_from_now();
     }
 
     /// Have a word to say about `what`, `chance` of the times, if the last remark was long enough
@@ -2747,8 +3258,15 @@ impl Brain {
     }
 
     fn enter(&mut self, next: State) {
-        if self.state == State::Wander {
+        if self.walking_to_goal() {
             self.bout.log(self.here());
+        }
+        // A visit over, however it ended: none for a while.
+        if matches!(self.state, State::Approach | State::Greet)
+            && !matches!(next, State::Approach | State::Greet)
+        {
+            self.visit = None;
+            self.visit_next = self.clock + VISIT_GAP_S;
         }
         // A robot that does not pose its body looks around instead.
         let next = if !self.options.body_pose
@@ -2876,6 +3394,26 @@ impl Brain {
             }
             State::Survey => self.rng.range(SURVEY_S.0, SURVEY_S.1),
             State::Brace => BRACE_S,
+            State::Approach => {
+                // No glances on the way: the head starts, and stays, on where the feet are going.
+                self.glancing = false;
+                self.head = [0.0, -0.05, 0.0, 0.0];
+                VISIT_MAX_S
+            }
+            State::Greet => {
+                self.greet_missed = self.visit.is_none_or(|friend| friend.age_s > VISIT_GONE_S);
+                if self.greet_missed {
+                    tracing::info!("nobody here after all");
+                    self.say(Remark::Missed);
+                    MISSED_S
+                } else {
+                    self.say(Remark::Greet);
+                    // And a happy quack, for a duck with no words: `main.rs` drops a quack
+                    // that would fall on a sentence.
+                    self.next_quack_in = self.next_quack_in.min(0.3);
+                    self.rng.range(GREET_S.0, GREET_S.1)
+                }
+            }
             State::BallPlay => {
                 self.ball_seen_at = None;
                 self.ball_kicks_from = None;
@@ -3048,6 +3586,7 @@ mod tests {
             laser: Laser::default(),
             ball: Ball::default(),
             map: MapFix::Off,
+            friend: None,
         }
     }
 
@@ -4190,6 +4729,11 @@ mod tests {
         phantoms_per_s: f64,
         phantom_until: f64,
         dice: Rng,
+        /// Who stands in the rooms, legs 0.12 m in radius: seen by the sensor and drawn into
+        /// the map like any other thing in the way.
+        people: Vec<[f64; 2]>,
+        /// Whom the brain is offered to greet, this tick.
+        friend: Option<Friend>,
     }
 
     impl Rooms {
@@ -4246,6 +4790,8 @@ mod tests {
                 phantoms_per_s: 0.0,
                 phantom_until: 0.0,
                 dice: Rng::new(seed ^ 0x9e37_79b9),
+                people: Vec::new(),
+                friend: None,
             };
             rooms.look();
             rooms
@@ -4265,7 +4811,7 @@ mod tests {
                     let Some((i, j)) = self.grid.index_of(p) else {
                         break;
                     };
-                    let wall = self.grid.cell(i, j) != map::Cell::Free;
+                    let wall = self.grid.cell(i, j) != map::Cell::Free || self.somebody(p);
                     let seen = if wall { b'#' } else { b'.' };
                     self.grown |= self.known[j * w + i] != seen;
                     self.known[j * w + i] = seen;
@@ -4286,7 +4832,15 @@ mod tests {
             self.known.iter().filter(|&&c| c == b'.').count() as f64 / floor as f64
         }
 
-        /// To the first wall along `heading` from a point `side` metres to the trunk's left.
+        /// Somebody's legs are at `p`.
+        fn somebody(&self, p: [f64; 2]) -> bool {
+            self.people
+                .iter()
+                .any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) < 0.12)
+        }
+
+        /// To the first wall, or legs, along `heading` from a point `side` metres to the
+        /// trunk's left.
         fn ray(&self, side: f64, heading: f64) -> f64 {
             let yaw = self.bench.pose[2];
             let x = self.bench.pose[0] - side * yaw.sin();
@@ -4294,7 +4848,8 @@ mod tests {
             let (s, c) = heading.sin_cos();
             let mut r = 0.0;
             while r < 4.0 {
-                if self.grid.at([x + r * c, y + r * s]) != map::Cell::Free {
+                let p = [x + r * c, y + r * s];
+                if self.grid.at(p) != map::Cell::Free || self.somebody(p) {
                     return r;
                 }
                 r += 0.02;
@@ -4356,9 +4911,11 @@ mod tests {
             }
             let before = self.bench.pose;
             let was = self.bench.brain.state();
+            let friend = self.friend;
             let out = self.bench.tick(|w| {
                 w.obstacle = obstacle;
                 w.map = MapFix::Known(map::IDENTITY);
+                w.friend = friend;
             });
             self.reached += usize::from(
                 was == State::Wander
@@ -4839,6 +5396,41 @@ mod tests {
         assert!(ahead > 20 && glanced == 0, "{ahead} {glanced}");
     }
 
+    /// A side glance is for a walk straight on over ground the sensor has seen. Due one, a duck
+    /// walking at its goal takes it; a duck turning towards a goal off to one side does not, and
+    /// nor does one with something inside the reaction distance.
+    #[test]
+    fn no_side_glance_while_the_walk_turns_or_something_is_near() {
+        let options = Options {
+            pace: 1.0,
+            start_kick_s: 0.0,
+            ..Options::default()
+        };
+        let glances = |goal: [f64; 2], ahead_m: f64| {
+            let mut bench = in_an_open_room(11, options);
+            bench.brain.max_speed = 0.5;
+            bench.brain.max_turn = 1.0;
+            bench.brain.enter(State::Wander);
+            bench.brain.route.clear();
+            bench.brain.goal = Some(goal);
+            bench.brain.bout = Bout::starting(bench.pose, goal);
+            bench.brain.glancing = false;
+            bench.brain.glance_in = 0.0;
+            bench.tick(|w| {
+                w.map = MapFix::Known(map::IDENTITY);
+                w.obstacle = Some(Obstacle {
+                    ahead_m,
+                    away: 1.0,
+                    age_s: 0.0,
+                });
+            });
+            bench.brain.glancing
+        };
+        assert!(glances([3.5, 2.0], f64::INFINITY));
+        assert!(!glances([3.4, 2.6], f64::INFINITY), "glanced in a turn");
+        assert!(!glances([3.5, 2.0], 0.25), "glanced with something near");
+    }
+
     /// Where the floor ended is kept off for good: a wall that stopped the duck is forgotten in
     /// minutes, a drop is not, and it stays shut when the other stops are forgiven.
     #[test]
@@ -4908,6 +5500,54 @@ mod tests {
             "marked the floor beside the edge it stood at"
         );
         assert_eq!(again(true), 2, "walked into an edge and did not mark it");
+    }
+
+    /// A place marked as where the floor ends is not left to the sensor to find again. Walking
+    /// at pace on ground the sensor reads as clear, with a mark ahead and to the left, the duck
+    /// slows and bears right; with one just ahead it stops and turns from it, and marks nothing
+    /// more; and a mark behind it is nothing to it.
+    #[test]
+    fn a_marked_drop_slows_and_stops_a_walk_the_sensor_reads_as_clear() {
+        let options = Options {
+            pace: 1.0,
+            start_kick_s: 0.0,
+            ..Options::default()
+        };
+        let walk = |mark: Option<[f64; 2]>| {
+            let mut bench = in_an_open_room(11, options);
+            bench.brain.max_speed = 0.5;
+            bench.brain.max_turn = 1.0;
+            let [x, y, _] = bench.pose;
+            if let Some(m) = mark {
+                bench
+                    .brain
+                    .blocked
+                    .push(([x + m[0], y + m[1]], f64::INFINITY));
+            }
+            bench.brain.enter(State::Wander);
+            bench.brain.route.clear();
+            bench.brain.goal = Some([3.5, 2.0]);
+            bench.brain.bout = Bout::starting(bench.pose, [3.5, 2.0]);
+            let out = bench.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+            (out.cmd, bench.brain.state, bench.brain.blocked.len())
+        };
+        let (free, ..) = walk(None);
+        assert!(free[0] > 0.45, "not at pace on clear ground: {free:?}");
+        // 0.52 m past the beak and 0.2 m to the left of the way.
+        let (warned, state, _) = walk(Some([0.7, 0.2]));
+        assert_eq!(state, State::Wander);
+        assert!((warned[0] - DROP_CAUTION_VX).abs() < 1e-9, "{warned:?}");
+        assert!((warned[2] + DROP_STEER).abs() < 1e-9, "{warned:?}");
+        // 0.22 m past the beak, a little to the left.
+        let (stopped, state, marks) = walk(Some([0.4, 0.1]));
+        assert_eq!(state, State::TurnInPlace);
+        assert!(stopped[0] <= 0.0 && stopped[2] < 0.0, "{stopped:?}");
+        assert_eq!(marks, 1, "the mark was marked again");
+        let (behind, ..) = walk(Some([-0.3, 0.0]));
+        assert_eq!(behind, free);
+        // Too far to the side of the way to warn of.
+        let (beside, ..) = walk(Some([0.7, 0.5]));
+        assert_eq!(beside, free);
     }
 
     /// A pace asked for is a floor under the speed of a walk: a tired duck that would amble at
@@ -5017,6 +5657,8 @@ mod tests {
             speak: false,
             talk: 1.0,
             muse_s: 0.0,
+            greet: false,
+            greet_m: 0.5,
         };
         // Dukki's pad speeds, which its brain walks at: faster and slower-turning than the tests'.
         let speeds = (0.5, 1.0);
@@ -5291,5 +5933,504 @@ mod tests {
         assert!(!bench.brain.lost_mode());
         assert!(surveys >= 1, "surveyed to settle it");
         assert!(walked, "and got on with its life");
+    }
+
+    /// A duck that greets, as Dukki is set up to walk: routes over the map, speaking.
+    fn greeter() -> Options {
+        Options {
+            greet: true,
+            speak: true,
+            plan: true,
+            clear_turns: true,
+            survey_stops: true,
+            ..Options::default()
+        }
+    }
+
+    fn person(at: [f64; 2]) -> Option<Friend> {
+        Some(Friend {
+            at,
+            age_s: 0.0,
+            tall: true,
+        })
+    }
+
+    /// Somebody the camera finds is walked up to and greeted: a word on setting off, a walk
+    /// that ends about the stand-off short of them, and there a word of greeting, standing
+    /// still, facing them and looking up. Then they are left alone for a while.
+    #[test]
+    fn somebody_seen_is_walked_up_to_and_greeted() {
+        let at = [3.4, 2.9];
+        let mut bench = in_an_open_room(21, greeter());
+        let seen = move |w: &mut World| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.friend = person(at);
+        };
+        let first = bench.tick(seen);
+        assert_eq!(bench.brain.state(), State::Approach);
+        assert_eq!(first.remark, Some(Remark::Approach));
+        let mut ticks = 0;
+        let mut said = Vec::new();
+        while bench.brain.state() == State::Approach {
+            let out = bench.tick(seen);
+            said.extend(out.remark);
+            assert!(out.head[2].abs() <= 0.5, "no side glances on the way over");
+            ticks += 1;
+            assert!(ticks < 50 * 30, "never arrived");
+        }
+        assert_eq!(bench.brain.state(), State::Greet);
+        assert_eq!(said, [Remark::Greet], "one word, on arriving");
+        let away = (at[0] - bench.pose[0]).hypot(at[1] - bench.pose[1]);
+        eprintln!(
+            "walked up in {:.1} s, stopped {away:.2} m from them",
+            f64::from(ticks) * 0.02
+        );
+        assert!(
+            (0.35..=0.7).contains(&away),
+            "stopped {away:.2} m from them"
+        );
+        let mut up = false;
+        while bench.brain.state() == State::Greet {
+            let out = bench.tick(seen);
+            assert_eq!(out.cmd[0], 0.0, "a greeting stands where it is");
+            up |= out.head[1] > 0.3;
+        }
+        let facing =
+            wrap_angle((at[1] - bench.pose[1]).atan2(at[0] - bench.pose[0]) - bench.pose[2]);
+        assert!(
+            facing.abs() < 0.9,
+            "facing them, give or take the head: {facing:.2}"
+        );
+        assert!(up, "looked up at them");
+        // Still there, still seen: not greeted again at once.
+        for _ in 0..(50.0 * (VISIT_GAP_S - 2.0)) as usize {
+            let out = bench.tick(seen);
+            assert!(
+                !matches!(bench.brain.state(), State::Approach | State::Greet),
+                "greeted them again straight away"
+            );
+            assert!(!matches!(
+                out.remark,
+                Some(Remark::Approach | Remark::Greet | Remark::Missed)
+            ));
+        }
+    }
+
+    /// Something the sensor has ahead, near where they are and towards them, is them: the duck
+    /// greets from there, and does not mark the place as shut or turn away from it.
+    #[test]
+    fn what_is_in_the_way_where_they_are_is_them() {
+        let at = [3.6, 2.0];
+        let mut bench = in_an_open_room(22, greeter());
+        let mut ticks = 0;
+        loop {
+            let pose = bench.pose;
+            bench.tick(move |w| {
+                w.map = MapFix::Known(map::IDENTITY);
+                w.friend = person(at);
+                // They stand 0.3 m nearer than the camera put them, as the sensor sees it
+                // from the beak.
+                let ahead = (at[0] - pose[0]) - 0.3 - crate::obstacle::BEAK_M;
+                w.obstacle = Some(Obstacle {
+                    ahead_m: ahead,
+                    away: 1.0,
+                    age_s: 0.0,
+                });
+            });
+            if bench.brain.state() != State::Approach {
+                break;
+            }
+            ticks += 1;
+            assert!(ticks < 50 * 30, "never arrived");
+        }
+        assert_eq!(bench.brain.state(), State::Greet);
+        assert!(bench.brain.blocked.is_empty(), "a friend is not a wall");
+        let away = at[0] - bench.pose[0];
+        eprintln!("something in the way: greeting from {away:.2} m");
+        assert!(
+            (0.8..=VISIT_NEAR_M).contains(&away),
+            "stopped {away:.2} m off"
+        );
+    }
+
+    /// Somebody not seen again on the way over, and gone by the time the duck gets there: it
+    /// says so, and looks to both sides for them.
+    #[test]
+    fn nobody_there_on_arriving_is_looked_for() {
+        let at = [0.6, 2.0];
+        let mut bench = in_an_open_room(23, greeter());
+        bench.pose = [3.4, 2.0, 0.0];
+        bench.tick(move |w| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.friend = person(at);
+        });
+        assert_eq!(bench.brain.state(), State::Approach);
+        let fix = |w: &mut World| w.map = MapFix::Known(map::IDENTITY);
+        let mut said = Vec::new();
+        let mut ticks = 0;
+        while bench.brain.state() == State::Approach {
+            said.extend(bench.tick(fix).remark);
+            ticks += 1;
+            assert!(ticks < 50 * 30, "never arrived");
+        }
+        assert!(
+            f64::from(ticks) * 0.02 > VISIT_GONE_S,
+            "a long enough walk for the test"
+        );
+        assert_eq!(bench.brain.state(), State::Greet);
+        assert_eq!(said, [Remark::Missed]);
+        let (mut left, mut right) = (false, false);
+        while bench.brain.state() == State::Greet {
+            let out = bench.tick(fix);
+            left |= out.head[2] > 0.5;
+            right |= out.head[2] < -0.5;
+        }
+        assert!(left && right, "looked both ways for them");
+    }
+
+    /// Somebody who comes up to the duck is greeted where it stands, with no word about going
+    /// over.
+    #[test]
+    fn somebody_who_comes_up_to_the_duck_is_greeted_where_it_stands() {
+        let mut bench = in_an_open_room(24, greeter());
+        let out = bench.tick(|w| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.friend = person([2.0, 2.7]);
+        });
+        assert_eq!(bench.brain.state(), State::Greet);
+        assert_eq!(out.remark, Some(Remark::Greet));
+        let start = bench.pose;
+        while bench.brain.state() == State::Greet {
+            bench.tick(|w| {
+                w.map = MapFix::Known(map::IDENTITY);
+                w.friend = person([2.0, 2.7]);
+            });
+        }
+        assert!(
+            (bench.pose[0] - start[0]).hypot(bench.pose[1] - start[1]) < 0.05,
+            "it stayed where it was"
+        );
+        // They are to its left: it turned to face them.
+        assert!(wrap_angle(std::f64::consts::FRAC_PI_2 - bench.pose[2]).abs() < 0.9);
+    }
+
+    /// With a wall the map knows between the duck and somebody, the way over goes round its end
+    /// to floor they are in plain view of, and never through it.
+    #[test]
+    fn a_wall_between_is_walked_round() {
+        // A wall across x = 3.0 m from the bottom of the room up to y = 2.5 m.
+        let rows: Vec<String> = (0..40)
+            .map(|j| {
+                (0..40)
+                    .map(|i| {
+                        let edge = i == 0 || j == 0 || i == 39 || j == 39;
+                        if edge || (i == 30 && j < 25) {
+                            '#'
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let grid = std::sync::Arc::new(map::tests::grid(&rows, 0.1));
+        let at = [3.55, 1.5];
+        let mut bench = in_an_open_room(25, greeter());
+        bench.brain.set_grid(std::sync::Arc::clone(&grid));
+        bench.pose = [2.0, 1.5, 0.0];
+        let seen = move |w: &mut World| {
+            w.map = MapFix::Known(map::IDENTITY);
+            w.friend = person(at);
+        };
+        bench.tick(seen);
+        assert_eq!(bench.brain.state(), State::Approach);
+        assert!(bench.brain.planned, "the way is the map's");
+        let mut ticks = 0;
+        while bench.brain.state() == State::Approach {
+            bench.tick(seen);
+            assert_ne!(
+                grid.at([bench.pose[0], bench.pose[1]]),
+                map::Cell::Wall,
+                "walked through the wall"
+            );
+            ticks += 1;
+            assert!(ticks < 50 * 40, "never arrived");
+        }
+        assert_eq!(bench.brain.state(), State::Greet);
+        eprintln!(
+            "round the wall in {:.1} s, to {:.2}, {:.2}",
+            f64::from(ticks) * 0.02,
+            bench.pose[0],
+            bench.pose[1]
+        );
+        assert!(
+            bench.pose[0] > 3.1,
+            "on their side of the wall: {:?}",
+            bench.pose
+        );
+        let away = (at[0] - bench.pose[0]).hypot(at[1] - bench.pose[1]);
+        assert!((0.3..=1.2).contains(&away), "stopped {away:.2} m from them");
+    }
+
+    /// Behind a wall with no way round, nobody is walked up to, and the duck gets on with its
+    /// life.
+    #[test]
+    fn with_no_way_to_them_nobody_is_walked_up_to() {
+        // The wall right across the room.
+        let rows: Vec<String> = (0..40)
+            .map(|j| {
+                (0..40)
+                    .map(|i| {
+                        let edge = i == 0 || j == 0 || i == 39 || j == 39;
+                        if edge || i == 30 { '#' } else { '.' }
+                    })
+                    .collect()
+            })
+            .collect();
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let mut bench = in_an_open_room(26, greeter());
+        bench
+            .brain
+            .set_grid(std::sync::Arc::new(map::tests::grid(&rows, 0.1)));
+        let mut walked = false;
+        for _ in 0..50 * 60 {
+            let out = bench.tick(|w| {
+                w.map = MapFix::Known(map::IDENTITY);
+                w.friend = person([3.55, 2.0]);
+            });
+            assert!(!matches!(
+                bench.brain.state(),
+                State::Approach | State::Greet
+            ));
+            assert!(!matches!(
+                out.remark,
+                Some(Remark::Approach | Remark::Greet)
+            ));
+            walked |= bench.brain.state() == State::Wander;
+        }
+        assert!(walked);
+    }
+
+    /// A duck that greets nobody is the duck as shipped whoever is about, and one that does is
+    /// that same duck until somebody is.
+    #[test]
+    fn with_nobody_about_a_duck_that_greets_is_the_same_duck() {
+        let plain = Options {
+            greet: false,
+            ..greeter()
+        };
+        let mut shipped = in_an_open_room(27, plain);
+        let mut ignoring = in_an_open_room(27, plain);
+        let mut alone = in_an_open_room(27, greeter());
+        for tick in 0..(5 * 60 * 50) {
+            let a = shipped.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+            let b = ignoring.tick(|w| {
+                w.map = MapFix::Known(map::IDENTITY);
+                w.friend = person([3.0, 3.0]);
+            });
+            let c = alone.tick(|w| w.map = MapFix::Known(map::IDENTITY));
+            assert_eq!(
+                a, b,
+                "somebody about changed a duck that greets nobody, tick {tick}"
+            );
+            assert_eq!(
+                a, c,
+                "greeting changed a duck with nobody about, tick {tick}"
+            );
+        }
+    }
+
+    /// Lost in the map, where somebody is in it means nothing: nobody is walked up to.
+    #[test]
+    fn a_lost_duck_greets_nobody() {
+        let mut bench = in_an_open_room(28, greeter());
+        for _ in 0..50 * 20 {
+            bench.tick(|w| {
+                w.map = MapFix::Lost;
+                w.friend = person([3.2, 2.4]);
+            });
+            assert!(!matches!(
+                bench.brain.state(),
+                State::Approach | State::Greet
+            ));
+        }
+    }
+
+    /// Ten minutes in the corridor and its rooms as Dukki walks them, with a person standing in
+    /// one room and a cat sitting in another. The camera is a stand-in for the detector and the
+    /// memory behind it: four looks a second, seven in ten of them finding whoever is within
+    /// 3.5 m, in plain view and within 35° of where the head points, placed a hand's width or
+    /// two out, taken as there from the second look, and each kind left alone for three minutes
+    /// after a visit, as `main.rs` has it. The duck goes over and greets them, from where they
+    /// can be seen and without walking into them, and still gets round the rooms.
+    #[test]
+    fn in_the_rooms_whoever_is_about_is_greeted() {
+        struct Seen {
+            at: [f64; 2],
+            looks: u32,
+            last: f64,
+        }
+        let people = [[3.2, 3.7], [0.8, 2.2]];
+        let options = Options {
+            body_pose: false,
+            ball: false,
+            laser: false,
+            nap: false,
+            react_m: 0.35,
+            stop_m: 0.10,
+            start_kick_s: 0.0,
+            keen: 0.6,
+            pace: 0.9,
+            walk_turns: true,
+            lost_turn_rad: 1.2,
+            ..greeter()
+        };
+        let run = |seed: u64, greet: bool| {
+            let mut rooms = Rooms::new(seed, Options { greet, ..options }, (0.5, 1.0));
+            rooms.people = people.to_vec();
+            let mut dice = Rng::new(seed ^ 0xcafe);
+            let mut memory: [Option<Seen>; 2] = [None, None];
+            let mut visited = [f64::NEG_INFINITY; 2];
+            let mut visiting: Option<usize> = None;
+            let mut offered: Option<usize> = None;
+            let (mut greeted, mut missed) = ([0usize; 2], 0usize);
+            let mut nearest = f64::INFINITY;
+            for tick in 0..(10 * 60 * 50) {
+                let [x, y, yaw] = rooms.bench.pose;
+                if tick % 12 == 0 {
+                    // A look.
+                    for (who, place) in people.iter().enumerate() {
+                        let (dx, dy) = (place[0] - x, place[1] - y);
+                        let range = dx.hypot(dy);
+                        let off = wrap_angle(dy.atan2(dx) - yaw - rooms.head_yaw);
+                        let in_view = (0..40).all(|k| {
+                            let t = f64::from(k) / 40.0;
+                            rooms.grid.at([x + t * dx, y + t * dy]) == map::Cell::Free
+                        });
+                        if range > 3.5 || off.abs() > 0.6 || !in_view || !dice.chance(0.7) {
+                            continue;
+                        }
+                        let out = 0.1 + 0.1 * range;
+                        let found = [place[0] + dice.sym(out), place[1] + dice.sym(out)];
+                        memory[who] = Some(match memory[who].take() {
+                            Some(seen) => Seen {
+                                at: [0.5 * (seen.at[0] + found[0]), 0.5 * (seen.at[1] + found[1])],
+                                looks: seen.looks + 1,
+                                last: rooms.t,
+                            },
+                            None => Seen {
+                                at: found,
+                                looks: 1,
+                                last: rooms.t,
+                            },
+                        });
+                    }
+                }
+                if !matches!(rooms.bench.brain.state(), State::Approach | State::Greet) {
+                    visiting = None;
+                }
+                let known = |who: usize| memory[who].as_ref().filter(|seen| seen.looks >= 2);
+                let whom = match visiting {
+                    Some(who) => Some(who),
+                    None => {
+                        offered = (0..2)
+                            .filter(|&who| rooms.t - visited[who] >= 180.0)
+                            .filter(|&who| {
+                                known(who).is_some_and(|seen| rooms.t - seen.last <= 10.0)
+                            })
+                            .min_by(|&a, &b| {
+                                let d = |who: usize| {
+                                    let at = known(who).unwrap().at;
+                                    (at[0] - x).hypot(at[1] - y)
+                                };
+                                d(a).total_cmp(&d(b))
+                            });
+                        offered
+                    }
+                };
+                rooms.friend = whom.and_then(known).map(|seen| Friend {
+                    at: seen.at,
+                    age_s: rooms.t - seen.last,
+                    tall: whom == Some(0),
+                });
+                let was = rooms.bench.brain.state();
+                rooms.tick();
+                let now = rooms.bench.brain.state();
+                if visiting.is_none() && matches!(now, State::Approach | State::Greet) {
+                    visiting = offered.take();
+                    if let Some(who) = visiting {
+                        visited[who] = rooms.t;
+                    }
+                }
+                let [x, y, _] = rooms.bench.pose;
+                if matches!(was, State::Approach | State::Greet) {
+                    for place in &people {
+                        nearest = nearest.min((place[0] - x).hypot(place[1] - y));
+                    }
+                }
+                if now == State::Greet && was != State::Greet {
+                    if rooms.bench.brain.greet_missed {
+                        missed += 1;
+                        continue;
+                    }
+                    let who = visiting.expect("a greeting with nobody to greet");
+                    let place = people[who];
+                    let away = (place[0] - x).hypot(place[1] - y);
+                    let in_view = (0..40).all(|k| {
+                        let t = f64::from(k) / 40.0;
+                        rooms
+                            .grid
+                            .at([x + t * (place[0] - x), y + t * (place[1] - y)])
+                            == map::Cell::Free
+                    });
+                    eprintln!(
+                        "  {:5.1} s: greeting {} from {away:.2} m",
+                        rooms.t,
+                        ["the person", "the cat"][who]
+                    );
+                    assert!(in_view, "greeted somebody through a wall");
+                    assert!(away < 1.3, "greeted from {away:.2} m off");
+                    greeted[who] += 1;
+                }
+            }
+            eprintln!(
+                "seed {seed}, greet {greet}: greeted the person {} times and the cat {}, {missed} found gone; never nearer than {nearest:.2} m on a visit; walked {:.1} m, spaces {:?}, {:.0} % of the floor mapped",
+                greeted[0],
+                greeted[1],
+                rooms.walked,
+                rooms.been,
+                100.0 * rooms.mapped()
+            );
+            assert_eq!(rooms.into_wall, 0, "walked on with its beak at something");
+            (greeted, missed, nearest, rooms)
+        };
+        for seed in [0xd0c, 7919, 104_729] {
+            let (greeted, missed, nearest, with) = run(seed, true);
+            let (_, _, _, without) = run(seed, false);
+            assert!(
+                greeted[0] >= 1 && greeted[1] >= 1,
+                "seed {seed}: somebody was never greeted: {greeted:?}"
+            );
+            assert!(
+                greeted[0] + greeted[1] <= 10,
+                "seed {seed}: pestered them: {greeted:?}"
+            );
+            assert!(
+                missed <= greeted[0] + greeted[1],
+                "seed {seed}: mostly found nobody"
+            );
+            // Legs 0.12 m in radius and a beak 0.18 m ahead of the middle of the body.
+            assert!(
+                nearest > 0.30,
+                "seed {seed}: walked into somebody ({nearest:.2} m)"
+            );
+            assert!(
+                with.mapped() > without.mapped() - 0.2,
+                "seed {seed}: greeting kept it from the rooms: {:.0} % mapped against {:.0} %",
+                100.0 * with.mapped(),
+                100.0 * without.mapped()
+            );
+        }
     }
 }

@@ -17,6 +17,8 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use duck_ipc_proto as proto;
+
 /// How often a `mediad` that is not answering is looked for.
 const RETRY: Duration = Duration::from_secs(5);
 /// Two looks further apart than this are not two looks running, and a look older than this is
@@ -123,6 +125,22 @@ impl Noticer {
         self.spoke = Some(now);
     }
 
+    /// `label` has just been spoken of by somebody else (the brain greeted it): it is not due
+    /// a word of its own for a while.
+    pub fn mentioned(&mut self, label: &str, now: Instant) {
+        let score = self.options.min_score;
+        self.known
+            .entry(label.to_owned())
+            .or_insert(Known {
+                look: 0,
+                streak: 0,
+                score,
+                said: None,
+            })
+            .said = Some(now);
+        self.spoke = Some(now);
+    }
+
     /// The thing to have a word about now, if there is one. Asking is taking: it is marked as
     /// spoken of.
     pub fn notice(&mut self, now: Instant) -> Option<String> {
@@ -166,7 +184,14 @@ pub struct Sight {
     noticer: Noticer,
     /// The detectors `mediad` said it could not run, told once.
     missing_told: bool,
+    /// The looks not yet handed to [`crate::things`], oldest first: when each was heard, and
+    /// what it found with a score that counts.
+    looks: Vec<(Instant, Vec<crate::things::Sighting>)>,
 }
+
+/// Looks kept for whoever places them; they are taken every tick, so this is never reached
+/// while anybody is taking.
+const LOOKS_KEPT: usize = 8;
 
 impl Sight {
     pub fn new(socket: PathBuf, options: Options) -> Self {
@@ -177,6 +202,7 @@ impl Sight {
             partial: Vec::new(),
             noticer: Noticer::new(options),
             missing_told: false,
+            looks: Vec::new(),
         }
     }
 
@@ -270,9 +296,37 @@ impl Sight {
             .iter()
             .filter_map(|o| Some((o.get("label")?.as_str()?, o.get("score")?.as_f64()? as f32)));
         self.noticer.looked(found, now);
+        // The same look with where each thing is in the picture, for a duck that remembers.
+        let min_score = self.noticer.options.min_score;
+        let placed = serde_json::from_value::<proto::ObjectsSeen>(params.clone())
+            .map(|seen| seen.objects)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|o| o.score >= min_score)
+            .map(|o| crate::things::Sighting {
+                label: o.label,
+                score: o.score,
+                ray: o.ray,
+                foot_ray: o.foot_ray,
+                clipped: o.clipped,
+            })
+            .collect();
+        if self.looks.len() == LOOKS_KEPT {
+            self.looks.remove(0);
+        }
+        self.looks.push((now, placed));
+    }
+
+    /// The looks heard since this was last called, oldest first.
+    pub fn take_looks(&mut self) -> Vec<(Instant, Vec<crate::things::Sighting>)> {
+        std::mem::take(&mut self.looks)
     }
 
     /// Something else was said just now.
+    pub fn mentioned(&mut self, label: &str, now: Instant) {
+        self.noticer.mentioned(label, now);
+    }
+
     pub fn spoke(&mut self, now: Instant) {
         self.noticer.spoke(now);
     }
@@ -311,6 +365,24 @@ mod tests {
             }
         }
         assert_eq!(said, [45.5, 90.5]);
+    }
+
+    /// Somebody the brain has just greeted is not also remarked on as something seen: not at
+    /// once, and not until the same thing may be spoken of again.
+    #[test]
+    fn whoever_was_just_greeted_is_not_also_remarked_on() {
+        let mut n = Noticer::new(Options::default());
+        let t0 = Instant::now();
+        n.mentioned("person", t0);
+        let mut said = Vec::new();
+        for i in 0..120 {
+            let t = secs(t0, f64::from(i) * 0.5);
+            n.looked([("person", 0.8)], t);
+            if n.notice(t).is_some() {
+                said.push(f64::from(i) * 0.5);
+            }
+        }
+        assert_eq!(said, [45.0]);
     }
 
     #[test]
@@ -445,5 +517,41 @@ mod tests {
         let t0 = Instant::now();
         sight.poll(t0);
         assert_eq!(sight.notice(t0), None);
+    }
+
+    #[test]
+    fn each_look_is_kept_with_where_its_things_are_in_the_picture() {
+        let mut sight = Sight::new(PathBuf::from("/nonexistent"), Options::default());
+        let t0 = Instant::now();
+        let look = serde_json::json!({
+            "jsonrpc": "2.0", "method": "media.detected",
+            "params": {
+                "objects": [
+                    { "label": "dog", "score": 0.8, "box_px": [100.0, 200.0, 300.0, 500.0],
+                      "ray": [-0.2, 0.1], "foot_ray": [-0.2, 0.3] },
+                    { "label": "person", "score": 0.9, "box_px": [600.0, 0.0, 900.0, 720.0],
+                      "ray": [0.3, 0.0], "foot_ray": [0.3, 0.33], "clipped": true },
+                    // Below the score that counts: not kept.
+                    { "label": "cup", "score": 0.3, "box_px": [0.0, 0.0, 10.0, 10.0],
+                      "ray": [0.0, 0.0], "foot_ray": [0.0, 0.0] },
+                ],
+                "frame": [1280, 720], "hz": 2.0, "took_ms": 10.0,
+            },
+        });
+        sight.heard(&look, t0);
+        let looks = sight.take_looks();
+        assert_eq!(looks.len(), 1);
+        let (at, found) = &looks[0];
+        assert_eq!(*at, t0);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].label, "dog");
+        assert_eq!(found[0].foot_ray, [-0.2, 0.3]);
+        assert!(!found[0].clipped && found[1].clipped);
+        // Taken once; and never more than a few kept for a taker that does not come.
+        assert!(sight.take_looks().is_empty());
+        for _ in 0..20 {
+            sight.heard(&look, t0);
+        }
+        assert_eq!(sight.take_looks().len(), LOOKS_KEPT);
     }
 }
