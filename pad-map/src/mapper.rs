@@ -134,6 +134,9 @@ pub struct Config {
     /// `[autonomous]`: how long an untouched pad drives before it lets go — see [`crate::engage`].
     /// Whether it keeps quiet at all is `robot.mode`'s `autonomous`, not this file's `enabled`.
     pub autonomy: robotd_params::AutonomousParams,
+    /// `--home-autonomy`: a tap of Home switches the duck on its own on and off, in place of the
+    /// flashlight. For a robot with no flashlight that is driven away from any other switch.
+    pub home_autonomy: bool,
     pub roller: bool,
 }
 
@@ -188,6 +191,10 @@ pub struct Mapper {
     /// Buttons whose press was spent taking autonomous soccer back, until they are released: their
     /// tap (Start's policy toggle, Home's flashlight) and X's held resend must not follow.
     spent: Buttons,
+    /// Whether the duck on its own is switched on, as this pad last knew it — from the robot's
+    /// `robot.mode` answer ([`Mapper::set_autonomous`]) and from this pad's own switch the moment
+    /// it sends it. What a tap of Home asks for with `home_autonomy` is the other one.
+    autonomous: bool,
     /// The head pose last sent and when, for `[pad_head] max_speed`. Centred whenever no head
     /// pose is going out, because leaving a head mode re-centres the head.
     head: HeadSlew,
@@ -221,8 +228,14 @@ impl Mapper {
             up: false,
             soccer: proto::SoccerParams::default(),
             spent: Buttons::NONE,
+            autonomous: false,
             head: HeadSlew::default(),
         }
+    }
+
+    /// Whether the robot says the duck on its own is switched on, from its `robot.mode` answer.
+    pub fn set_autonomous(&mut self, on: bool) {
+        self.autonomous = on;
     }
 
     /// What the robot says soccer mode is, from its `robot.mode` answer — `None` for off, which is
@@ -252,6 +265,23 @@ impl Mapper {
         self.start.reset();
         self.select.reset();
         self.home.reset();
+        self.imu_reference = None;
+        self.head = HeadSlew::default();
+    }
+
+    /// The pad is still here and has gone quiet for the duck on its own (`crate::engage`): no
+    /// frame reaches [`Mapper::tick`] until somebody touches it again.
+    ///
+    /// Not [`Mapper::pad_gone`]. That marks each hold spent until a frame shows its button up,
+    /// and here no such frame comes: the first one after the quiet is the touch itself, so a tap
+    /// of Home or Start made to a quiet pad would do nothing. Holds are forgotten instead. A
+    /// button down across the quiet starts its hold afresh at that first frame, and the pad only
+    /// goes quiet untouched or on a tap's release.
+    pub fn let_go(&mut self) {
+        self.spent = Buttons::NONE;
+        self.start = HoldButton::default();
+        self.select = HoldButton::default();
+        self.home = HoldButton::default();
         self.imu_reference = None;
         self.head = HeadSlew::default();
     }
@@ -439,12 +469,38 @@ impl Mapper {
             &[FLASHLIGHT_TAP],
         ) && !self.spent.contains(Buttons::HOME)
         {
-            out.push(Out::Request(proto::Call::RobotFlashlight(
-                proto::FlashlightParams {
-                    toggle: true,
-                    ..Default::default()
-                },
-            )));
+            if cfg.home_autonomy {
+                // The duck on its own, on and off, for a robot started with nothing but its pad.
+                // A tap for the flashlight's reason: the hold that powers a pad off must not send
+                // the robot wandering as the pad leaves. Heard, because nothing shows on a robot
+                // that is already standing: the greeting for on, the coo for off.
+                let on = !self.autonomous;
+                self.autonomous = on;
+                tracing::warn!(
+                    on,
+                    "Home — the duck on its own switched {}",
+                    if on {
+                        "on: the pad keeps quiet until touched"
+                    } else {
+                        "off: the pad drives"
+                    }
+                );
+                out.push(Out::Request(proto::Call::RobotAutonomous(
+                    proto::AutonomyParams { active: on },
+                )));
+                out.push(Out::Notify(crate::loss::sound(if on {
+                    proto::SoundTag::Greet
+                } else {
+                    proto::SoundTag::Coo
+                })));
+            } else {
+                out.push(Out::Request(proto::Call::RobotFlashlight(
+                    proto::FlashlightParams {
+                        toggle: true,
+                        ..Default::default()
+                    },
+                )));
+            }
         }
 
         // X held: keep a chaining skill going. The robot starts another when a request lands
@@ -995,6 +1051,114 @@ mod tests {
         m.pad_gone();
         m.tick(&up, &cfg, at(10_100), &mut out, &mut frame);
         assert_eq!(flashlight(&out), 0, "a dropped press is spent");
+    }
+
+    /// With `home_autonomy`, a tap of Home switches the duck on its own instead of the flashlight:
+    /// on, then off, each heard; what the robot says wins over what this pad last asked for; and a
+    /// tap made to a pad that had gone quiet is still a tap, where a pad that went away spends it.
+    #[test]
+    fn home_switches_the_duck_on_its_own_when_asked_to() {
+        let (mut m, mut cfg) = (Mapper::new(), cfg());
+        cfg.home_autonomy = true;
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+        let (mut out, mut frame) = (Vec::new(), Vec::new());
+        let asks = |out: &[Out]| -> Vec<bool> {
+            out.iter()
+                .filter_map(|o| match o {
+                    Out::Request(proto::Call::RobotAutonomous(p)) => Some(p.active),
+                    _ => None,
+                })
+                .collect()
+        };
+        let sounds = |out: &[Out]| -> Vec<proto::SoundTag> {
+            out.iter()
+                .filter_map(|o| match o {
+                    Out::Notify(proto::Call::RobotSound(p)) => Some(p.tag),
+                    _ => None,
+                })
+                .collect()
+        };
+        let down = press(Buttons::HOME);
+        let still = PadFrame {
+            held: Buttons::HOME,
+            ..Default::default()
+        };
+        let up = release(Buttons::HOME);
+
+        m.tick(&down, &cfg, at(0), &mut out, &mut frame);
+        assert!(asks(&out).is_empty(), "the press waits for the release");
+        m.tick(&up, &cfg, at(150), &mut out, &mut frame);
+        assert_eq!(asks(&out), [true]);
+        assert_eq!(sounds(&out), [proto::SoundTag::Greet]);
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Out::Request(proto::Call::RobotFlashlight(_)))),
+            "not the flashlight as well"
+        );
+
+        // The pad goes quiet; the next thing it sees is the tap that takes the robot back.
+        m.let_go();
+        m.tick(&down, &cfg, at(60_000), &mut out, &mut frame);
+        m.tick(&up, &cfg, at(60_150), &mut out, &mut frame);
+        assert_eq!(asks(&out), [false], "a tap made to a quiet pad counts");
+        assert_eq!(sounds(&out), [proto::SoundTag::Coo]);
+
+        // Switched on from somewhere else: the tap switches it off, not on again.
+        m.set_autonomous(true);
+        m.tick(&down, &cfg, at(70_000), &mut out, &mut frame);
+        m.tick(&up, &cfg, at(70_150), &mut out, &mut frame);
+        assert_eq!(asks(&out), [false]);
+
+        // The pad's power-off hold switches nothing, and neither does a press the pad dropped.
+        m.tick(&down, &cfg, at(80_000), &mut out, &mut frame);
+        m.tick(&still, &cfg, at(83_000), &mut out, &mut frame);
+        m.tick(&up, &cfg, at(83_020), &mut out, &mut frame);
+        assert!(asks(&out).is_empty(), "a hold's release is silent");
+        m.tick(&down, &cfg, at(90_000), &mut out, &mut frame);
+        m.pad_gone();
+        m.tick(&up, &cfg, at(90_100), &mut out, &mut frame);
+        assert!(asks(&out).is_empty(), "a dropped press is spent");
+    }
+
+    /// A pad that went quiet for the duck on its own forgets its holds rather than spending them:
+    /// Start tapped as the first touch stands the robot up, where after [`Mapper::pad_gone`] the
+    /// same tap is the tail of a press made to a pad that left.
+    #[test]
+    fn a_quiet_pad_does_not_swallow_the_tap_that_wakes_it() {
+        let cfg = cfg();
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+        let (mut out, mut frame) = (Vec::new(), Vec::new());
+        let inits = |out: &[Out]| {
+            out.iter()
+                .filter(|o| matches!(o, Out::Request(proto::Call::RobotInit)))
+                .count()
+        };
+
+        let mut m = Mapper::new();
+        m.let_go();
+        m.tick(&press(Buttons::START), &cfg, at(0), &mut out, &mut frame);
+        m.tick(
+            &release(Buttons::START),
+            &cfg,
+            at(150),
+            &mut out,
+            &mut frame,
+        );
+        assert_eq!(inits(&out), 1, "{out:?}");
+
+        let mut m = Mapper::new();
+        m.pad_gone();
+        m.tick(&press(Buttons::START), &cfg, at(0), &mut out, &mut frame);
+        m.tick(
+            &release(Buttons::START),
+            &cfg,
+            at(150),
+            &mut out,
+            &mut frame,
+        );
+        assert_eq!(inits(&out), 0, "{out:?}");
     }
 
     /// Select held: the rest goes at two seconds without waiting for the release, the power-off at

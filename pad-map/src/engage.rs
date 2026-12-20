@@ -19,6 +19,9 @@ use crate::{Buttons, PadFrame};
 pub struct Engagement {
     last_touch: Option<Instant>,
     engaged: bool,
+    /// The pad itself just switched the duck on its own on, and has not been let go of since —
+    /// see [`Engagement::hand_over`].
+    switching: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +63,18 @@ impl Engagement {
     ) -> Engage {
         if !on {
             self.engaged = true;
+            self.switching = false;
             return Engage::Drive;
+        }
+        if self.switching {
+            // Still the press that switched it on, until the pad has been let go of.
+            self.switching = touched;
+            if self.engaged {
+                self.engaged = false;
+                tracing::warn!("the pad switched the duck on its own on — letting go");
+                return Engage::LetGo;
+            }
+            return Engage::Silent;
         }
         if touched {
             if !self.engaged {
@@ -86,6 +100,15 @@ impl Engagement {
             }
             (false, _) => Engage::Silent,
         }
+    }
+
+    /// The pad itself switched the duck on its own on (`padd --home-autonomy`). The press that did
+    /// it is a switch, not somebody taking the sticks: counted as a touch it would hold the robot
+    /// for `pad_idle_s` while the brain waited. So the pad lets go on the next tick, and says
+    /// nothing until it has been let go of and touched again.
+    pub fn hand_over(&mut self) {
+        self.last_touch = None;
+        self.switching = true;
     }
 
     /// Whether the pad is the one driving. A pad that goes away while it is not driving was not
@@ -172,6 +195,41 @@ mod tests {
             e.tick(false, t0 + Duration::from_secs(1), true, &on),
             Engage::Silent
         );
+    }
+
+    /// The pad's own switch: one let-go on the next tick whether or not the button is still down,
+    /// silent for as long as that press lasts, and the touch after it engages as any other.
+    #[test]
+    fn the_press_that_switches_the_duck_on_is_not_a_touch() {
+        let on = autonomy(true);
+        let off = autonomy(false);
+        let mut e = Engagement::default();
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        assert_eq!(e.tick(true, t0, false, &off), Engage::Drive, "by hand");
+        e.hand_over();
+        assert_eq!(e.tick(true, at(20), true, &on), Engage::LetGo, "once");
+        assert_eq!(
+            e.tick(true, at(40), true, &on),
+            Engage::Silent,
+            "still down"
+        );
+        assert_eq!(e.tick(false, at(60), true, &on), Engage::Silent);
+        assert!(!e.engaged());
+        assert_eq!(e.tick(true, at(5_000), true, &on), Engage::Drive);
+
+        // Let go of already by the next tick: the same one let-go, then silence.
+        let mut e = Engagement::default();
+        assert_eq!(e.tick(true, t0, false, &off), Engage::Drive);
+        e.hand_over();
+        assert_eq!(e.tick(false, at(20), true, &on), Engage::LetGo);
+        assert_eq!(e.tick(false, at(40), true, &on), Engage::Silent);
+
+        // Switched off again elsewhere before the pad was let go of: it drives, as without a brain.
+        let mut e = Engagement::default();
+        e.hand_over();
+        assert_eq!(e.tick(true, at(20), false, &off), Engage::Drive);
+        assert_eq!(e.tick(true, at(40), true, &on), Engage::Drive, "a touch");
     }
 
     /// Centred sticks and released triggers are not a touch; a stick past the deadzone is.

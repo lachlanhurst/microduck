@@ -39,6 +39,7 @@
 //! D-pad left      move — the sticks walk, strafe and turn
 //! D-pad down      body + head — left stick crouches and leans sideways, right stick looks around
 //! Home            tap: flashlight on / off (a board with one); held does nothing
+//!                 with `--home-autonomy`, tap: the duck on its own on / off, in its place
 //! Start           first press stands up, then toggles the policy
 //! Start, 1.5 s    home pose, motors stiff, policy off — a seated robot stays seated
 //! Select, 2 s     still held: sit, rest pose, then torque off and every servo rebooted
@@ -206,6 +207,14 @@ struct Args {
     #[arg(long, value_parser = pad_map::parse_max_head)]
     max_head: Option<f64>,
 
+    /// A tap of Home switches the duck on its own (`robot.autonomous`, which `autod` obeys) on and
+    /// off, in place of the flashlight: for a robot with no flashlight, started away from any
+    /// other switch. Switched on, the pad goes quiet at once and the duck stands up and goes;
+    /// tapped again, the duck stops and the pad drives. The greeting sounds for on, the coo for
+    /// off. Any other touch of the pad still takes over for `[autonomous] pad_idle_s`.
+    #[arg(long)]
+    home_autonomy: bool,
+
     /// Where to serve the raw input tap: the pad's own event stream, for `robotctl monitor`.
     ///
     /// Read-only, and nothing on the driving path depends on it — if the socket cannot be created
@@ -346,6 +355,9 @@ fn main() -> std::process::ExitCode {
          right head + move, left move, down body + head; Start stands up then toggles the policy, \
          Start (1.5s) home pose; Select (2s) rest, Select (4s) power off"
     );
+    if args.home_autonomy {
+        tracing::warn!("Home (tap) switches the duck on its own on and off — not the flashlight");
+    }
 
     let period = Duration::from_secs_f64(1.0 / args.hz as f64);
     // Everything the mapping reads that is not the pad: the controller sections of the config
@@ -354,6 +366,7 @@ fn main() -> std::process::ExitCode {
     let overrides = Overrides {
         deadzone: args.deadzone,
         max_head: args.max_head,
+        home_autonomy: args.home_autonomy,
     };
     let mut config = Config::defaults(roller, &overrides);
     config.reload(&args.config, &overrides);
@@ -366,6 +379,7 @@ fn main() -> std::process::ExitCode {
     // `pad_map`, so that `netpadd` maps a pad exactly as this does.
     let mut mapper = Mapper::new();
     mapper.set_soccer(mode.soccer);
+    mapper.set_autonomous(autonomy_on);
     // Whether a pad was there last tick, so appearing and disappearing are each logged once.
     let mut driving = false;
     // A driving pad that went away: the robot sits after a second — see `pad_map::loss`.
@@ -413,6 +427,7 @@ fn main() -> std::process::ExitCode {
                         );
                         autonomy_on = mode.autonomous;
                     }
+                    mapper.set_autonomous(mode.autonomous);
                 }
                 Ok(None) => {}
                 Err(e) => {
@@ -566,7 +581,7 @@ fn main() -> std::process::ExitCode {
             Engage::LetGo => {
                 // Stop on the pad's word rather than the deadman, and close the beak; then the
                 // next engagement goes out on its first tick rather than waiting out a heartbeat.
-                mapper.pad_gone();
+                mapper.let_go();
                 continuous = Continuous::default();
                 for call in [
                     proto::Call::RobotMove(proto::MoveParams::default()),
@@ -602,6 +617,15 @@ fn main() -> std::process::ExitCode {
                 Ok(response) => {
                     if let Out::Request(_) = &o {
                         pad_map::report(call, response.as_ref());
+                    }
+                    // The pad's own switch (`--home-autonomy`), known here before the next
+                    // `robot.mode` says so. Switched on, that press hands the robot over rather
+                    // than taking it: the pad lets go on the next tick.
+                    if let proto::Call::RobotAutonomous(p) = call {
+                        autonomy_on = p.active;
+                        if p.active {
+                            engagement.hand_over();
+                        }
                     }
                 }
                 Err(e) => {

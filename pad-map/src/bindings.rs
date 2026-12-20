@@ -18,6 +18,9 @@ pub struct Overrides {
     pub deadzone: Option<f64>,
     /// `--max-head`, over every `[pad_head]` limit.
     pub max_head: Option<f64>,
+    /// `--home-autonomy`: Home switches the duck on its own on and off, in place of the
+    /// flashlight. Not in the file: it is one robot's choice of what its pad's middle button is.
+    pub home_autonomy: bool,
 }
 
 /// `--deadzone`, refused outside what `pad_axes.deadzone` accepts.
@@ -53,6 +56,7 @@ impl Config {
             body: Default::default(),
             roller_limits: Default::default(),
             autonomy: Default::default(),
+            home_autonomy: false,
             roller,
         };
         config.apply(overrides);
@@ -60,6 +64,7 @@ impl Config {
     }
 
     fn apply(&mut self, overrides: &Overrides) {
+        self.home_autonomy = overrides.home_autonomy;
         if let Some(deadzone) = overrides.deadzone {
             self.axes.deadzone = deadzone;
         }
@@ -132,6 +137,7 @@ mod tests {
         let overrides = Overrides {
             deadzone: Some(0.2),
             max_head: Some(0.8),
+            home_autonomy: false,
         };
         let mut config = Config::defaults(false, &overrides);
         assert_eq!(config.axes.deadzone, 0.2);

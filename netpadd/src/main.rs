@@ -152,6 +152,8 @@ async fn serve(
     let overrides = pad_map::Overrides {
         deadzone: args.deadzone,
         max_head: args.max_head,
+        // The Bluetooth pad's: `netpadd` does not keep quiet for the duck on its own.
+        home_autonomy: false,
     };
     let roller = mode.mode == "roller";
     let mut config = Config::defaults(roller, &overrides);
