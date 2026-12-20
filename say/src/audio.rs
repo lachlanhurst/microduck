@@ -64,6 +64,54 @@ pub fn level(samples: &mut [f32], peak: f32) {
     }
 }
 
+/// Where the sound starts in the first stretch of an utterance that is played while the rest
+/// of it is made, `loudest` being its loudest sample so far: the cut [`trim`] makes in front.
+pub fn head(samples: &[f32], loudest: f32) -> usize {
+    samples
+        .iter()
+        .position(|s| s.abs() > SILENCE * loudest)
+        .map_or(0, |first| first.saturating_sub(samples_in(LEAD_S)))
+}
+
+/// Where the sound ends in the last stretch of such an utterance: the cut [`trim`] makes
+/// behind. A stretch with no sound in it keeps the little that rings on.
+pub fn tail(samples: &[f32], loudest: f32) -> usize {
+    let after = samples
+        .iter()
+        .rposition(|s| s.abs() > SILENCE * loudest)
+        .map_or(0, |last| last + 1);
+    (after + samples_in(TAIL_S)).min(samples.len())
+}
+
+/// The fade [`level`] puts on an utterance's two ends, one end at a time.
+pub fn fade_in(samples: &mut [f32]) {
+    let fade = samples_in(FADE_S).min(samples.len());
+    for (i, s) in samples.iter_mut().take(fade).enumerate() {
+        *s *= i as f32 / fade as f32;
+    }
+}
+
+pub fn fade_out(samples: &mut [f32]) {
+    let fade = samples_in(FADE_S).min(samples.len());
+    for (i, s) in samples.iter_mut().rev().take(fade).enumerate() {
+        *s *= i as f32 / fade as f32;
+    }
+}
+
+/// A sample kept under full scale: as it is up to `peak`, and bent over above it. An
+/// utterance levelled by its first stretch can be louder later than that stretch was.
+pub fn limit(sample: f32, peak: f32) -> f32 {
+    let room = 1.0 - peak;
+    let over = sample.abs() - peak;
+    if over <= 0.0 {
+        sample
+    } else if room <= 0.0 {
+        sample.signum() * peak
+    } else {
+        sample.signum() * (peak + room * (over / room).tanh())
+    }
+}
+
 /// Write a mono 16-bit wav, under a temporary name first: a reader never sees half a file,
 /// and a file in the cache is a whole one.
 pub fn write_wav(path: &Path, samples: &[f32]) -> Result<()> {
@@ -230,6 +278,34 @@ mod tests {
         assert_eq!(e.at(1.19), 0.0);
         assert_eq!(e.at(-0.1), 0.0);
         assert_eq!(e.at(5.0), 0.0);
+    }
+
+    #[test]
+    fn an_utterance_made_in_stretches_is_cut_where_the_whole_would_be() {
+        let mut first = vec![0.0f32; samples_in(0.3)];
+        first.extend(tone(0.2, 0.5));
+        // A tone starts and ends at nothing, so within a few samples of its ends.
+        let near = |at: usize, seconds: f64| at.abs_diff(samples_in(seconds)) < 8;
+        assert!(near(head(&first, 0.5), 0.3 - LEAD_S));
+        let mut last = tone(0.2, 0.5);
+        last.extend(vec![0.0f32; samples_in(0.4)]);
+        assert!(near(tail(&last, 0.5), 0.2 + TAIL_S));
+        // Nothing but silence: all of a first stretch, a ring's worth of a last one.
+        let quiet = vec![0.0f32; samples_in(0.5)];
+        assert_eq!(head(&quiet, 0.5), 0);
+        assert_eq!(tail(&quiet, 0.5), samples_in(TAIL_S));
+    }
+
+    #[test]
+    fn the_limit_leaves_what_is_under_the_peak_and_keeps_the_rest_under_full_scale() {
+        assert_eq!(limit(0.5, 0.9), 0.5);
+        assert_eq!(limit(-0.9, 0.9), -0.9);
+        for x in [0.95f32, 1.2, 3.0] {
+            let y = limit(x, 0.9);
+            assert!(y > 0.9 && y <= 1.0, "{x} -> {y}");
+            assert_eq!(limit(-x, 0.9), -y);
+        }
+        assert_eq!(limit(2.0, 1.0), 1.0);
     }
 
     #[test]

@@ -416,8 +416,23 @@ mod tests {
         for way in p.of("saw") {
             fill(way, &with).unwrap();
         }
+        // Whom the duck walks up to (autod --greet) has words ready for every part of a visit.
+        for thing in ["person", "cat", "dog"] {
+            for part in ["approach", "greet", "missed"] {
+                let (occasion, ways) = p.about(part, Some(thing));
+                assert_ne!(occasion, part, "{thing} has no {part} lines of its own");
+                assert!(ways.len() >= 2 && ways.iter().all(|w| !w.contains('{')));
+            }
+        }
+        let with = BTreeMap::from([("thing".to_owned(), "bird".to_owned())]);
+        for part in ["approach", "greet", "missed"] {
+            assert!(!p.of(part).is_empty(), "nothing general to say for {part}");
+            for way in p.of(part) {
+                fill(way, &with).unwrap();
+            }
+        }
         let fixed = p.fixed().count();
-        assert!((200..=400).contains(&fixed), "{fixed} phrases to make");
+        assert!((200..=450).contains(&fixed), "{fixed} phrases to make");
     }
 
     #[test]

@@ -20,7 +20,12 @@
 # The occasions autod's brain raises (autod --speak): hello, edge, boxed_in, blocked, lost,
 # found, voice, petted, explore, survey, tired, idle, musing (quiet too long, autod --muse-s),
 # and from its watch over a fall: got_up, help.
-# What the camera names (autod --see) is raised as `saw` with the thing; see the end.
+# What the camera names (autod --see) is raised as `saw` with the thing; see the end. A duck
+# that remembers where things are (autod --remember) raises `saw_again` for a thing met where
+# it was after a couple of minutes away, and `saw_moved` for a person, a pet or a ball met
+# somewhere else than last time. A duck that greets (autod --greet) raises `approach` with
+# whom it is setting off towards, `greet` when it stands in front of them, and `missed` when
+# they have gone by the time it gets there.
 
 # Switched on, and up.
 hello: [Hello|Hi|G'day]! I'm Dukki.
@@ -314,6 +319,95 @@ saw: [Look|Ooh|Oh], {a thing}!
 saw: I can see {a thing}.
 saw: Is that {a thing}?
 saw: Hello, {thing}.
+
+# A thing met again where it was (autod --remember). The thing's own lines first, as for `saw`.
+saw_again_person: You again.
+saw_again_person: Still here?
+saw_again_person: [Oh|Ah], it's you. Hello again.
+saw_again_person: Haven't moved, have you?
+saw_again_dog: Still there, [dog|puppy]?
+saw_again_dog: Hello again, [dog|puppy].
+saw_again_dog: Same dog. Same spot.
+saw_again_cat: Still there, [cat|kitty]?
+saw_again_cat: Hello again, cat.
+saw_again_cat: You haven't moved an inch.
+saw_again_chair: That chair again.
+saw_again_chair: The chair's still there.
+saw_again_couch: The couch is right where I left it.
+saw_again_couch: Hello again, couch.
+saw_again_potted_plant: The plant's still there. Still thirsty?
+saw_again_potted_plant: Hello again, plant.
+saw_again_tv: The telly's still there.
+saw_again_tv: Same television. Anything new on?
+saw_again_dining_table: The table's still there.
+saw_again_bed: The bed's still there. Still tempting.
+saw_again: I remember that {thing}.
+saw_again: The {thing} is still there.
+saw_again: [Ah|Oh], the {thing} again.
+saw_again: I know this {thing}.
+
+# A thing that moves about, met somewhere else than last time.
+saw_moved_person: [Oh|Hey], you've moved.
+saw_moved_person: There you are. You were over there before.
+saw_moved_person: You get around, don't you?
+saw_moved_dog: [Oh|Hey], the dog's moved.
+saw_moved_dog: There you are, [dog|puppy]. You were somewhere else.
+saw_moved_cat: The cat's moved. Cats do that.
+saw_moved_cat: There you are, [cat|kitty].
+saw_moved_sports_ball: Who moved the ball?
+saw_moved_sports_ball: The ball's rolled off somewhere new.
+saw_moved: The {thing} has moved.
+saw_moved: That {thing} was somewhere else before.
+
+# Setting off to greet somebody (autod --greet). Their own lines first, as for `saw`.
+approach_person: [Oh|Ooh], a person! I'm coming over.
+approach_person: Hey, you! Wait there.
+approach_person: Somebody's here. I'll go and say hello.
+approach_person: A human! Don't move, I'm on my way.
+approach_person: I see you. Coming.
+approach_person: [Hang on|Stay there], I want to say hello.
+approach_dog: A dog! I'm going to say hello.
+approach_dog: [Ooh|Hey], puppy! Wait for me.
+approach_dog: Is that a dog? I'm coming to see.
+approach_dog: Dog ahoy. Going in.
+approach_cat: A cat! I'm coming over. Slowly.
+approach_cat: Here, kitty. Stay there.
+approach_cat: Is that a cat? I have to see.
+approach_cat: Cat spotted. Approaching with care.
+approach: [Ooh|Oh], {a thing}! I'm going over.
+approach: I'm going to say hello to that {thing}.
+
+# Standing in front of them.
+greet_person: [Hello|Hi|G'day]! I'm Dukki.
+greet_person: Hello up there.
+greet_person: [Hi|Hey]. I walked all this way to say hello.
+greet_person: Made it. Hello!
+greet_person: Hello, tall person. Nice to see you.
+greet_person: Hi! Got any bread?
+greet_person: Here I am. Pat me if you like.
+greet_person: You're very tall from down here.
+greet_dog: Hello, [dog|puppy]. I'm Dukki.
+greet_dog: Woof. That means hello, right?
+greet_dog: Hi, dog. Be gentle, I'm small.
+greet_dog: Nice to meet you, [dog|puppy]. No chewing.
+greet_cat: Hello, [cat|kitty]. I'm Dukki.
+greet_cat: Meow. I come in peace.
+greet_cat: Hi, cat. Please keep your claws in.
+greet_cat: Nice to meet you, cat. I'm a bird, but not that kind.
+greet: Hello, {thing}. I'm Dukki.
+greet: Nice to meet you, {thing}.
+
+# Got there, and they have gone.
+missed_person: Oh. Where did you go?
+missed_person: Hello? You were right here.
+missed_person: [Hey|Hmm], they've gone.
+missed_person: I came all this way and you left.
+missed_dog: Where did the [dog|puppy] go?
+missed_dog: Gone. Dogs are fast.
+missed_cat: Where did the cat go?
+missed_cat: The cat has vanished. Cats do that.
+missed: Where did the {thing} go?
+missed: Oh. The {thing} has gone.
 
 # Nothing raises these yet.
 going_to: I'm going to see the {thing}.
