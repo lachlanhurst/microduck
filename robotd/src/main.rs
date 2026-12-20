@@ -739,6 +739,89 @@ fn head_sway(params: Option<&serde_json::Value>) -> Option<[f64; 2]> {
     ])
 }
 
+/// Dukki's other notification: a small pose of the body, `{"z": m, "roll": rad, "pitch": rad}`,
+/// offsets from how the robot stands. It is what `sayd` moves the body with while it talks, sent
+/// and eased as the head's sway is. It reaches the walk network's body command and only on a
+/// robot that is standing in place on that network: a walk is not stopped for it (which a
+/// `robot.pose` would do), and a seat, a trick, a get-up or a held robot never sees it. A walk
+/// network that was not trained to follow the body command ignores it.
+const BODY_SWAY: &str = "dukki.bodySway";
+/// The most a body sway may ask: the ranges the walk network's pose was trained over
+/// (`DUKKI_BODY_POSE` in microduck_rl's tasks/dukki.py), metres down and up and radians either way.
+const BODY_SWAY_Z: (f64, f64) = (-0.02, 0.008);
+const BODY_SWAY_MAX_ANGLE: f64 = 0.14;
+/// The per-tick easing on the body sway: a time constant of about 0.1 s at 50 Hz, as the head's.
+/// At 0.2 s the body read as slow (19/12/2026); the walk network was trained with poses that
+/// change in one step, so the easing is for a client that stops, not for the network.
+const BODY_SWAY_ALPHA: f64 = 0.2;
+
+/// The sway a `dukki.bodySway` asks for, [z, roll, pitch], or `None` for params that are not one.
+fn body_sway(params: Option<&serde_json::Value>) -> Option<[f64; 3]> {
+    let params = params?.as_object()?;
+    let of = |name: &str| match params.get(name) {
+        None => Some(0.0),
+        Some(v) => v.as_f64().filter(|v| v.is_finite()),
+    };
+    Some([
+        of("z")?.clamp(BODY_SWAY_Z.0, BODY_SWAY_Z.1),
+        of("roll")?.clamp(-BODY_SWAY_MAX_ANGLE, BODY_SWAY_MAX_ANGLE),
+        of("pitch")?.clamp(-BODY_SWAY_MAX_ANGLE, BODY_SWAY_MAX_ANGLE),
+    ])
+}
+
+/// Whether a body sway is live this tick: it keeps arriving, and the robot is standing in place
+/// on its walk network with no client holding the body pose.
+fn body_sway_live(
+    age: Duration,
+    in_place: bool,
+    posing: bool,
+    driving: Option<&control::Driving>,
+) -> bool {
+    age <= SWAY_FRESH && in_place && !posing && driving == Some(&control::Driving::Walk)
+}
+
+/// What the body sway eases towards this tick: what was asked while it is live
+/// ([`body_sway_live`]); nothing otherwise.
+fn body_sway_target(
+    asked: [f64; 3],
+    age: Duration,
+    in_place: bool,
+    posing: bool,
+    driving: Option<&control::Driving>,
+) -> [f64; 3] {
+    if body_sway_live(age, in_place, posing, driving) {
+        asked
+    } else {
+        [0.0; 3]
+    }
+}
+
+/// The head pitch offset a `dukki.bodySway` carries, `"head"`, radians: 0 when it has none.
+///
+/// A walk network that leans its trunk when asked moves the head with it, and not by the lean
+/// alone: on the robot a lean forward of 8 degrees sent the head 4 degrees further down and a
+/// lean back of 5 sent it 12 (the neck swings forward as a counterweight), on a head that
+/// already looks 12 degrees down for the floor's sake. A duck that talked stood staring at the
+/// floor. So whoever moves the body says what the head's pitch is to be moved by meanwhile, and
+/// it is added to the head command as the sway is, eased as the body is.
+///
+/// A loop that held the head where it had pointed was tried first and hunted (19/12/2026): the
+/// head's pitch joint stays put for several degrees of command and then jumps, which an
+/// integrator winds up against. A plain offset of 0.2 rad moves the head 8 to 13 degrees within
+/// half a second.
+fn body_head(params: Option<&serde_json::Value>) -> f64 {
+    params
+        .and_then(|p| p.get("head"))
+        .and_then(serde_json::Value::as_f64)
+        .filter(|v| v.is_finite())
+        .map_or(0.0, |v| v.clamp(-BODY_HEAD_MAX, BODY_HEAD_MAX))
+}
+
+/// The most a body sway may move the head's pitch command by, radians either way. The walk
+/// network was trained with head pitch commands to 1.1 rad. It was 0.45, which 0.40 of lift and
+/// half a lean forward already reached, and the head was still wanted higher (19/12/2026).
+const BODY_HEAD_MAX: f64 = 0.7;
+
 /// How fast a held robot's mouth is brought shut, rad/s: 20 degrees a second, so the 8 degrees
 /// from a hold pose's mouth to shut take under half a second and nothing snaps.
 const HELD_MOUTH_SHUT_RAD_S: f64 = 0.35;
@@ -2772,6 +2855,10 @@ async fn control_loop<T: RobotIo>(
     let mut mouth_ema = 0.0f64;
     // The head sway (`dukki.headSway`), eased: [yaw, roll].
     let mut sway_ema = [0.0f64; 2];
+    // The body sway (`dukki.bodySway`), eased: [z, roll, pitch].
+    let mut body_sway_ema = [0.0f64; 3];
+    // And the head pitch offset that comes with it, eased.
+    let mut body_head_ema = 0.0f64;
     // Where a held robot's mouth rests this tick, on its way shut. `None` while a policy drives
     // or there is no torque.
     let mut held_mouth_rest: Option<f64> = None;
@@ -4192,8 +4279,48 @@ async fn control_loop<T: RobotIo>(
         if !in_place {
             idle_head.moved();
         }
+        // The body sway eases to what was asked, and back when it stops arriving, while the
+        // robot stands in place. The tick it is asked to move the sway is gone, not eased out:
+        // the walk network was trained with a pose that ends in one step when the walking
+        // starts, and never with a pose and a velocity at once.
+        let body_sway_wanted = body_sway_target(
+            snapshot.body_sway,
+            snapshot.body_sway_age,
+            in_place,
+            snapshot.pose.active,
+            controller.as_ref().and_then(|c| c.driving()).as_ref(),
+        );
+        if in_place {
+            for (ema, target) in body_sway_ema.iter_mut().zip(body_sway_wanted) {
+                slew(ema, target, BODY_SWAY_ALPHA);
+            }
+        } else {
+            body_sway_ema = [0.0; 3];
+        }
+        let body_swaying = body_sway_live(
+            snapshot.body_sway_age,
+            in_place,
+            snapshot.pose.active,
+            controller.as_ref().and_then(|c| c.driving()).as_ref(),
+        );
+        // The head's part of it. A robot that moves on lets it go over half a second and not
+        // in one tick as the body's is: the head is not what the walk network balances on.
+        if in_place {
+            let wanted = if body_swaying {
+                snapshot.body_head
+            } else {
+                0.0
+            };
+            slew(&mut body_head_ema, wanted, BODY_SWAY_ALPHA);
+        } else {
+            body_head_ema *= 0.9;
+        }
+        // A duck that is moving its body as it talks does not look around meanwhile: the
+        // look-around dips the head ten degrees at a time, and it was looking at the floor
+        // enough already.
         let still = params.idle.enabled_in(policy_cfg.mode)
             && in_place
+            && !body_swaying
             && snapshot.head_age >= idle_head.after()
             && chorale_head.iter().all(|v| v.abs() < 1e-3);
         let idle = idle_head.tick(tick_start, still, period);
@@ -4226,12 +4353,15 @@ async fn control_loop<T: RobotIo>(
                 });
                 head[2] += sway_ema[0];
                 head[3] += sway_ema[1];
+                // And the head's pitch by what the body sway asks for it.
+                head[1] += body_head_ema;
                 head
             },
+            // Dukki's body sway (`dukki.bodySway`) is added the same way the head's is.
             body: BodyPose {
-                z: body_ema[0] + breath,
-                roll: body_ema[1],
-                pitch: body_ema[2],
+                z: body_ema[0] + breath + body_sway_ema[0],
+                roll: body_ema[1] + body_sway_ema[1],
+                pitch: body_ema[2] + body_sway_ema[2],
             },
             mouth: mouth_command,
         };
@@ -5689,6 +5819,26 @@ async fn handle(
                     None => proto::Response::err(
                         Some(id),
                         proto::Error::new(proto::code::INVALID_PARAMS, "yaw and roll, radians"),
+                    ),
+                };
+                write_line(&mut write_half, &response).await?;
+            }
+            continue;
+        }
+        if request.method == BODY_SWAY {
+            let sway = body_sway(request.params.as_ref());
+            if let Some(sway) = sway {
+                intents.set_body_sway(sway, body_head(request.params.as_ref()));
+            }
+            if let Some(id) = request.id.clone() {
+                let response = match sway {
+                    Some(_) => proto::Response::ok(Some(id), &proto::IntentResult::accepted()),
+                    None => proto::Response::err(
+                        Some(id),
+                        proto::Error::new(
+                            proto::code::INVALID_PARAMS,
+                            "z in metres, roll and pitch in radians",
+                        ),
                     ),
                 };
                 write_line(&mut write_half, &response).await?;
@@ -8630,6 +8780,73 @@ mod tests {
             duck_control::model::JOINT_NAMES[HEAD_ROLL_JOINT],
             "head_roll"
         );
+    }
+
+    /// A body sway is read from its params and clamped to what the walk network was trained to
+    /// follow; it is wanted only on a robot standing in place on that network, with nobody
+    /// holding the pose, and for as long as it keeps arriving.
+    #[test]
+    fn a_body_sway_is_a_small_pose_for_a_robot_standing_on_its_walk_network() {
+        use control::Driving;
+        use serde_json::json;
+        assert_eq!(
+            body_sway(Some(&json!({"z": -0.01, "roll": 0.05, "pitch": -0.03}))),
+            Some([-0.01, 0.05, -0.03])
+        );
+        assert_eq!(
+            body_sway(Some(&json!({"roll": 0.05}))),
+            Some([0.0, 0.05, 0.0])
+        );
+        assert_eq!(
+            body_sway(Some(&json!({"z": -1.0, "roll": 3.0, "pitch": -3.0}))),
+            Some([BODY_SWAY_Z.0, BODY_SWAY_MAX_ANGLE, -BODY_SWAY_MAX_ANGLE]),
+            "clamped"
+        );
+        assert_eq!(
+            body_sway(Some(&json!({"z": 1.0}))),
+            Some([BODY_SWAY_Z.1, 0.0, 0.0]),
+            "it rises less than it crouches"
+        );
+        assert_eq!(body_sway(Some(&json!({"roll": "left"}))), None);
+        assert_eq!(body_sway(Some(&json!([0.1, 0.2, 0.3]))), None);
+        assert_eq!(body_sway(None), None);
+
+        let asked = [-0.01, 0.05, -0.03];
+        let fresh = Duration::from_millis(20);
+        let walk = Driving::Walk;
+        assert_eq!(
+            body_sway_target(asked, fresh, true, false, Some(&walk)),
+            asked
+        );
+        let nothing = [0.0; 3];
+        assert_eq!(
+            body_sway_target(asked, Duration::from_millis(400), true, false, Some(&walk)),
+            nothing,
+            "it stopped arriving"
+        );
+        assert_eq!(
+            body_sway_target(asked, fresh, false, false, Some(&walk)),
+            nothing,
+            "walking, or not driven"
+        );
+        assert_eq!(
+            body_sway_target(asked, fresh, true, true, Some(&walk)),
+            nothing,
+            "a client holds the pose"
+        );
+        for other in [Driving::Stand, Driving::SitStand, Driving::Seated] {
+            assert_eq!(
+                body_sway_target(asked, fresh, true, false, Some(&other)),
+                nothing,
+                "{other}"
+            );
+        }
+        assert_eq!(body_sway_target(asked, fresh, true, false, None), nothing);
+        assert_eq!(body_head(Some(&json!({"roll": 0.05}))), 0.0);
+        assert_eq!(body_head(Some(&json!({"head": -0.15}))), -0.15);
+        assert_eq!(body_head(Some(&json!({"head": -9.0}))), -BODY_HEAD_MAX);
+        assert_eq!(body_head(Some(&json!({"head": "up"}))), 0.0);
+        assert_eq!(body_head(None), 0.0);
     }
 
     /// A held robot's beak opens from where it rests: nobody asking leaves it there, a full

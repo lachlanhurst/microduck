@@ -162,6 +162,13 @@ pub struct Intents {
     /// Dukki: a small sway of the head on top of wherever it was asked to look, [yaw, roll] in
     /// radians. Stamped, because a sway is a gesture in progress: one that stops arriving is over.
     sway: ArcSwap<Stamped<[f64; 2]>>,
+    /// Dukki: a small pose of the body on top of standing, [z, roll, pitch] in metres and radians,
+    /// stamped as the head's sway is. Not the pose intent: that one stops a walk and stays until
+    /// it is taken back, and this is a gesture that only shows on a robot already standing.
+    body_sway: ArcSwap<Stamped<[f64; 3]>>,
+    /// Dukki: what the head's pitch is moved by while the body sways, radians; it comes with the
+    /// body sway and is as fresh as it is.
+    body_head: ArcSwap<f64>,
     /// Whether the policy should drive. Discrete, so a plain flag rather than a slot.
     enabled: AtomicBool,
     /// A pending `robot.init` / `robot.relax`, as [`PowerRequest`].
@@ -289,6 +296,11 @@ pub struct Snapshot {
     /// The head sway last asked for, [yaw, roll] in radians, and how long ago.
     pub sway: [f64; 2],
     pub sway_age: Duration,
+    /// The body sway last asked for, [z, roll, pitch] in metres and radians, and how long ago.
+    pub body_sway: [f64; 3],
+    pub body_sway_age: Duration,
+    /// The head pitch offset that came with it, radians.
+    pub body_head: f64,
 }
 
 impl Default for Intents {
@@ -321,6 +333,11 @@ impl Intents {
                 value: [0.0; 2],
                 at_us: 0,
             }),
+            body_sway: ArcSwap::from_pointee(Stamped {
+                value: [0.0; 3],
+                at_us: 0,
+            }),
+            body_head: ArcSwap::from_pointee(0.0),
             enabled: AtomicBool::new(false),
             power: AtomicU8::new(POWER_NONE),
             theremin: AtomicU8::new(THEREMIN_NONE),
@@ -404,6 +421,16 @@ impl Intents {
     /// A head sway, [yaw, roll] in radians, good for as long as it keeps arriving.
     pub fn set_sway(&self, sway: [f64; 2]) {
         self.sway.store(Arc::new(Stamped {
+            value: sway,
+            at_us: self.now_us(),
+        }));
+    }
+
+    /// A body sway, [z, roll, pitch] in metres and radians, good for as long as it keeps arriving,
+    /// and the head pitch offset that goes with it.
+    pub fn set_body_sway(&self, sway: [f64; 3], head: f64) {
+        self.body_head.store(Arc::new(head));
+        self.body_sway.store(Arc::new(Stamped {
             value: sway,
             at_us: self.now_us(),
         }));
@@ -729,6 +756,7 @@ impl Intents {
         let head = self.head.load();
         let pose = **self.pose.load();
         let sway = self.sway.load();
+        let body_sway = self.body_sway.load();
         Snapshot {
             command: Command {
                 twist: twist.value,
@@ -752,6 +780,9 @@ impl Intents {
             mouth: f64::from_bits(self.mouth.load(std::sync::atomic::Ordering::Relaxed)),
             sway: sway.value,
             sway_age: Duration::from_micros(now.saturating_sub(sway.at_us)),
+            body_sway: body_sway.value,
+            body_head: **self.body_head.load(),
+            body_sway_age: Duration::from_micros(now.saturating_sub(body_sway.at_us)),
         }
     }
 }
