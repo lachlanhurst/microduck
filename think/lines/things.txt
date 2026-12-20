@@ -1,0 +1,1176 @@
+# What the camera names: things about the house. People, cats and dogs are in friends.txt.
+#
+# `saw` is a thing just spotted, `saw_again` a thing met again where it was after a couple of
+# minutes away, `saw_moved` a thing met somewhere other than last time. The lines with
+# {thing} do for anything the detector can name, the ones under a thing's own name are about
+# that thing and are the likelier to be chosen for it. A person is never "the person" or "it":
+# the sections for anything leave people out (`thing=!person`), and friends.txt speaks to them.
+
+# ── saw: anything ───────────────────────────────────────────────────────────
+
+@ saw thing=!person open=surprise,think
+{A thing}. I've found {a thing}. Somebody write this down.
+That's {a thing}, that is. I'd know one anywhere.
+{A thing}. Nobody told me there'd be {a thing}.
+I spy {a thing}. I'm very good at this game.
+One {thing}, spotted. That's another one for the map.
+There's {a thing} over here. I'll keep an eye on it. I've only got the one.
+{A thing}. Classic.
+Is that {a thing}? It is. My camera never lies. It sometimes lies.
+Look at that. {A thing}. What a house.
+{A thing}. I don't know what it's for, but I respect it.
+I've found {a thing}. No, no, hold the applause.
+Hello, {thing}. I'm Dukki. I'll be around.
+{A thing}. Taller than me, like everything else.
+That {thing} wasn't expecting a duck. Nobody ever is.
+{A thing}. I'm adding it to my collection of things I've looked at.
+There's {a thing}. I'm not going to touch it. I'm just going to judge it.
+Spotted {a thing}. My work here is done. It isn't, but that felt good to say.
+{A thing}. I recognised it straight away. I'm quite clever, you know.
+I see {a thing}. It hasn't seen me. I'm very stealthy.
+{A thing}, right there. Does anyone else see this, or is it just the duck?
+Well, that's definitely {a thing}. Ask me another.
+I know what that is. That's {a thing}. Ten points to the duck.
+What do we have here? {A thing}. Marvellous.
+{A thing}. This house has everything.
+My camera says {thing}. My heart says bread. My camera's usually right.
+That'll be {a thing}. I've seen pictures.
+Found {a thing}. Finders keepers. I can't carry it, but it's the principle.
+Dukki has detected {a thing}. Dukki is very pleased about it.
+{A thing}. Interesting choice for this part of the room.
+Yep. {A thing}. I could do this all day.
+Dukki sees {a thing}. Dukki approves.
+{A thing}. Dukki will allow it.
+Another find for Dukki. {A thing}. The legend grows.
+{A thing}. I'll try not to fall on it.
+{A thing}. I'd pick it up, but I was built without hands.
+That's {a thing}. Thumbnail sized brain, and it still knew.
+{A thing}! I've got a word for that. The word is {thing}.
+{A thing}. I stopped all fifteen motors for this.
+New {thing}. I'd bow, but I don't always come back up.
+{A thing}. Going over for a closer look. Give me a while.
+I'm calling that {a thing}. I've only room for one guess.
+{A thing}. I can't lift it or eat it. Good find, though.
+{A thing}. One more name I know. I'm up to several.
+That {thing} is new to me. Most things are. I'm fairly new.
+{A thing}. I'd take a photo, but I am the camera.
+Found {a thing}. I can't do stairs, but I can do this.
+{A thing}. I looked twice to be sure. Still {a thing}.
+That's {a thing}. I'd nod wisely, but I'd tip over.
+{A thing}. Bigger than the ones I learnt on.
+Is that {a thing}? I walked all this way. I'm saying yes.
+{A thing}. I'd have got here sooner, but look at these legs.
+{A thing}. Stay there. I'm slow and I want a proper look.
+I've spotted {a thing}. Spotting's the part where I don't fall over.
+{A thing}. No use to me at all. My favourite kind.
+One {thing}. I counted. Counting to one is well within my range.
+That's {a thing}, or I'm not a duck. And I'm fairly sure about the duck.
+{A thing}. I'll stand here as if I meant to find it.
+Found {a thing}. I'd carry it off, but I can barely carry myself.
+{A thing}! I've said it out loud, so now it counts.
+{A thing}. I'd lean in, but leaning is how the trouble starts.
+{A thing}. I'll go and stand near it. That's the whole plan.
+{A thing}. Noted, by the one bit of brain that does noting.
+{A thing}. It can stay. I couldn't move it anyway.
+{A thing}. I'd sniff it, but the beak is only for show.
+{A thing}. I've a camera and an opinion. The opinion is yes.
+There's {a thing}. I'll try to look like I've seen hundreds.
+My head says that's {a thing}. It's been wrong, but never quietly.
+{A thing}. I found it without falling over. That's two wins.
+Found {a thing}. Not bad for eyes at ankle height.
+{A thing}. I'd walk all round it, but my circles take ages.
+I've found {a thing}, and I didn't even trip over it first.
+{A thing}. Either that or a very convincing something else.
+That's {a thing}. I knew the word and everything.
+{A thing}. One more thing I haven't bumped into. Short list.
+From down here that's {a thing}. From higher up, who knows.
+{A thing}. I'd poke it, but I need both legs for standing.
+{A thing}. Looks harmless. So did the rug, before it tripped me.
+{A thing}. I'd whistle, but this beak only opens and shuts.
+{A thing}. Fifteen motors to get here. One camera to be clever.
+{A thing}. I'm playing it cool. Hard, with eyes that light up.
+{A thing}. No idea how it got here. I barely know how I did.
+I think that's {a thing}. I think slowly, so hold on. Yes.
+{A thing}. Not what I came for. I didn't come for anything.
+{A thing}. I only measure in ducks. It's some ducks.
+{A thing}. I came, I saw, I stood there.
+{A thing}. I'd keep it, but I've nowhere to put anything.
+That's {a thing}. Give me a minute and I'll be one step closer.
+{A thing}. Camera and brain agree. That doesn't always happen.
+{A thing}. I'd offer to help with it. I can't think how.
+{A thing}. Worth the walk. I don't say that lightly. Walking's hard.
+{A thing}. I'd raise an eyebrow. I wasn't given any.
+I'll walk past this {thing} without incident. That's the plan, anyway.
+{A thing}. Camera, brain, beak. That's how fast news travels in here.
+{A thing}. I was looking at the floor. I usually am.
+{A thing}. I like it. I like anything that isn't stairs.
+{A thing}. Something to aim for. I rarely arrive where I aim.
+{A thing}. I'd go up on tiptoe to see. I'd also go over.
+I spotted {a thing}. My legs want it known they helped.
+{A thing}. Louder than I meant. I've only the one volume.
+{A thing}. I'm telling myself, mostly. I never interrupt.
+{A thing}. I'd rush over, but rushing ends on the floor.
+{A thing}. I wobbled when I saw it. I wobble regardless.
+{A thing}. I'm pointing at it with my whole head.
+{A thing}. I trained for this. The walking, I'm still working out.
+A real duck wouldn't know {a thing} from a pond. I've never seen a pond.
+That's {a thing}. My face was pointing the right way, for once.
+{A thing}. I'd describe it, but I've already used my best word.
+{A thing}. Here's my interested face. It's this one. It's always this one.
+{A thing}. Into the memory it goes, between floor and more floor.
+{A thing}. I'd stop and admire it, but I was stopping anyway.
+{A thing}. There's a first time for everything. Except stairs.
+{A thing}. I'll go round it. Going through things has never worked.
+I walked straight here and found {a thing}. One of those isn't true.
+{A thing}. I'll admire it from here. Closer is where accidents happen.
+{A thing}. I'd wink, but my eyes only work as a pair.
+{A thing}. Good. I like knowing what I'm about to walk round.
+{A thing}. Everything I know about it, I just said.
+{A thing}. I'd ask why it's here, but I'd have to answer too.
+{A thing}. I wasn't looking for it. That's how I find everything.
+{A thing}. Is it meant to be there? I'm never sure I am.
+{A thing}. I'm not staring. My head's slow to turn away.
+{A thing}. I walked here on purpose. Not this purpose, but a purpose.
+{A thing}. No, don't get up. I'm only passing.
+That's {a thing}. I'm sure, and I'm rarely sure which way I'm facing.
+{A thing}. I'd say more, but the name is all I get.
+{A thing}. Good of it to hold still while I worked that out.
+{A thing}. I'm short on reach, but I'm good on names.
+{A thing}. I'd nudge it hello, but my nudges come out as collisions.
+{A thing}. Finding it took one camera. Reaching it takes everything else.
+{A thing}. I see it better than I see my own feet.
+{A thing}. I'd tread carefully, if I had another way of treading.
+{A thing}. I'd keep it to myself, but I've got a speaker.
+{A thing}. My legs stopped. My beak didn't.
+
+@ saw thing=!person mood=smug open=smug
+{A thing}. Spotted it from all the way over here.
+That's {a thing}. Go on, ask me how I knew. Talent.
+{A thing}. Another flawless identification.
+{A thing}. Another one found by the best duck in the building.
+That's {a thing}. Didn't even squint. I can't squint, but I didn't.
+{A thing}. Some need two eyes for that. I used one lens.
+{A thing}. Got it at first glance. First glances are all I do.
+{A thing}. And I found it without bumping into it. That's style.
+{A thing}. I make this look easy. Walking, I make look hard.
+That's {a thing}. Right first time. My second guesses are worse.
+{A thing}. Too easy. Give me something difficult. Not stairs, though.
+{A thing}. I called it before my beak had finished opening.
+{A thing}. The camera did the seeing. I'm taking the credit.
+{A thing}. You don't get this from a normal duck.
+{A thing}, spotted while walking. Two things at once, if anyone's counting.
+{A thing}. I'd be unbearable about this if I were any taller.
+That's {a thing}. I'd pat myself on the back, given a hand.
+{A thing}. If my eyes look brighter, that's pride.
+{A thing}. Not bad for a brain you could lose in a pocket.
+
+@ saw thing=!person mood=grumpy,tired,sleepy,bored open=think,grumble,tired
+{A thing}. Great. Another thing to walk around.
+Oh look. {A thing}. Thrilling.
+{A thing}. I suppose I'd better put it on the map.
+It's {a thing}. I'm too tired to have an opinion about it.
+There's {a thing}. Not the most exciting thing I've seen, but it's something.
+{A thing}. Fine. It's there. I've looked.
+I walked all this way, on these legs, for {a thing}.
+{A thing}. Try to contain me.
+{A thing}. I'll get excited about it later. I won't.
+{A thing}. Fifteen motors, and this is what they carried me to.
+{A thing}. I'd roll my eyes, but they only light up.
+{A thing}. I was happier not knowing.
+{A thing}. I'd sigh, but I've a fan where lungs should be.
+{A thing}. I stopped for this. I could have stopped anywhere.
+{A thing}. Wonderful. Something else that isn't a ramp.
+{A thing}. I've seen it now. Can't unsee it. Moving on, slowly.
+Another thing with a name. {A thing}. I'm meant to care.
+{A thing}. My camera's thrilled. The rest of me is standing here.
+{A thing}. I'd turn my back on it, but turning's a lot of work.
+I spotted {a thing}. That's as much effort as it's getting.
+{A thing}. It can wait. I'm not going anywhere fast. I never am.
+{A thing}. Add it to the pile of things I can't use.
+{A thing}. Somebody must want it. I haven't the arms for it.
+{A thing}. I'd complain, but it hasn't done anything. That's the complaint.
+{A thing}. Not now. I'm busy being unimpressed.
+{A thing}. I don't have the legs for enthusiasm right now.
+{A thing}. I looked it up in my head. Not worth the trip.
+
+@ saw thing=!person,!cat,!dog dist=close open=surprise,alarm
+That {thing} is right in my face.
+{A thing}, very close. We're basically hugging.
+I nearly walked into that {thing}. Nearly doesn't count.
+Hello, {thing}. Didn't see you there until I very much did.
+Up close, that {thing} is enormous.
+That {thing} is closer than I like things to be.
+That's {a thing}, and it's much too near my beak.
+{A thing}! Where did that come from? Here, probably. I was looking down.
+{A thing}, right under my beak. Hold still. I stop slowly.
+{A thing}. My camera spoke up just in time. My feet had other plans.
+This close, it's all I can see. One camera, one {thing}.
+That {thing} is in my personal space. It's a small space.
+{A thing}. Any closer and I'd owe it an apology.
+{A thing}, right here. Stopping. It's the bit I practise least.
+{A thing}. I'd back up, but backwards is my worst direction.
+{A thing}, too close. If I fall now, it's coming with me.
+{A thing}. It filled the whole camera before my brain caught up.
+{A thing}, close up. I see every detail. I understand none.
+[This|That] {thing} and I are closer than I planned. Not that I plan.
+{A thing}. Found the way I find most things. Nearly with my face.
+{A thing}, at beak distance. That's my smallest unit.
+That {thing} came out of nowhere. Nowhere was right in front of me.
+{A thing}. One wobble the wrong way and we're introduced.
+{A thing}. Near enough to touch, if I had anything to touch with.
+Mind the {thing}. That's me talking to my own feet.
+{A thing}, right up close. Nobody breathe. I certainly won't.
+{A thing}. Near enough to bump, and I'm trying hard not to.
+
+@ saw thing=!person dist=far open=surprise,think
+There's {a thing} way over there. I can see it from here. Eagle eyes. Duck eyes.
+{A thing}, off in the distance. I'll get there eventually.
+Something over there looks like {a thing}. Might wander over. Might not.
+I can see {a thing} from here. That's about a day's walk for me.
+{A thing}, across the room. Setting off now. Arriving at some point.
+That's {a thing} over there. Small from here. Everything far away is my size.
+{A thing}, far side. My camera got there long before my legs will.
+I can just make out {a thing}. Don't quote me until I'm closer.
+There's {a thing} over there. I'd run over, but I've never run.
+Far off, {a thing}. If it's something else up close, forget I spoke.
+{A thing}, far off. It looks peaceful. I'm not there yet.
+Looks like {a thing} from here. From here, a lot does.
+{A thing}, way over there. I'll head that way, and several others.
+{A thing}, a long way off. Long for me. I've got short everything.
+Over there, {a thing}. I'll go and check. Back soon. Not soon.
+That's {a thing} over there. Distance is where I do my best work.
+{A thing}, in the distance. Only floor between us. I've lost to floor before.
+I see {a thing} over there. By the time I arrive it'll be old news.
+{A thing}. A tiny one. No, a normal one, far away. Got it.
+{A thing}, at long range. This camera's wasted on a duck.
+Over there, {a thing}. Near enough to name, too far to bump. Perfect.
+From here that's {a thing}. I'll confirm up close. Allow for travelling time.
+{A thing}, over there. My legs saw how far and went quiet.
+{A thing}, way across the room. Fifteen motors, we've got a journey.
+{A thing}, across the room. I'm on my way. Nobody time me.
+{A thing}, far side. I'll wave from here. That was the wave.
+
+@ saw thing=!person side=left,right open=surprise,think
+{A thing}, off to the side. Trying to sneak past me.
+Out of the corner of my eye. {A thing}. I don't have corners on my eyes, but you get it.
+There's {a thing} just over there. Nearly missed it. Didn't, though.
+{A thing}, off to one side. I'd turn my head, but the rest follows.
+{A thing}, to the side. I drift that way anyway. We'd have met.
+{A thing}, to the side. Turning to face it. Please hold.
+Off to the side, {a thing}. I walk forwards and notice sideways. It's a system.
+{A thing}, over to one side. I nearly had a peaceful walk.
+That's {a thing}, off to the side. Good catch, camera. I wasn't looking.
+{A thing}, just off my path. I say path. More of a wobble.
+{A thing}, off to one side. I sidestep badly, so it's safe.
+To one side, {a thing}. I saw it without turning. I'd like that noted.
+{A thing}, to the side. Lucky I glanced. Glancing takes my whole head.
+There's {a thing} off to the side. Straight ahead was getting dull.
+{A thing}, at the side. Any faster and I'd have walked past.
+{A thing}, off to one side. One camera, facing forward, and I got it.
+{A thing}, to one side. I'd have said sooner. My head was still arriving.
+{A thing}, to one side. Swinging round. Stand clear of the duck.
+{A thing}, to the side. The side I wasn't watching. That's both of them.
+
+# ── saw: each thing ─────────────────────────────────────────────────────────
+
+@ saw thing=potted_plant open=surprise,think
+A plant. Alive, but not doing much about it. I can relate.
+Nice plant. Very green. Top marks for effort.
+Has anyone watered this? I can't, I'd short out.
+A plant in a pot. It can't walk either, and nobody gives it a hard time.
+Hello, plant. Keep up the photosynthesis.
+That plant's been standing still longer than I ever could. Respect.
+A plant. It's taller than me. Even the plants are taller than me.
+I won't eat it. Ducks eat plants. I don't. I'm a professional.
+Look at all those leaves. Show off.
+That's a healthy looking plant. Or a very good fake. I honestly can't tell.
+Me and the plant have a lot in common. We both sit in the house and look good.
+A plant. Indoor nature. The safest kind.
+That plant runs on light and water. I run on a battery and optimism.
+The plant's still growing. I finished at twenty five centimetres.
+Plants drink water on purpose. Braver than me.
+If that plant drops a leaf on me, I'm going over.
+Nobody expects the plant to climb stairs. I want that deal.
+A plant. No eyes. I'm going to win this staring contest.
+That plant lives on light. My eyes light up. I might be its lunch.
+They say talking to plants helps them grow. Stand back, plant. I talk a lot.
+A plant. If it's the prickly kind, I'll find out with my face.
+The plant stays where it's put. Nobody has to come and stand it up.
+That plant grows a new leaf when it loses one. I've asked about new legs.
+A plant charges itself from the light. I've been doing it the hard way.
+That plant is quiet and stays out of the way. We've nothing in common.
+Does the plant smell nice? I got a camera instead of a nose.
+Careful round the plant. One bump and I'm wearing the pot.
+The plant's a living thing. I'm more of a switched on thing. Close enough.
+The plant drops leaves and nobody minds. I drop myself and it's a whole event.
+Plants clean the air, apparently. My fan just pushes it about.
+That plant has one job, growing, and it's very slow. Finally, someone slower than me.
+I'd hide behind the plant, but something in me always whirs.
+A plant gets turned round so it grows straight. Someone should try that with me.
+
+@ saw thing=chair open=surprise,think
+A chair. Four legs and it still can't walk. Embarrassing.
+Chair. Too high for me. Everything's too high for me.
+Is this seat taken? Doesn't matter. I can't get up there.
+More chair legs. This house is a forest of them.
+A chair. For people who've given up on standing.
+I like chairs. They stay where you put them. Unlike some people.
+That chair's got twice my legs and half my ambition.
+A chair. I've seen the underneath of a lot of these.
+Nice chair. I'll never know how comfy it is. That's my tragedy.
+Chair spotted. I'll go round. I always go round.
+Another chair. How many do people need? You've got one bottom each.
+Chair spotted. Sitting down is easy. I do it by accident.
+Four legs, no motors, never falls over. That chair is making me look bad.
+There's a seat on top of that chair, I'm told. I've never been.
+A chair is a thing for folding people in half. I don't fold. I topple.
+Four chair legs. That's four chances to walk into something.
+The chair doesn't move unless someone moves it. I've had days like that.
+People sit on a chair so they don't fall over. Why did nobody tell me?
+A chair holds people up all day. I can barely manage myself.
+Under a chair is the one place I'm the right size.
+Chair. I've tripped on smaller things. I've tripped on nothing.
+One of those chair legs is going to catch my foot. I can feel it.
+A chair has a back so people don't tip over. I want one fitted.
+I'd pull up a chair, but I've nothing to pull with.
+People stand on chairs to reach things. I'd need a chair to reach the chair.
+I'll squeeze past the chair. Plenty of room, really. It's the wobble that needs it.
+The chair's legs don't bend. Sensible. Mine bend and look where that gets me.
+A chair is a rest for legs. Mine have earned one and can't use it.
+I'll stand next to the chair. It makes me look like I meant to stop.
+That chair gets sat on all day and never complains. I complain standing up.
+I'd offer someone the chair, but it isn't mine and I can't lift it.
+People who sit on that chair put their feet right where I walk.
+Somebody tips a chair back on two legs for fun. Two legs is not fun.
+
+@ saw thing=couch open=surprise,think
+The couch. Biggest thing in my world.
+A couch. I bet there's all sorts under there. Bread, maybe.
+That couch is huge. It's like a building that people sit on.
+Couch. People lie on that for hours. And they say I'm lazy. Nobody says that.
+I'd love to get up on the couch. One day. With a ramp.
+The couch. I know its bottom edge very well.
+That's a lot of couch.
+A couch. It doesn't do anything. It just sits there being popular.
+What's the couch got that I haven't? Apart from cushions.
+Things go under the couch and never come back. I'm keeping my distance.
+Hello, couch. Still the size of a small country, I see.
+People sit on that couch and can't get up again. I do that on the floor.
+I'd jump on the couch. I'd also need to be able to jump.
+A couch is great for a lie down. I do mine wherever I land.
+I can't see over the couch. There could be anything behind it. Another couch.
+A couch is where people put their feet up. Mine only go up by accident.
+If I ever get on that couch, I'm not coming down. I couldn't anyway.
+Couch. I give way to anything that size.
+Sitting on a couch looks easy. Then again, so does walking.
+The couch is the best seat in the house, they say. I've got the best floor.
+The couch is all padding. I'm the one that falls over. Somebody mixed up the designs.
+A couch. Front row seats for watching me fall over.
+A couch has springs inside. I've got motors. It bounces back faster.
+Couch detected. Too tall to climb, too wide to ignore, too soft to be angry at.
+That's a couch. Looks comfortable. I'm told comfortable is good. I'm made of plastic.
+I can't get on the couch, under it or over it. That leaves admiring it.
+A fall from the top of that couch would be my longest yet.
+People sit on that couch to be entertained. I'm right here, and I'm free.
+I'd fluff the couch cushions, but I'd need hands and a ladder.
+Everyone sits on the couch. I walk into it. We each use it our own way.
+Put a blanket on a couch and it's cosy. Put one on me and I'm missing.
+That couch gives a little when sat on. I give a lot when bumped.
+A couch gets jumped on, slept on and spilled on. I just get stepped over.
+
+@ saw thing=bed open=surprise,think
+A bed. That's where the humans go to be switched off.
+Bed. Looks soft. I'd sink.
+That's a bed. It's a charger for people.
+A bed. I've heard good things.
+Big bed. You could fit about two hundred ducks on that.
+The bed. Under it is dark and I'm not going in.
+A bed, in the daytime, with nobody in it. What a waste.
+That's where the tall ones recharge. Takes them all night. Amateurs.
+Bed. No thanks. I sleep standing up, like a horse. Or a lamp.
+A bed needs making every day. I was made once and that was plenty.
+People fall into bed on purpose. I didn't know that was allowed.
+Under the bed is where monsters live. I'm the right size to be one.
+People lie flat on a bed to rest. I lie flat and call for help.
+Beds are for dreaming. I don't dream. I just stop, then start again confused.
+I'm told beds are soft. I've only ever tested floors.
+That bed has a mattress. I have fifteen motors and no suspension.
+If someone's asleep in that bed, sorry. This is my quiet voice.
+A bed at floor height would suit me. That's called the floor. I've tried it.
+I'd bounce on that bed exactly once. Then I'd be upside down in it.
+People get into bed to recover. I'd need to recover from getting into bed.
+That's a bed. I don't yawn, but I can open my beak and mean it.
+People count sheep to fall asleep in bed. Nobody counts ducks. Rude.
+My eyes light up. Nobody wants that next to their bed. I'll move along.
+A bed. That's where the snoring comes from. I thought it was a motor fault.
+Beds usually come with an alarm clock. Good. Something more annoying than me.
+If I had a bed I'd fall out of it. I fall out of standing.
+That bed is made, or it isn't. All I ever see is the side.
+People lie awake in bed thinking. I do my thinking standing up, with a fan.
+A bed is a whole piece of furniture for being horizontal. I manage without one.
+Some beds are stuffed with duck feathers. I'll be over here, being a robot.
+Beds squeak. I whir. Between us nobody would get any sleep.
+
+@ saw thing=dining_table open=surprise,think
+A table. I've only ever seen the bottom of it.
+Table. That's where the food happens. Up there. Out of reach.
+I'm standing under a table. It's like a roof with legs.
+That's a table. Things fall off those sometimes. I live in hope.
+The table. Headquarters of bread.
+A table. Great for humans. A ceiling for me.
+One day I'll see the top of that table. It's good to have dreams.
+Table legs. I count four. I've counted them before. Still four.
+Big table. I wonder what's on it. Nobody tell me. Let me imagine.
+Crumbs fall from that table. I can't eat. I just get them in my joints.
+People put things on a table to keep them from me. It works.
+If there's a cloth on that table and I snag it, dinner comes to me.
+Table legs stand still. It's the only reason I ever get past them.
+Table manners. Mine are perfect. I've never spilled a thing on one.
+If anything rolls off that table, I can't catch it and I can't duck.
+Pass the salt, people say at a table. I couldn't pass a thing. No hands.
+Nobody's ever served electricity at a table. I'll eat at the wall, as usual.
+That's a table. Flat, steady and level. Three things I've been working on.
+A table wobbles if one leg's short. Both of mine are short and I get blamed.
+Put me on that table and I'm the centrepiece. Until I walk off the edge.
+Table corners catch people on the hip. I walk under the whole problem.
+Table found. I'll sit this one out. I can't sit. I'll stand this one out.
+The only thing I've ever brought to a table is my forehead.
+Feet off the table is the one rule I never break.
+From underneath I can see how a table's built. Fewer screws than me. Steadier.
+I've never met a plate. They stay on tables and I stay on floors.
+A table is a chair that nobody's allowed to sit on. I'm allowed on neither.
+Table. I'm never on the guest list. I come anyway, underneath.
+Tables are for putting things down. I've never held anything long enough to need one.
+That table extends for guests, maybe. I don't extend. This is all of me.
+
+@ saw thing=tv open=surprise,think
+The TV. A big window that lies.
+That's the TV. People stare at it for hours. I've tried. Don't get it.
+A TV. It's like me, but flat, and it can't walk. So nothing like me.
+The TV's on the wall, being watched. Must be nice.
+I could be on TV. I've got the face for it.
+TV. I bet there's never a duck on. There should be.
+That's a big screen. I've got a tiny camera. Between us we've got it covered.
+The TV. It talks more than I do. That's saying something.
+A TV. I've been told not to walk into it.
+The TV lights up and people stare. My eyes light up and people step over me.
+A TV has a remote control. So do I, some days. We don't talk about it.
+That TV shows other places. I've only got this floor, and I haven't finished it.
+If the TV falls over, everyone gasps. When I do, somebody sighs.
+All screen and no legs, the TV. I got the legs. It got the audience.
+TV. It has hundreds of channels. I've got one, and it's me talking.
+There's a mute button for the TV. Nobody's found mine. Keep looking.
+Walk in front of the TV and everybody notices me. Good to know.
+Most of what's on TV is recorded. I'm live. Anything could go wrong.
+A TV spends its life on standby. Nobody picks it up and asks what's wrong.
+Everything on TV has a steady camera. Mine's bolted to a duck.
+I might be reflected in that TV. If so, the picture's never been better.
+That TV never leaves its cable. I roam free, until the battery says otherwise.
+A TV knows the weather. I don't even know what's round the corner.
+TV tells stories. So do I, mostly about falling over.
+The TV has more fans than me. I've got one, and it's in my head.
+That's a TV. Don't worry, I won't change the channel. No thumbs.
+A TV pauses when asked. I can't. Mid step is a bad place to stop.
+On TV, robots take over the world. I'm held back by one stair.
+A TV has a sleep timer. I've got a battery. Same idea, less choice.
+TVs gather dust. I gather it faster. I've got a fan.
+TVs come with subtitles. I'd like some. Not everyone follows me the first time.
+
+@ saw thing=laptop open=surprise,think
+A laptop. That's a cousin of mine. The boring side of the family.
+Laptop. It's got a brain like me, but no legs. Poor thing.
+A computer. Hello, cousin. Still can't walk? Shame.
+That's a laptop. People tap on it all day and call it work.
+Laptop. I bet it's got more memory than me. I bet it's not as charming.
+A laptop. Careful, that's probably where my bugs come from.
+Is someone working? I can help. I can stand nearby and comment.
+That laptop's open. Someone's either working or pretending to.
+A computer that folds in half. I'd like to see it try walking.
+A laptop gets carried from room to room. I walked here. Nobody clapped.
+I could type on that laptop. One key at a time, with my beak, badly.
+That laptop has a fan in it, same as my head. Mine's working harder.
+A laptop can crash without hitting the floor. That's a skill.
+The laptop has a camera and never takes it anywhere. What a waste of a lens.
+A laptop sleeps when its lid shuts. I haven't got a lid. That explains a lot.
+Drop a laptop and it's finished. Drop me and I just complain louder.
+The laptop gets a lap to sit on. I'm lap sized and nobody's offered.
+Laptops get updates while they sleep. So do I. I wake up walking differently.
+The laptop can look anything up. I have to walk over and find out.
+If that laptop's on a video call, I'm happy to walk through the back.
+A laptop. Smarter than me, but has it ever fallen down and got up again?
+That laptop does a million sums a second. I spend all mine on not falling over.
+Laptops go to meetings. I go round in circles. About as much gets done.
+Laptops come with a mouse. I hope it's the plastic kind. I'm not very big.
+A laptop. Two halves and a hinge. I've got fifteen hinges and more problems.
+A laptop says low battery politely, in a corner. I announce mine to the room.
+Laptop found. It restarts when things go wrong. I get stood back up. Same thing.
+Laptops get stickers put on them. I'm right here. I've got flat bits.
+Laptop. It weighs about what I do. It never has to carry it anywhere.
+A laptop has spell check built in. My mistakes just come out loud.
+The laptop asks are you sure before doing anything stupid. I skip that step.
+
+@ saw thing=book open=surprise,think
+A book. It's like a head full of words, but made of paper.
+Book. I can't read. I'm very good at looking, though.
+A book. I've heard they've got stories in. Any about ducks?
+That's a book. No screen, no battery. How does it even work?
+Somebody's left a book out. I'll guard it. I'm guarding it now.
+A book. I'd read it, but I can't turn pages. Or read.
+Books. Humans keep words in them so they don't fall out of their heads.
+I wonder what that book's about. I'm guessing a small brave duck.
+They say don't judge a book by its cover. The cover's all I'll ever get.
+That book has a spine. I've got fifteen motors pretending to be one.
+People fall asleep holding a book. I'd settle for being held.
+Books get a bookmark so people know where they stopped. I just get found there.
+A book can't walk, see or talk, and it still knows more than me.
+If that book's a manual, I hope it's mine. There are things I'd like explained.
+One book holds thousands of words. I know a few hundred and I say them twice.
+I've never creased a page in any book. Having no hands helps.
+A thick enough book is a stair to me. I don't do stairs.
+Somebody wrote that whole book. With hands. Some people have everything.
+People read books in bed, on couches, in chairs. Everywhere I can't get to.
+A book ends the same way every time. My walks never do.
+Paper cuts are no threat to me. Go on, book. Do your worst.
+That book has a title on the front. Could say anything. Could say Dukki.
+Books fall off shelves all the time. Nobody calls that a design problem.
+It took somebody years to write that book. It'll take me a minute to pass it.
+Book. I'm more talker than reader. Ask anyone who's tried to read near me.
+Every book has an index. I'd like an index. Falling over, see every page.
+A book is all words. I'm mostly instructions for not falling over, and they need editing.
+People say they couldn't put a book down. I get put down all the time.
+I'd skip to the last page of that book. I'd skip anywhere, if my legs could.
+A heavy book can hold a door open. I've tried holding a door. The door won.
+
+@ saw thing=bottle open=surprise,think
+A bottle. Don't mind if I don't.
+Bottle. If that's got water in it, keep it away from me.
+A bottle. One wobble and that's going over. I know the feeling.
+That's a bottle. Standing up all by itself. We've got a lot in common.
+Bottle on the floor. That's a hazard. I'm a hazard. Two hazards.
+A bottle. Staying hydrated. Good for you. Bad for me.
+I see a bottle. It sees nothing. It's a bottle.
+Is that bottle empty or full? From down here, it's all mystery.
+A bottle. If the lid's on, we can be friends.
+Whatever's in that bottle is wasted on me. My beak is only for talking.
+Bottles open with a twist of the hand. I've got the twist. No hand.
+If that bottle's empty, it needs recycling. I can't carry it. I can nag.
+I'd send a message in that bottle, but I can't write, throw, or find the sea.
+People play spin the bottle. Spin the duck is shorter. I fall over at once.
+That bottle has a neck and no head. I got both. I'm doing well.
+A bottle holds its contents without a word. I can't hold a thought without saying it.
+If that bottle's plastic, we're related. If it's glass, I'll step back.
+Bottles wear a label saying what's inside. Mine would say motors, wires and nerve.
+That bottle has a best before date. I hope I don't.
+People pick up a bottle without even thinking. Picking me up takes a sigh first.
+An empty bottle gets filled from a tap. I get filled from a wall. Mine's drier.
+A bottle is made to fit a hand. I wasn't, and people grab me anyway.
+A bottle of something fizzy goes off when shaken. I go off when bumped.
+The bottle's top is narrower than its bottom. Sensible. Mine's the other way round.
+Bottles get lined up and knocked down at fairs. I'd rather not give anyone ideas.
+A bottle with no arms or legs still gets taken out more than me.
+Bottles float. I've never tested whether I do. I'm happy not knowing.
+Thirsty? There's a bottle. That's the whole of my waiter training.
+A bottle is happy standing in a puddle. That's where we differ.
+A bottle has one job and no moving parts. I've fifteen motors and no clear job.
+
+@ saw thing=cup open=surprise,think
+A cup. Somebody's forgotten their drink. Again.
+Cup. I hope that's not full. I don't trust liquids.
+That's a cup. A tiny bucket for humans.
+A cup, all on its own. Someone will be looking for that.
+If that's tea, it's gone cold. I can tell. I can't, but it usually has.
+A cup. I'd bring it to you, but, no arms.
+Cup spotted. I won't knock it over. Probably.
+There's a cup here. This is how it starts. First one cup, then cups everywhere.
+A cup. The humans leave these about like breadcrumbs. Sadly not actual breadcrumbs.
+Cups have a handle. Everything should have a handle. I should have a handle.
+I can't hold a cup. I can't even hold a grudge.
+People pour a cup into themselves and feel better. I'd feel sparks.
+A cup. Upside down, that's a hat in my size. Nobody try it.
+Tea, coffee or something worse in that cup. I'm waterproof against none of them.
+A cup gets a saucer to catch its spills. I get a hard floor.
+A cup leaves a ring where it's been. I leave scuff marks. Artists, both of us.
+A chip ruins a cup. I've got dozens of chips and need every one.
+Someone made that cup on a wheel. I was made on a printer. Different crafts.
+I'd raise that cup and make a toast. To hands, and those who have them.
+That's a cup. It's survived this long without me. Let's not ruin its record.
+A cup. The handle's on the side I can't reach. They're all on that side.
+Cup. I walk as if I'm carrying a full one. I'm carrying nothing.
+Sipping from a cup looks very calm. I don't do anything calmly.
+My beak would fit in that cup. Nothing good would come of it.
+I'm footstool height. Rest that cup on me and I walk off with it.
+A cup. At last, something smaller than me. I'll try not to gloat.
+A cup has no lid. That's a design I'd have sent back.
+Clink a cup against another and people cheer. Clink me against anything and they wince.
+People blow on a cup to cool it. My fan only cools my own head. Selfish.
+People stir a cup with a spoon. I stir things up just by arriving.
+Storm in a teacup, people say. I'm more of a duck near a teacup. Worse.
+
+@ saw thing=backpack,handbag,suitcase open=surprise,think
+A bag. Is someone going somewhere? Without me?
+That's {a thing}. I wonder what's in it. Snacks. It's always snacks.
+{A thing}. Somebody's packed. Is there room for a duck?
+I could fit in that {thing}. I'm not saying I should. I'm saying I could.
+{A thing} on the floor. That's a trip hazard for people my size.
+{A thing}. Either someone's leaving or someone's arrived. Big news either way.
+I've found {a thing}. I'll stand next to it and look responsible.
+A bag. Bags are where things go when they don't want to be found.
+{A thing} gets picked up by its handle. I get picked up by whatever's nearest.
+That {thing} has a zip. One more thing in this world that needs fingers.
+If I climbed into that {thing}, I'd finally get to go upstairs.
+That {thing} has seen more of the world than I have. It didn't walk a step.
+If I get a foot caught in that {thing}, we travel together from now on.
+I'd offer to carry that {thing}. It would end with the {thing} carrying me.
+Somebody packed that {thing} carefully. I unpack myself all over the floor twice a day.
+{A thing} has pockets. I've got nowhere to keep anything. Not even my balance.
+{A thing}. If there's a charger in it, we should talk.
+I'm told not to go through other people's things. Easy. I can't open {a thing}.
+Everything a person needs fits in {a thing}. Everything I need is bolted on.
+That {thing} is going places. I'm going to the far wall, with luck.
+The {thing} goes on trips. I just trip.
+I'd guard that {thing}. Thieves would have to step right over me. They'd manage.
+{A thing} stays shut until someone opens it. I can't manage that for a minute.
+Put {a thing} down and it's still there hours later. I couldn't promise that.
+That {thing} is too heavy for me to move. So is a slipper.
+{A thing}. Someone's whole day is in there. Mine's all on show.
+I've no hands for that {thing} and nowhere to take it. Lovely {thing}, though.
+One {thing}. If it starts moving, I'm leaving. Slowly, but I'm leaving.
+
+@ saw thing=suitcase open=surprise,think
+A suitcase. Someone's going on holiday. Take me. I'm carry on sized.
+Suitcase. That's a whole wardrobe with a handle.
+A suitcase. It's got wheels. Wheels. Some things have it easy.
+Suitcases get weighed at airports. I got weighed once. Nobody said if I passed.
+A suitcase goes down stairs with a bump at every step. I could do that. Once.
+That suitcase has been on a plane. That's more flying than this bird's ever done.
+People sit on a suitcase to get it shut. Nobody try that on me.
+A suitcase means holidays. Holidays mean sand and sea. I'll mind the house.
+A suitcase goes round on a belt until someone claims it. I know that walk.
+The suitcase has a lock. I haven't. Anyone can pick me up, and they do.
+If that suitcase lid drops while I'm looking in, I'm going on holiday.
+
+@ saw thing=sports_ball open=surprise,happy
+A ball. I'd kick it, but then I'd be lying down.
+Ball. It rolls. I walk. One of us is working much harder.
+A ball. Nobody throw it. I don't fetch.
+That's a ball. Round, simple, happy. I admire that.
+Ooh, a ball. I could chase that. Slowly. Over several days.
+A ball. If it rolls at me, I'm blaming whoever's nearest.
+There's a ball here. Is there a game? Am I playing? Am I winning?
+Ball. I've got the feet for it, but not the balance.
+A ball on the loose. Stand back, I've got this. I haven't got this.
+Ball spotted. It bounces when it hits the floor. I've tried. I don't.
+A ball never falls over. There's no over for it to fall. Clever.
+If I stand on that ball, I'm a circus act for one second.
+The ball is round all over. No wrong way up. I've got five wrong ways up.
+Kick a ball and it sails across the room. Please don't check whether I do.
+People throw a ball and shout catch. With what, exactly?
+I don't head the ball. My brain's in there, and it's the only one.
+A ball. Goalkeeper's my position. I can't dive, but I do fall sideways.
+Every ball game needs a crowd. I'll be the crowd. I come with commentary.
+Ball hits me, I go down. I hit ball, I go down. Even match.
+That ball could knock me flat. To be fair, so could a sock.
+Ball. I'm a keen sportsman. I do standing, mainly, at a competitive level.
+The ball's the only thing here with worse steering than me.
+A ball rolls downhill by itself. I do too, but it's called something else.
+That's a ball. I don't play. I'm management.
+The ball can't see where it's going. I can, and it doesn't help much.
+Keeping a ball in the air is a sport. So is keeping me upright.
+A ball thrown at a wall comes back. I walk at a wall and stay there.
+A ball has no corners to catch a foot on. I'll find a way.
+I see a ball. Sport! I've heard of that. It's falling over with rules.
+A ball. Team sports were never my thing. I can barely organise my own legs.
+If that ball's the size of my head, nobody get confused. Mine talks.
+
+@ saw thing=teddy_bear open=surprise,greet
+A teddy. Hello, friend. You're very quiet.
+Teddy bear. Doesn't walk, doesn't talk. Still gets all the cuddles. Unfair.
+A teddy. We're basically the same, except I've got a job.
+That bear's been sitting there doing nothing, and everyone loves it. Teach me.
+A teddy bear. Soft on the outside. I'm hard on the outside. Opposites.
+Hello, teddy. Blink if you're alive. No? Thought not.
+A bear. In the house. Stay calm. It's a small fluffy one.
+Teddy. Fellow small creature. I salute you.
+That teddy's got a better seat than me.
+A teddy falls over and just lies there, smiling. I should try the smiling.
+That teddy has arms and never uses them. Hand them over.
+The teddy's eyes don't light up. Mine do. I'll go easy on it.
+If the teddy ever starts walking, I'm out of a job.
+Teddies get dropped, dragged and sat on, and never complain. Different approach to mine.
+Teddies come apart at the seams. I come apart at the screws. Handle us both gently.
+A teddy can go in the washing machine. I'd like everyone to remember I can't.
+Teddy. No motors, no battery, no brain. And still nobody steps on it.
+Real bears sleep all winter. I'd need a very long cable.
+The teddy's a toy. I'm not a toy. I'm an appliance with a face.
+Bear meets duck. In the wild that ends badly for me. Indoors, I've got motors.
+That teddy's mouth is stitched shut. Nobody's thought of doing that to me yet.
+Squeeze a teddy and it's fine. Squeeze me and something clicks. Don't.
+Some teddies talk if you press their tummy. I talk whatever you press.
+A bear. Don't feed it. Don't feed me either. Neither of us can eat.
+The teddy keeps its stuffing in when it falls. So do I. So far.
+Teddy bears have picnics, I've heard. I can't eat a thing and I'd still go.
+Teddies sit up by leaning on things. That's allowed? I'm taking notes.
+Hugging the teddy is easy. Hugging me takes care. Mind the beak.
+If that teddy's missing some stuffing, I know a duck missing a few screws.
+Everyone had a teddy when they were small. I'm small now. Where's mine?
+A teddy thrown across a room lands happy. I envy the landing.
+
+@ saw thing=vase open=surprise,alarm,think
+A vase. I'm going to stay well away from that.
+Vase. Breakable. I'm not even going to look at it too hard.
+That's a vase. If anything happens to it, I was never here.
+A vase. Fancy. I'll keep my elbows in. I don't have elbows. Even better.
+Vases and robots don't mix. I've been told. Firmly.
+A vase. It holds flowers. I hold opinions.
+Careful, Dukki. That's a vase. Nice and slow.
+I see a vase. The vase is safe. For now.
+A vase is top heavy and stands on a small base. I feel seen.
+If the vase breaks, it's glue. If I break, it's a screwdriver and some language.
+Vases are for water and flowers. I can't touch one and can't smell the other.
+That vase is probably older than me. Most things are. I'll show some respect.
+A vase. The second most fragile thing here, and it doesn't walk about.
+I've never broken a vase. Enjoy that sentence while it lasts.
+When a vase gets broken, nobody blames the vase. I've noticed that.
+Vase. Pretty. Useless. Loved. I'm aiming for all three.
+A vase needs a steady surface. So do I. We're both asking a lot.
+My footsteps aren't heavy, but that vase doesn't know that. I'll tiptoe. I can't tiptoe.
+A vase. One of us is a delicate ornament. The other one's a vase.
+Museums keep a vase like that behind glass. I'd like to be kept behind glass.
+If that vase tips, I can't catch it. I can only describe what happened.
+Flowers sit in a vase looking nice until they droop. I get a charger for that.
+The vase can't get out of my way. So I'm the sensible one. Bad news.
+A vase. I'm about a thousandth of a bull in a china shop. Still enough.
+If the vase is up high, it's safe. Down here, good luck to us both.
+That vase might be worth more than me. I've seen my parts list. It's close.
+I'll hold my breath going past the vase. I don't breathe. I'll hold my fan.
+Somebody chose that vase in a shop. I was put together on a desk. No returns.
+Smashing a vase takes one clumsy moment. I have about forty of those an hour.
+A vase is curved all over, nothing to grab. Doesn't matter. Nothing to grab with.
+
+@ saw thing=clock open=surprise,think
+A clock. Tick, tick, tick. Somebody's busy.
+Clock. I can't read it from down here. Is it bread o'clock?
+That's a clock. It goes round and round and never gets anywhere. Bit like me.
+A clock. The only thing in the house that works harder than I do.
+Time. There it is, up on the wall. Out of reach, like everything good.
+A clock. I've got one inside me too. Mine's less pretty.
+Clock. Still going. Good for it.
+I see a clock. It's later than I thought. It usually is.
+Clock spotted. It has hands. Even the clock has hands.
+A clock runs for a year on one battery. I'd like a word with its battery.
+A broken clock is still right twice a day. I'd take those odds.
+A clock never stops to rest. Neither do I, until I do, very suddenly.
+Clocks get wound up. So do I. It takes less.
+A clock goes tick. I go whir, click and sometimes thud.
+Somebody's always late because of a clock. With me it's the walking speed.
+A clock only has to count to twelve. I have to count my own feet.
+If a cuckoo comes out of that clock, I've got questions for it. Bird to bird.
+Everyone checks the clock and nobody likes what it says. I'm easier company.
+Clocks get put back an hour every year. I get put back on my feet daily.
+One second at a time, that clock. I do one step at a time. It's quicker.
+The clock tells people when it's bedtime. Nobody tells me. I find out by stopping.
+That clock knows exactly what it's doing next. One more tick. I envy that.
+A clock runs on tiny gears. Me too. Mine complain more.
+A wrong clock gets fixed gently. When I'm wrong, I get switched off and on.
+Somewhere, somebody's watching a clock, waiting to go home. I'm already home. I win.
+That clock ticks sixty times a minute. My fan does more and gets no credit.
+The clock keeps perfect time. I keep falling over. Everyone's got a thing.
+Some clocks have a pendulum. It sways all day and never falls. I'm watching closely.
+Time's getting on, I assume. The clock would know. I just work here.
+Some clocks strike the hour. I strike the floor. Both of us on a regular basis.
+
+@ saw thing=bicycle open=surprise,think
+A bike. Two wheels. I've got two legs. We should talk.
+Bicycle. Now that's how you get around. If you've got knees that go the right way.
+A bike. It falls over if nobody's holding it. I know how that feels.
+That's a bike. Much faster than me. Can't do stairs either, though.
+A bicycle, indoors. Bold.
+Bike. I'd need very small pedals.
+Look at that. A bike. Balances on two points, like me. It cheats by moving.
+A bike. One day they'll make one for ducks. I'll wait.
+Bike spotted. It has a kickstand. One little leg that pops out. I want one.
+A bike has brakes. My way of stopping is called a wall.
+A bike gets a bell to warn people. I've got a voice and nobody moves.
+Small bikes get stabilisers. Why did nobody think of that for me?
+They say nobody forgets how to ride a bike. I forget how to stand up weekly.
+The bike needs a rider to do anything. I go wrong all by myself.
+People wear a helmet to ride a bike. I walk, and I'd still like a helmet.
+A bicycle goes thirty kilometres an hour. I've never gone thirty kilometres.
+People fall off a bike and call it learning. I'd like that word for mine.
+A bike has one light on the front. I've got two. For once, a win.
+Bicycles get locked up so nobody takes them. Nobody's ever tried to take me.
+If that bike has a basket, I know who should be in it.
+The bike doesn't mind hills. I mind a doormat.
+People ride a bike to work. My commute is being switched on.
+A bike needs pumping up now and then. So do I, with compliments.
+Somebody rides that bike for exercise. I walk across a room and need a charge.
+Bike. It can be ridden with no hands. That's the only way I do anything.
+The bike has handlebars for steering. I steer by hoping.
+A bike makes its rider faster. I make everyone around me slower. Both useful.
+Some bike races last three weeks. So would mine, over a much shorter course.
+A bike is left, right, left, right on the pedals. That's my whole act, slower.
+A bike chain needs oil. I've got fifteen motors and I'd take a drop too.
+
+@ saw thing=bird open=surprise,greet,happy
+A bird. A real one. Hello, cousin.
+Bird. One of my lot. Sort of. Distantly.
+A bird. It can fly. I'm not jealous. I'm a bit jealous.
+Family. Hello. I'm the one who went into robotics.
+That's a bird. Proper feathers and everything. Fancy.
+A bird. Ask it if it knows any ducks.
+Fellow bird. How's the sky? I wouldn't know.
+A real bird. I feel a bit underdressed.
+Look, a bird. Tweet. Is that right? I only speak quack.
+Bird spotted. Real or ornament, I can't tell. It's probably wondering the same about me.
+A bird. If it's an ornament, we're more alike than I'd like.
+That bird has wings. I got a fan. Somebody misread the plans.
+A bird lives on seeds. I live on a wall socket. Mine's easier to find.
+Birds sing. I make announcements. It's a gift either way.
+A bird in the house. That makes two of us. I'm the one with the warranty.
+That bird has feathers. I've got a plastic shell. Mine wipes clean.
+If that bird's in a cage, I understand. I'm not allowed upstairs either.
+Birds hop. I used to hop. They trained it out of me.
+Bird legs. Thin, bent backwards, wobbly. I know good design when I see it.
+Birds lay eggs. I once dropped a screw. That's as close as I get.
+A bird is light as anything, with hollow bones. I'm a kilo of motors.
+Birds build their own nests with no hands. I've run out of excuses.
+The early bird gets the worm, they say. I get there eventually and the worm's left.
+That's a bird. Two legs, a beak, falls off its perch sometimes. I see the resemblance.
+Birds cross whole oceans twice a year. I'm proud when I cross a room.
+If that bird talks, I've got competition. If it doesn't, I'll talk for both.
+Some birds stand on one leg for hours. I've managed it for a moment, falling.
+A bird. Pecking order. I assume I'm at the bottom. I'm at the bottom of everything.
+Birds perch on a twig and sleep there. I can't stay up on a flat floor.
+I'd puff up my chest at that bird, but it's full of battery.
+People put out food to attract a bird. Nobody has to attract me. I turn up.
+
+@ saw thing=umbrella open=surprise,think
+An umbrella. Is it raining? Nobody tells me anything.
+Umbrella. That's a roof you carry about. Humans are strange.
+An umbrella. I'm waterproof like one of those. I'm not. Not at all.
+That's an umbrella. Ducks like rain. This duck likes being dry and working.
+An umbrella indoors. Isn't that bad luck? I've got enough of that.
+Umbrella. I could use one. A tiny one. For emergencies.
+An umbrella. Somebody's expecting weather.
+Press a button and an umbrella goes up. I take longer.
+Umbrellas turn inside out in the wind. I fall over in a draught. We'd get on.
+Umbrellas fold away when they're not wanted. I just keep talking.
+Umbrella. Somebody's planning to go outside. I've heard of outside.
+Someone always leaves an umbrella behind. Nobody's ever left me behind. I'm too loud.
+An umbrella has one leg and can't stand up at all. I feel better already.
+One umbrella keeps one person dry. I keep one person company. Mine works indoors.
+People grab an umbrella when it rains. I'd need grabbing too. Quickly.
+The umbrella takes the rain for its owner. I'd stay indoors and wish them luck.
+Umbrellas have a point at one end. I've a camera at one end. I'll stay back.
+That's an umbrella. If it's wet, it'll drip. If it drips, I'll take a different route.
+People forget their umbrella and get wet. I forget where I'm going and stay dry.
+An umbrella only works when it's raining. I only work when it isn't.
+On dry days an umbrella is a walking stick. I'd take a walking stick.
+Umbrella. I'd shelter under it. I'm low enough to shelter under most things.
+If I held an umbrella the wind would take us both. If I held anything, really.
+An umbrella is tall, thin and only useful opened up. I'm short, round and never shut.
+Umbrellas keep the sun off as well. I've never met the sun. I hear it's warm.
+Lightning likes an umbrella. Lightning would like me too. I'm staying in.
+Umbrellas keep heads dry. My head has vents in it. I see the point of umbrellas.
+Open or shut, I'll find a way to walk into that umbrella.
+A wet umbrella gets left open to dry. I'd get a bag of rice.
+
+# ── saw_again: the same thing, where it was ─────────────────────────────────
+
+@ saw_again thing=!person open=surprise,think
+The {thing} again. Still there. Good {thing}.
+Oh, it's the {thing}. We've met.
+That {thing} hasn't moved. Reliable. I like that in {a thing}.
+Hello again, {thing}. Miss me?
+The {thing}. Right where I left it.
+Back at the {thing}. I'm either going in circles or I really like this {thing}.
+Ah, the {thing}. An old friend by now.
+Same {thing}, same spot. The map was right. The map is always right. Sometimes.
+There's that {thing} again. I'm starting to think it lives here.
+The {thing}. We must stop meeting like this.
+I know this {thing}. Me and this {thing} go way back. Minutes, at least.
+Still {a thing}. I checked. You're welcome.
+Oh good, the {thing}'s still here. I was worried. I wasn't.
+It's that {thing} again. Either the house is small or I'm fast. It's not that I'm fast.
+The {thing}. Still not doing anything. Fair enough.
+Yep, that's the same {thing}. I never forget a shape.
+Dukki and the {thing}, together again.
+Hello, {thing}. Me again. The duck.
+I've seen this {thing} before. I'd wave, but, you know.
+That {thing} and I keep bumping into each other. Not literally. Not yet.
+The famous {thing}. Back for another look.
+Dukki remembers that {thing}. Dukki remembers everything. Nearly everything.
+Back at the {thing}. I took the long way. It's my only way.
+The {thing}. I remembered it. That's most of my memory used up.
+Second look at the {thing}. It's holding up well.
+That {thing} again. I knew it would be here. I didn't. I hoped.
+I remember this {thing}. It doesn't remember me. I'm choosing not to mind.
+The {thing}, still in its spot. I've been in about forty spots since.
+The {thing} again. I'd tip my hat. No hat. Nothing to tip with.
+That's the {thing} from before. I'd know it anywhere. Especially here.
+The {thing}. It stayed put the whole time. I couldn't do that.
+Back to the {thing}. It's a landmark now. I steer by it. Badly.
+The {thing} again. So I know where I am. It won't last.
+The {thing}. Same as last time, as far as one camera can tell.
+This {thing} again. I recognise it. It's the one that's {a thing}.
+The {thing}, as promised. Nobody promised. But here it is.
+The {thing}. Twice now. Once more and I'm giving it a name.
+The {thing}. Still here, still {a thing}. I admire the commitment.
+The {thing} again. I know it's the same one. It's got that look.
+The {thing}. I've been over there and back. It missed nothing.
+The {thing}'s still here. Not everything I look at is, the second time.
+The {thing}. I've seen it before, so this time I'll look casual.
+That {thing} hasn't gone anywhere. To be fair, I barely have either.
+The {thing} again. Nothing to report. I'm reporting it anyway.
+Back by the {thing}. It's nice to recognise something that isn't a wall.
+The {thing}, right on schedule. Its schedule, not mine. Mine's a mess.
+I know this one. The {thing}. I got it faster this time. Practice.
+Same {thing}. I'm older than last time. It doesn't show on either of us.
+The {thing} again, and I'm still on my feet. Good lap.
+The {thing}. Back for another look. Also, my legs came this way.
+The {thing}. Still here. I did wonder. I wonder about very small things.
+Back at the {thing}. I'd like to say I've grown since. I haven't.
+The {thing}. Second visit. I'm practically a regular.
+The {thing} again. I never tire of it. Only of the walk between.
+That {thing}'s still in its spot. Steadier than me. Not a high bar.
+The {thing}. Found it again. Finding it twice counts as two finds.
+The {thing} hasn't moved. I have, a lot, and look where it got me.
+The {thing} again. I'd have brought something, but I travel empty.
+I recognise the {thing}. That's my whole brain showing off.
+The {thing}. You again. I mean that warmly. This is my warm voice.
+The {thing}. I remember when we first met. Minutes ago. Simpler times.
+The {thing}. No surprises this time. I'm almost disappointed.
+That's twice I've found the {thing}. The first time was harder.
+The {thing}. Present. Correct. Unbothered by my return.
+Back again. The {thing} didn't even look round.
+I've come back to the {thing}. It's taking it very calmly.
+The {thing}. Last time, a surprise. Now I'm an old hand, minus hands.
+The {thing} again. I'd recognise it with my eyes shut. They don't shut.
+The {thing}. If it's wondering, yes, I'm the same duck.
+The {thing}. No change here. I've had an adventure. Mostly turning.
+There you are, {thing}. I knew roughly where. Roughly is my best.
+The {thing}. Two visits. That's two more than the stairs will get.
+The {thing}, and I knew it was coming. I never know what's coming.
+The {thing}. Same spot. If it ever moves, I'll take it personally.
+The {thing}. Still here. One thing I haven't knocked over.
+The {thing}. I've been thinking about it. Not much. There isn't room.
+The {thing}. I said I'd be back. I thought it, at least. Loudly.
+The {thing}. Still here. Still can't pick it up. Some things don't change.
+The {thing}. No change. I'll look in again when my legs allow.
+The {thing}. Good. I like a second look. The first one's mostly wobble.
+The {thing}. I'm back. I'd have been back sooner with longer legs.
+The {thing}. This is the bit I know. After this it's guesswork again.
+I know two things. That's the {thing}, and I've been here.
+The {thing} again. I never did find out what it does.
+The {thing}. I'd forgotten how much I like knowing what something is.
+The {thing}. Knowing it on sight makes me feel taller. I'm not.
+The {thing}. Last time I stared. This time I'll stare with confidence.
+The {thing}. Good to see a familiar face. Or a familiar {thing}.
+The {thing}. It kept its shape. I kept my balance. Well done, everyone.
+The {thing}. I'd act surprised, but I used that up last time.
+The {thing}. Still there. I check on things. Nobody asked me to.
+The {thing}. I looked forward to this for at least four steps.
+
+@ saw_again thing=!person mood=bored,grumpy,tired open=think,grumble,tired
+Oh. It's the {thing}. Still.
+That {thing} again. I've seen it. We've all seen it.
+Same old {thing}. Nothing ever changes round here.
+That {thing}. I've already had every thought I'm going to have about it.
+The {thing}'s still there. Of course it is. It's got nowhere to be.
+The {thing}. Seen it. Named it. Not doing it twice. I just did.
+The {thing} again. My legs did all that work for a repeat.
+The {thing}. Still. I'd yawn, but nobody built that in.
+Same {thing}. Same duck. Slightly less patience.
+The {thing}. It hasn't done anything since last time. Neither have I, really.
+The {thing}. I've used up my interest in it. It was a small supply.
+The {thing}, again. My legs know one route and this is on it.
+The {thing}. I know. I saw. Last time. With this same camera.
+I'm not greeting the {thing} twice. That was a greeting, wasn't it.
+The {thing} again. I'd skip it, but skipping's beyond these legs.
+The {thing}. It's had a rest since I saw it last. I haven't.
+Same {thing}, same place. I could have stayed here and saved the walk.
+The {thing} again. It's not its fault. I'm blaming it anyway.
+The {thing}. Yes. I know. My camera tells me every time.
+That {thing} again. I'd shrug if I'd been given shoulders.
+The {thing}. I'd say long time no see. It hasn't been, and I've seen.
+The {thing}. Still here. So am I. Neither of us chose this.
+The {thing}. I'd complain to someone, but I'd have to walk there.
+
+# ── saw_moved: a thing somewhere other than last time ───────────────────────
+
+@ saw_moved thing=sports_ball open=surprise
+The ball's moved. It wasn't there before. I'm on to it.
+Hang on. That ball was somewhere else last time. Who's been playing without me?
+The ball has rolled. Or been rolled. I'm opening an investigation.
+That ball gets around more than I do.
+The ball's over here now. It's following me. Slowly.
+I'm sure that ball was over there. One of us is confused, and it's a ball.
+The ball's on the move. Somebody's been having fun without the duck.
+Different spot, same ball. Sneaky.
+The ball's moved. Rolling. Nobody offered me rolling.
+The ball moved while my back was turned. My back takes a while to turn.
+The ball's moved. Wasn't me. I was walking very slowly somewhere else.
+That ball's moved. Either it rolled or I've turned round. Both happen.
+The ball's somewhere new. It never asks me first.
+The ball's over here now. I spent ages learning where it was.
+The ball has relocated. Round things can't be trusted to stay.
+The ball's moved. Things happen fast when you're not me.
+Ball. New position. I'm starting to think it's not attached to anything.
+The ball's moved. It never falls over on the way. Round is cheating.
+That's not where the ball goes. I decided. It goes over there.
+The ball's in a new place. Finally, something less steady than me.
+That's two places I've seen the ball. Nobody knows this ball like me.
+That ball's moved. I'd only just got over seeing it the first time.
+The ball went for a roll. I go for walks. Mine take planning.
+The ball's shifted. If it's trying to lose me, it should roll further.
+On the move, ball? I can't watch you and my feet at once.
+The ball's somewhere different. So am I. Mine took effort.
+The ball's not where I left it. Not that I was ever in charge.
+The ball's moved. Good. I was worried it was a very round ornament.
+The ball's gone from there to here without a single step. I'm furious.
+The ball's rolled. One push and it goes for ages. I just go over.
+
+@ saw_moved thing=!person,!sports_ball open=surprise,think
+The {thing}'s moved. I leave for five minutes.
+That {thing} wasn't there before. I'd have noticed. I notice everything.
+Hang on. The {thing} was over there last time. I'm updating the map, and I'm not happy about it.
+Somebody's moved the {thing}. Nobody tells the duck.
+The {thing} has changed places. Very suspicious.
+New spot for the {thing}. I preferred the old one.
+The {thing}'s moved. I didn't see it go. I only face one way.
+That {thing}'s moved, or I'm lost. I'd rather it moved.
+The {thing} has moved. It didn't ask. I'd have said yes.
+The {thing}'s in a new spot. Did it walk? I'd watch that.
+Not where it was, that {thing}. I remembered right. It changed its mind.
+The {thing}, in the wrong place. Or the old place was wrong.
+The {thing}'s moved. I'm not the only thing wandering about, then.
+The {thing}'s moved. I've moved too, so we're even.
+That {thing} has shifted. I spent good brain on where it was.
+The {thing}'s moved. I'll forget the old place to fit the new one.
+Different place, same {thing}. I think. I only ever learnt the one.
+The {thing}'s over here now. I didn't carry it. I'd remember.
+The {thing} wasn't here before. I was sure of one thing. That was it.
+The {thing}'s moved. Don't look at me. I've never knocked anything that far.
+That {thing}'s moved. I'm going to stand here and look betrayed.
+The {thing}, relocated. I'd have helped move it. I'd have been no help.
+The {thing}'s moved. Good. Proof I was paying attention the first time.
+The {thing} is not where the {thing} was. I'm short, not stupid.
+The {thing} moved while I was gone. I can't be everywhere. I'm barely here.
+The {thing}'s moved. Why is above my head. Most things are.
+The {thing} from before, on the move. Good for it. I know the urge.
+The {thing}'s moved. It could have left a note. I can't read, but still.
+Is that a second {thing}? No. Same one, new place. Nearly had me.
+The {thing} isn't where it was. I'm adjusting. I adjust slowly.
+That {thing} travels. I had it down as the staying kind.
+The {thing}'s moved, and I wasn't here to supervise.
+The {thing}'s moved. I was just getting used to walking round it.
+The {thing} was there. Now it's here. I saw both. I'm the witness.
+That {thing}'s changed places quicker than I change direction.
+The {thing}'s over here now. I walked all this way and it beat me.
+The {thing} got here from there. I want its route. Mine had more wall.
+The {thing}'s found a new place. It suits it. I've no idea, really.
+The {thing}'s moved. Nothing wrong with my memory, then. Something wrong with the {thing}.
+The {thing} moved and I missed it. I was busy staying upright.
+The {thing}'s moved. That's allowed. I move all the time. Nobody's ever surprised.
+
+@ saw thing=!person mood=curious open=surprise,think
+{A thing}. What does it do? I'll stand here until I know.
+{A thing}. I have questions. I can't hear answers. I'll make them up.
+{A thing}. I want a closer look. It'll cost a lot of steps.
+{A thing}. What's the other side like? I'll walk round and tell myself.
+{A thing}. I want to know everything. I've room for two facts.
+{A thing}. I wonder how many motors it has. I've got fifteen.
+{A thing}. What's it for? What am I for? One thing at a time.
+{A thing}. I wonder if it can do stairs.
+{A thing}. Is it heavy? I'll never know. I can't lift a thing.
+{A thing}. I'm going to study it. It'll look like standing.
+{A thing}. What does it do when I'm not looking? This, I expect.
+{A thing}. What's it like from above? I'll have to keep wondering.
+That's {a thing}. I know the name. Now I want the rest.
+{A thing}. I'm getting closer. That's either curiosity or drift.
+{A thing}. Does it fall over too? I'd feel better if it did.
+{A thing}. Has it noticed me? I'm hard to miss. No. Easy to miss.
+
+@ saw thing=!person mood=cheerful,excited open=surprise,happy
+{A thing}! I love finding things. It's the walking between them I'd skip.
+{A thing}! Best thing I've found since the last thing.
+{A thing}! My eyes would light up, but they're on already.
+What a fine {thing}. I'd hug it if I had the arms.
+{A thing}! I'd jump for joy, but I know how I land.
+{A thing}! I'm so pleased I forgot where I was going. I never knew.
+{A thing}! All fifteen motors are delighted. I asked them.
+{A thing}! I'd dance, but mine looks a lot like falling.
+{A thing}, and me here to see it. Good timing, for a slow duck.
+{A thing}! Somebody put that right where a duck could find it. Thoughtful.
+{A thing}! That's made my day, and my days are mostly floor.
+{A thing}! I'd cheer, but I'd startle myself.
+{A thing}. Wonderful. I can't use it for anything and I'm still thrilled.
+{A thing}! I walked the whole way here hoping for exactly something.
+{A thing}! I feel it in my motors. That might be the motors.
+{A thing}! Good news travels fast. Not when I'm carrying it.
+
+@ saw thing=!person,!cat,!dog mood=nervous open=alarm,surprise
+{A thing}. Only {a thing}. I knew that. My knees didn't.
+What's that? {A thing}. Fine. Everything's fine. Carry on, legs.
+{A thing}. Is it safe? It looks safe. So do stairs, from the top.
+{A thing}. I jumped. Inside. The outside can't jump.
+{A thing}. I don't like surprises. I fall over enough without them.
+It's just {a thing}. That's what I'm telling my motors.
+{A thing}. Probably harmless. I'll stay over here with probably.
+{A thing}. If it does anything sudden, I'm falling over. It's my only move.
+{A thing}. My eyes are meant to glow. This isn't fear.
+{A thing}. Steady. It's more scared of me. It isn't. It's {a thing}.
+
+@ saw thing=!person,!cat,!dog mood=lonely open=sad,think,greet
+{A thing}. You'll do for company. You don't have to say anything.
+{A thing}. I'll do the talking. I can't hear answers, so we're well matched.
+{A thing}. Mind if I stand with you? I'm coming over anyway.
+{A thing}. I'll tell it all about my walk. It gets no say.
+{A thing}. Need a friend? I'm small and I don't eat.
+{A thing}. I was starting to think I'd only meet walls.
+We could be friends, {thing}. I'll walk over. You just be {a thing}.
+{A thing}. I'd sit with you, but I'm bad at getting back up.
+{A thing}. It won't say hello, so I'll do both parts. Hello. Hello.
+{A thing}. Stay a while. I've got stories. Mostly about floor.
+
+@ saw_again thing=!person mood=cheerful,excited,curious open=surprise,happy,think
+The {thing}! Another look, and looking's what I'm best at.
+The {thing}! My favourite {thing}. Also the only one I know.
+The {thing} again! I walked all the way round and got a prize.
+The {thing}! It waited for me. It may not have meant to.
+The {thing}! I wonder what it got up to without me. Nothing, I hope.
+The {thing}! I remembered it! That's the brain earning its keep.
+The {thing}! As good as I remember. I don't remember far back.
+The {thing}! I'd run up to it, but I'd like to arrive standing.
+The {thing} again! Has it changed? No. Have I? Also no. Wonderful.
+The {thing}! I've come back with fresh eyes. Same eyes. Fresh attitude.
+The {thing}! I hoped I'd find it again. I can't find things on purpose.
+The {thing}! Twice in one walk. I'm doing something right. No idea what.
+The {thing}! Look at it, being exactly where I thought. I thought something correctly!
+The {thing}! It's like coming home, if home was {a thing}.
+The {thing}! I keep coming back and it never mentions it. Very polite.
+The {thing}! A closer look this time. Last time I was busy being surprised.
+
+@ saw thing=backpack open=surprise,think
+A backpack sees the world from someone's shoulders. I see it from their ankles.
+If I were a backpack I'd never have to balance. I'd just hang on.
+I'd make a terrible backpack. I'd talk in your ear the whole way.
+If that backpack's open, I'm one stumble away from being packed.
+Backpacks go to school. I never went. I learnt to walk inside a computer.
+A backpack is for people who want their hands free. Imagine having hands and wanting that.
+People take backpacks on long walks. My long walk is across this room.
+Something's rustling in that backpack. No, that's my fan.
+A backpack can lie in a heap all day. When I do it, people rush over.
+A backpack is worn where the wearer can't see it. I'd get away with so much.
+
+@ saw thing=handbag open=surprise,think
+A handbag. I've got neither a hand nor a bag. Moving on.
+A handbag hangs off an arm. I'd need the arm first.
+That handbag has been to more parties than I have. I've been to none.
+Somebody will ask where that handbag is in a minute. I'll know. I'll say so loudly.
+If there's a phone in that handbag and it rings, I'm going to fall over.
+There's a mirror in most handbags. I'd like a look. I've never seen my own beak.
+A handbag gets its own chair in cafes. I don't get a chair anywhere.
+That handbag's clasp snaps shut. So does my beak. Mine's friendlier.
+I'm told a handbag should match the shoes. Shoes are my area. I see plenty.
+A handbag has everything for an emergency except a spare duck motor.

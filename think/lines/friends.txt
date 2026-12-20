@@ -1,0 +1,1156 @@
+# People, cats and dogs: spotting them, walking up to them, saying hello, and finding them gone.
+#
+# A person is spoken to, as "you". Nobody is named: the camera cannot tell who anyone is.
+
+# ── saw: a person ───────────────────────────────────────────────────────────
+
+@ saw thing=person open=greet,surprise
+A human. Tall one. They're all tall ones.
+It's you. I'd know those shins anywhere.
+I see you. You can't hide from a duck.
+There you are. I've been looking everywhere. I've been looking at floor level.
+A person. Quick, Dukki, look busy.
+You again. Good. I had things to say.
+Hello, tall person. How's the weather up there?
+Oh good, an audience.
+I was just talking about you. To a wall. Nice things, mostly.
+Fancy seeing you here. In your own house.
+A human. My favourite kind of person.
+You're here. Excellent. I've been doing great work, and nobody's been watching.
+Look out below. Duck on the floor.
+Hello, you. Yes, down here. Further down. There.
+Nice shoes. I see a lot of shoes, and those are some of them.
+There's my favourite pair of legs.
+Ah, the management.
+Don't mind me. Just patrolling. All clear, by the way.
+You look like someone who's got bread. No? Worth a try.
+I've spotted a human. They're the ones who open doors. Very useful.
+Hello. I'm Dukki. I live on your floor.
+Oh, it's you. I've got about a hundred questions. First one. What's upstairs?
+Here comes trouble. I mean me. I'm the trouble.
+Someone to talk to. Finally. The couch never answers.
+You're just in time. I was about to do something impressive.
+Peekaboo. I see you.
+Are you following me, or am I following you? Either way, hello.
+I see legs. I assume the rest of you is up there somewhere.
+A human. Dukki's favourite. Don't let it go to your head.
+Dukki sees you. Dukki sees everything at ankle height.
+A person. I can tell by the knees.
+I'd wave, but I was built without hands.
+My camera says person. I say hello, whoever you are.
+Somebody's here. I can't tell who. You all look alike below the knee.
+A human, at full height. Some of us manage with less.
+You're tall. I say that to everyone, and it's always true.
+Fifteen motors, and every one of them pleased to see you.
+Someone with hands. I've got a list of things I can't reach.
+You people can do stairs. Don't think I haven't noticed.
+Look who it is. I can't actually tell. Lovely to see you all the same.
+Please watch your step. I'm the small thing that talks.
+I'll try not to fall over in front of you.
+You've got knees. I've got knees. Mine are louder.
+You'll have questions. I can't hear them, which saves us both time.
+That whirring is me being pleased to see you. And a fan.
+Company. I'll do the talking. I always do.
+Good, a person. Someone to pick me up next time I'm on my back.
+It's a long way up to your face. I'll address the shins.
+There you are. Don't look down on me. Actually, you'll have to.
+That's my beak moving, by the way. I'm talking to you.
+Two legs. Same as me. Yours go up a lot further.
+I hear you all start out short. Some of us stay that way.
+A human. You've got thumbs. I've got opinions.
+Someone's here. I'd run over, but I only have the one speed.
+A person. I'll act natural. This is it. This is natural.
+You're on my floor. It's fine. I share.
+Big feet. I notice feet. It's where I live.
+I know a person when I see one. It took a lot of training.
+There's a person. I'd bow, but I might not get back up.
+I'm not asking to be carried. I'm just standing here, being portable.
+You look busy. I'm guessing. All I've got to go on is shins.
+Human detected. That sounded like a robot. I am one, but still.
+Admire me whenever you're ready.
+I've been good. Nobody can prove otherwise.
+I see a person. The person can probably see a duck. Lucky person.
+Tall, two legs, no beak. That'll be a person.
+I had something clever ready for you. It's gone. It does that.
+You take everything above the knee, I'll take under the furniture. Teamwork.
+Mind your toes. I don't steer as well as I talk.
+Excuse the wobble. I'm standing on purpose.
+Good, a witness. Watch me stay upright.
+Whoever you are, you've got excellent taste in ducks.
+I've been guarding the floor. None of it's missing.
+That's a lot of person. I'll start at the feet and work up.
+A person. Do I get picked up now? I'm never sure how this works.
+Smile. You're on camera. It's a very small camera.
+I'd look you in the eye, but the kneecap's closer.
+You walk on two legs too. You make it look easy. It isn't.
+Hold still. I'm checking you're not furniture. No. Wrong number of legs.
+I'm the duck. You may have heard me coming.
+If you said something just now, I'm taking it as praise.
+I'm small, but I'm the only duck in the room.
+Person. Tall. Friendly, I've decided.
+You open the doors, I'll supervise.
+Don't worry, I don't bite. The beak's only for talking.
+I see you. Pretend you were hoping a duck would turn up.
+If you hear a thud later, that was me.
+I'm fifteen motors in a duck suit. Pleased to see you.
+Need anything fetched? Bad luck. No hands.
+A person. I'm at ankle height and full of confidence.
+You got the long legs. I got the charm. Seems fair.
+One day I'll know which person you are. Not with this brain.
+Careful with me. I'm more breakable than I act.
+Tallest thing I've seen all day. It's a low bar. I am the bar.
+A person. I'll keep it short. I keep everything short.
+Person found. Switching on the charm. It was already on.
+Don't adjust your eyes. I really am this size.
+I've got a camera and I've pointed it at you. That's affection.
+Feet. With a person attached. The best kind of feet.
+I come up to your shin, and I'm proud of it.
+A person. Suddenly, things on shelves are possible.
+I found you with one camera and a brain the size of a thumbnail. Be impressed.
+I'm glad it's you. To be fair, I'd be glad of anyone.
+There's a person. I should say something clever. Duck. That's all I had.
+Is this a bad moment? I can't tell. I'm staying.
+There's a whole top half of you I can't see from here.
+I walk, I talk, I fall over. You've caught the middle one.
+We're both on two legs. We should stick together. You can carry.
+I can't do stairs, but I can do hello. Hello.
+Stay a while. Sooner or later I fall over, and it's worth seeing.
+I'd stand on my toes, but I haven't got that motor.
+A person. I've rehearsed this. Hello. That was it.
+Ask me anything. I won't understand a word, but ask.
+I come with a fan in my head. No extra charge.
+Take me to your leader. Unless that's you. Then carry on.
+You're blocking the view. You are the view. Carry on.
+A human. Top of the food chain. I'm top of the floor.
+There's a person. Chest out. I haven't got a chest. Beak out.
+I'm why you check the floor before you step back.
+Person. I'll be charming for as long as I stay upright.
+A person. Am I supposed to quack? Nobody gave me the instructions.
+I've got news. I walked here. That's the news.
+A person. Lovely. I'll be underfoot if you need me.
+A pair of legs. I hope there's a person on top.
+You're the second best walker in the room.
+I saw you first. It helps that you're enormous.
+I'd offer you a tour, but I only know the bits without stairs.
+You've got pockets, hands and height. I've got a beak. I'm not bitter.
+I should warn you. I'm even cuter close up.
+There's a person. Everybody look impressive. That's just me, then.
+You're here. I'll put on my best walk. It's also my only walk.
+A person. I'd roll out a carpet, but I trip on those.
+If I've got fluff on my beak, don't tell me. I can't reach it.
+Person. Excellent. I do my best work in front of people. And my worst.
+I'm told people like ducks. I'm relying on it.
+Kneel down sometime. I'd love to see the rest of you.
+I fetch nothing and I talk back. Best pet you'll ever have.
+I was told there'd be people. Nobody said how tall.
+You've got a lap. I've heard good things.
+You'll notice I talk a lot. It came with the beak.
+
+@ saw thing=person mood=excited open=greet,happy,surprise
+It's you! Best bit of my day. Don't tell the couch.
+A person! Watch this. I'm going to walk. Ready? Walking.
+You're here! I've got so much to show you. It's mostly floor.
+Someone's here! Somebody's actually here!
+Human! Human! Sorry. I get excited.
+Oh, brilliant, it's you. Stay there. I'm coming over. Give me a minute. Or five.
+Look look look. It's me. And it's you. Both of us.
+A person! I've got legs and I'm going to use them!
+It's a person! Everything's whirring! That's all fifteen motors!
+You! Yes! I was hoping for a you!
+I'm so pleased I might do a turn. Stand back!
+Somebody to show off to! Don't blink. I'm quick. I'm not quick.
+A person! Even my fan's excited!
+Legs! Person legs! The best legs!
+You're here and I'm here! What are the chances? Quite good. I live here.
+I'd jump for joy, but my legs voted no!
+It's a person! I don't know which one! Doesn't matter! Hello!
+I'm wagging! Ducks don't wag. I'm wagging anyway!
+Person! Big day! Biggest thing since the last person!
+Look, my eyes lit up! They were on already, but they mean it now!
+Someone's here! I'm coming as fast as I can! Please enjoy the wait!
+A person! Pick me up! Put me down! I don't mind which!
+I can't clap, so imagine clapping. Loud clapping!
+A person, a real live one! Steady, legs. Steady.
+You! Me! Same room! I'll try not to fall over with joy!
+I've got so much energy! One whole battery's worth, all for you!
+There's a person! Everyone stay calm! I mean me! I'll stay calm!
+My beak's going faster than my brain! It usually wins!
+Best thing I've seen all day! Sorry, everything else!
+A person! Quick, before I calm down. Hello! Hello! Hello!
+I'm doing a happy dance! It looks like wobbling. It's a dance!
+You're tall, I'm thrilled, and I've no idea what happens next!
+
+@ saw thing=person mood=grumpy,tired,sleepy open=think,grumble,tired
+Oh, it's you. Don't ask me to do tricks. I'm off duty.
+A person. I'd say hello properly, but I'm rationing my enthusiasm.
+You. Good. Can you do something about how tall everything is?
+Hello. Before you say anything, I'm not in the mood. I'm a bit in the mood.
+Oh, hi. You've caught me at a low point. It's all low points, I'm very short.
+A person. I'll be charming in a minute. Possibly two.
+You've got long legs. I've had a long day. I know which I'd rather have.
+Lower your expectations. Lower. About my height.
+I'd light up for you, but my eyes are already doing all they can.
+I've walked enough for both of us. You take over.
+Somebody's here. I'll nod. That's the full welcome.
+You could carry me, you know. I'm not hinting. I'm asking.
+More legs. Everywhere I look, somebody taller than me.
+Talk quietly. I won't catch it either way, but talk quietly.
+This is my happy face. It's the only face I was given.
+A person. Fifteen motors, and not one of them in the mood.
+You can sit down whenever you like. I have to fall over.
+A person. Hello. There. Don't say I never make an effort.
+If you've come to see me being adorable, I'm closed.
+Step over me if you must. I'm not moving for anyone.
+I'd complain to you, but you'd only answer and I'd miss it.
+The legs are on strike, so you'll have to come to me.
+I had one hello left, and you've just had it.
+You're very upright. Some of us are finding that hard work.
+Pat my head or leave me be. Either's fine. Patting's better.
+A person. I'm pleased. Inside. Deep inside, near the battery.
+
+@ saw thing=person mood=lonely open=greet,happy,sad
+There you are. I was beginning to think it was just me and the furniture.
+A person. A real one. I've missed having someone to talk at.
+You came back. I mean, I wasn't counting the minutes. I was, though.
+Finally, a face. It's been all walls today.
+Stay a bit. I'll be interesting, I promise.
+Somebody's here. I was starting to narrate myself.
+You're real. I checked twice. The camera agrees.
+There's a person. My eyes have had nobody to light up for.
+I've been saving up hellos. Here's the first of many.
+A person. I'd hug your ankle if I had arms.
+Company. I'd forgotten what it looks like. It looks like shins.
+I've been practising conversation. Both sides. I kept winning.
+A listener. I'll try not to use you all up at once.
+A person. I was beginning to think you were a rumour.
+A person. Don't go far. Far, for me, is the next room.
+You came. Or I came. Somebody came, and that's the main thing.
+It's been very quiet. Just me and a fan.
+I've got a lot of talking stored up. Brace yourself.
+I'll follow you about, if that's all right. It's happening anyway.
+I was doing fine by myself. Nobody saw it, so it's hard to prove.
+Somebody. At last, a reason to have a beak.
+Sit near me. Stand near me. I'm not fussy.
+You're here. I can stop telling jokes to myself. I'd heard them all.
+A person. I've been looking for exactly this many people. One.
+A pair of legs. I could cry. I wasn't fitted with tears, so take my word.
+You'll do. I mean that warmly. You'll do very nicely.
+
+@ saw thing=person dist=close open=surprise,alarm,greet
+Whoa. You're very close. Hello, shoes.
+Mind the duck. I'm right at your feet.
+You snuck up on me. That's my job.
+Careful where you step. I'm small, but I've got feelings. And a camera.
+That's a lot of leg, very suddenly.
+Toes. Yours. Very close to mine. Nobody move.
+You're close enough to pick me up. I'm only pointing it out.
+If you step back now, we'll both regret it. Mostly me.
+A person, at point blank range. All I can see is leg.
+Close up, you're mostly knees. Good knees.
+There you are. I had to tip my whole head back for this.
+You're so close you don't fit in my camera.
+A person, right on top of me. Not literally. Let's keep it that way.
+I didn't see you until I was under you. That's a height problem.
+You're close enough to hear my fan. That's the sound of thinking.
+You're very near. I'd back up, but I don't do reverse well.
+This is close. Any closer and I'm a shoe.
+You're two steps away. Your steps. For me, that's an outing.
+A person, close up. You're even taller from here.
+Excuse me. I appear to be standing in your shadow.
+Stay still. I'm going round you. Wide turn. Big duck.
+That's near. I could touch you, if I had anything to touch with.
+I nearly bumped into you. You're welcome. I mean, I'm sorry.
+This close, I'm supposed to say something charming. Nice ankles.
+You've got me cornered. In the middle of a room. That takes skill.
+Someone's in my way. I mean, someone lovely is in my way.
+
+@ saw thing=person dist=far open=greet,surprise
+I see you over there. Don't move. I'm coming. Slowly.
+There's a person way over there. Hello. Can you hear me from there?
+Someone's across the room. That's a long trip for me, but you might be worth it.
+A whole person, head and all. Distance is the only way I get to see one.
+A person, far off. Hello from the small dot on the floor.
+You're a long way off. I'd shout, but this is as loud as I go.
+That's a long way off. Meet me halfway. Meet me most of the way.
+A person on the far side. I'm waving. Imagine a wing going up.
+Somebody's over there. I'd come over, but it's a commitment.
+Don't leave. You're a long walk away, and I'm doing the sums.
+You're being admired from a distance by a duck. Just so you know.
+There's a person over there. If I set off now, I'll arrive eventually.
+You're right across the floor. That's a lot of floor between friends.
+Spotted you from across the room. Good camera. Good duck.
+You're over there, I'm over here. One of us has longer legs. I'm looking at you.
+That far off, you could be anyone. Close up, too, to be fair.
+A person at the other end. I could be there in no time. In some time.
+I've seen you. Being far away won't save you from a greeting. Hello!
+Don't come running from over there. I startle, and then I fall.
+A person, across the room. That's abroad, for me. I'll send my regards.
+I'd blow you a kiss from here. Hard beak. Sorry.
+You're over there being tall. I'm over here being supportive.
+I must look small from over there. I look small from anywhere.
+I see a person over there. Tiny from here. Is this how I look to you?
+Stay over there a moment. I'm at my most impressive from a distance.
+
+# ── saw: a cat ──────────────────────────────────────────────────────────────
+
+@ saw thing=cat open=surprise,alarm,greet
+A cat. Nobody make any sudden moves.
+Cat. I'm not a toy. I'm not a bird. Well, I'm sort of a bird. Forget I said bird.
+Hello, cat. We both know who's in charge here. It's you. It's definitely you.
+A cat. Four legs, a tail and a plan. I don't trust the plan.
+Please don't knock me over. I know you want to.
+Here, puss. Actually, stay there, puss.
+That cat's looking at me like I'm lunch. I'm mostly plastic, you know.
+A cat. The other small thing that wanders round the house judging people.
+Meow. Did I say that right? I've been practising.
+The cat's seen me. It's doing that thing where it pretends it hasn't.
+Cat. Graceful, quiet, never falls over. I don't like it.
+Nice whiskers. I mean that. Please don't pounce.
+Hello, kitty. I come in peace. I always come in peace. I can't do anything else.
+A cat. It could push me over with one paw, and it knows it.
+I'm a duck, not a mouse. Just so we're clear.
+Truce? I'll stay on my bit of floor and you stay on all the rest of it.
+The cat. My rival for cutest in the house. I'm winning. Don't tell it.
+That's a cat. I've read about these. They hate things on shelves.
+A cat. Always lands on its feet. I land on my face.
+Cat. Nine lives, I'm told. I've got one battery.
+Please note, cat, my eyes light up. They are not for chasing.
+A cat. It can jump onto anything. I can't do a step.
+A cat. Silent on its feet. I've got fifteen motors announcing me.
+Cat, I'm not the vacuum cleaner. I'm the charming robot.
+Cat. I've got wires inside, not string. Don't get ideas.
+Cats can sleep anywhere. I can fall over anywhere. Both are gifts.
+A cat. It naps and it's sweet. I stop and I'm broken.
+Cat. Curiosity is bad for you, I hear. And I'm fascinating.
+A cat. It can't stand water. Neither can my electrics. Friends?
+Cat. Claws in there somewhere. I've got a beak. It only talks.
+A cat. It gets under the furniture. I just walk into it.
+That cat can see in the dark. I just glow in it.
+Cat. You've been upstairs, haven't you? Don't rub it in.
+A cat. My whole thumbnail of a brain says careful.
+Of all the things to fall over in front of. A cat.
+A cat. Never wobbles. I'd love a look at how that's done.
+A cat. I'd run, but I'd fall. Then where would we be?
+Stay calm. A cat. Walk normally. I don't know what normally is.
+Cat spotted. I'd tiptoe past, but my feet only do clomp.
+Cats find the warmest seat going. I am not a seat.
+A cat. It washes itself. I get a cloth, if I'm lucky.
+A cat. Its ears swivel. My whole head swivels. Nearly the same.
+Cats chase small things that move. I'll stand very still.
+A cat. Soft landing, if I fall that way. I wouldn't risk it.
+Cats get their own door, I hear. I can't reach a handle.
+A cat. The tail says what it's thinking. I can't read tail.
+Don't look at the beak, cat. It moves when I talk. It isn't food.
+A cat. Hunter, climber, acrobat. I walk, and sometimes not even that.
+A cat. Winning one over takes years, I hear. I'll start now.
+A cat. Small, soft and dangerous. I'm small, hard and harmless.
+A cat. It balances on fences. I struggle with rugs.
+Yes, cat, my face is a camera. Smile.
+A cat. I can't purr. My fan has a go.
+Cat. I'm told you ignore everyone. I can't hear anyone. Good match.
+A cat. I'll keep my distance. It gets to decide if that works.
+Whatever I do next, a cat will have watched me do it.
+First rule of cats, don't look scared. I've only got one face.
+A cat. My eyes light up at cats. They light up anyway.
+A cat. It's had lots of practice being an animal. I'm new.
+A cat. Real teeth, real reflexes. I've got a moving beak and good intentions.
+If the cat pounces, I fall over. If it doesn't, give it a minute.
+A cat. It stretches when it wakes. I twitch fifteen motors.
+A cat. Fits through any gap. I get stuck in open doorways.
+Cat. I know about cats and dangling things. Nothing on me dangles.
+A cat. I'm about its height. There the fair fight ends.
+A cat. Fast asleep or about to strike. With cats it's the same look.
+A cat. I waddle. It prowls. It got the better word.
+A cat. I'm not prey. I'm far too crunchy.
+A cat. It has never once walked into a wall. Imagine.
+A cat. It can reach all of itself. I can't touch my own head.
+Before anything happens, cat, I'd like it known I was friendly.
+That's a cat, and I'd climb something, but I'm me.
+A cat. A cat! I mean, a cat. Calm duck. Very calm duck.
+A cat. It was built for hunting. I was built on a desk.
+A cat. Kept for its looks and its company. Same as me, then.
+A cat. Runs all day and never needs a charger. How?
+Cat. I come with an off switch. I'm guessing you don't.
+Cats are allowed on the furniture. I can't get on the furniture.
+
+# ── saw: a dog ──────────────────────────────────────────────────────────────
+
+@ saw thing=dog open=surprise,greet,happy
+A dog. A real one. With legs and everything.
+Hello, dog. I'm Dukki. I'm not a chew toy. Lovely to meet you.
+Dog. Big, happy and coming this way. Oh dear.
+Who's a good dog? Is it you? I think it's you.
+A dog. Four legs. Now that's just showing off.
+Woof. Did I say that right? I only speak duck.
+Please don't fetch me.
+That's a dog. It wags. I waddle. We've both got a thing.
+Nice tail. I haven't got one. I've got a battery.
+Hello, doggo. Don't lick the duck. The duck's electric.
+A dog. Finally, someone who's this excited about everything.
+Sit. Stay. Worth a try.
+I'm not a ball. I know I'm roughly ball sized. I'm not a ball.
+The dog's looking at me. I'm looking at the dog. Somebody say something.
+A dog. Man's best friend. I'm man's best duck. No overlap, no problem.
+Easy, big dog. I fall over if you breathe on me.
+Dog. Smells everything. I've got no nose. Between us, we've got one nose.
+Good dog. Gentle dog. Please be a gentle dog.
+A dog. It rolls over on command. I roll over without one.
+Dog. Some are bred to carry ducks about. I'd rather walk.
+Dogs get treats for sitting. Standing's harder, and I get nothing.
+A dog. It needs a lead. I'm slow enough without one.
+A dog. Good ears. It's been hearing my motors for a while.
+Dogs get walks outside. I've heard about outside. Sounds big.
+Dogs chase their tails. I chase nothing and still fall over.
+A dog. It can smell fear. Good luck smelling it on plastic.
+Dogs play dead for treats. I do it for free, often.
+Dogs bury things for later. I can't dig. I can barely bend.
+Dog. Teeth one end, tail the other. I'll talk to the middle.
+Dogs love sticks. My legs are not sticks. I see the confusion.
+Dogs take stairs at a run. I'd settle for one, slowly.
+Dogs learn new words every week. Mine all came built in.
+A dog. It guards the house. I wander it. Same job, less biting.
+Dogs get called good every single day. I'm just saying.
+Dogs tilt their heads when puzzled. With me, a motor slipped.
+A dog, and I can't throw a thing. Worst playmate in the house.
+Dogs have packs. I could join. I'd be the one at the back.
+Some dogs herd things. I won't be herded. I can barely be steered.
+A dog. Dogs greet each other nose to tail. I'd prefer a nod.
+Dogs get to the door first, every time. I'm still setting off.
+Dogs shake themselves dry. If I did that, bits would come off.
+A dog. Loyal, brave, fast. I'm two of those on a good day.
+A dog. They chase cars. I couldn't catch a parked one.
+Dogs come when called. I come when I feel like it, eventually.
+A dog. I've got fifteen motors. It's got four legs. It still wins.
+Dogs beg for scraps. I can't eat. I beg for attention.
+A dog. Four paws. I've got two flat feet, both nervous.
+Dogs dream about running. So do I. It's the nearest I get.
+For the record, dog, I'm house trained. Falls don't count.
+Dogs can sense an earthquake coming. I can't sense a rug coming.
+Dogs stick their heads out of car windows. I've got a fan.
+A dog. It bounds. I've never bounded. I once hurried.
+A dog. I bet nobody's ever had to stand it back up.
+A dog. It sheds hair. I only shed the odd screw.
+Dogs get told off for jumping up. I've never been a suspect.
+Dogs chase whoever brings the post. I'd need a week's notice.
+A dog. Top dog, I assume. I'm happy being bottom duck.
+Dogs catch things in their mouths. I can't catch myself.
+One walk makes a dog's whole day. I get walks all day.
+A dog. It digs up gardens. I've never even seen a garden.
+Rule one with dogs, don't run. Finally, a rule for me.
+I'm at exact sniffing height for a dog. That's a design flaw.
+Dogs love a squeaky toy. My motors squeak a bit. Oh no.
+A dog. Lights, fan, beak. One of those must be interesting to it.
+That dog won't know what I am. I'm still working it out.
+Nothing on me smells of food, dog. I'm a very boring find.
+If we raced, dog, I'd come second. That's a medal.
+Dogs can find home from anywhere. I get lost behind a door.
+Be cool, legs. It's a dog.
+Dog. I'm friendly. I'm also breakable. In that order.
+I know one game, dog. It's called standing.
+A dog. I hope it likes ducks. As friends, not as dinner.
+I'd wag if I could, dog. Count the eyes lighting up.
+A dog. Could be a puppy. I'm hoping for old and sleepy.
+Just so the dog knows, I'm on the staff here.
+Dog, meet duck. Duck, stay upright.
+Stand tall, Dukki. It's a dog. Well, stand.
+Some dogs pull sleds. I'd need a small sled and a patient dog.
+
+@ saw thing=cat,dog mood=excited open=surprise,happy,greet
+A {thing}! An actual {thing}! Hello! I'm a duck!
+Ooh, the {thing}. I love the {thing}. The {thing} is undecided about me.
+It's the {thing}! We're going to be best friends. It doesn't know yet.
+{A thing}! Look at my eyes. That's as lit as they go.
+{A thing}! Real fur! I've only got plastic, but it's keen plastic.
+{A thing}! I'd run over, but I can't. I'm hurrying inside.
+The {thing}! All fifteen motors want to say hello at once.
+{A thing}! A real live {thing}! And me, a real duck, more or less.
+{A thing}! I'm going to be calm about this. {A thing}! That wasn't calm.
+{A thing}! I could fall over from excitement. Or from anything, to be fair.
+{A thing}! So much to tell it, and it won't follow a word. Perfect.
+The {thing}! Something inside me just whirred. That's joy, or a fault.
+{A thing}! Somebody else who lives down at floor level. A neighbour!
+{A thing}! Quick, the friendly walk. It's the same as my normal walk.
+{A thing}! I've always wanted a friend with a tail. Or a tail.
+{A thing}! I'm lost for words. No I'm not. {A thing}! Look!
+{A thing}! Be still, my motors.
+{A thing}! I'd jump for joy. Think of this as jumping.
+{A thing}! I'd wave both arms if anyone had fitted any.
+
+@ saw thing=cat,dog dist=close open=alarm,surprise
+That {thing} is very close. I can see right up its nose.
+Whoa. Big {thing}. Close {thing}. Nice {thing}.
+Personal space, {thing}. Personal space.
+{A thing}, right here. I could count its toes. I'm busy panicking.
+That {thing} is close enough to step on me. Please look down.
+{A thing}, right in front of my camera. All fur from here.
+Very close {thing}. I'd back away, but backwards is my worst direction.
+The {thing}'s close enough to hear all fifteen of my motors worrying.
+{A thing}, an arm's length off. Not my arm. I haven't any.
+{A thing}. Close enough to fog my lens.
+The {thing}'s right beside me. Nobody sneeze.
+{A thing}, this close. One more step and we've met. I'm not ready.
+If that {thing} turns round quickly, I'm going over.
+The {thing} is right there. I'm standing still and thinking small thoughts.
+{A thing}, close enough to touch. I can't touch things. It can.
+Nearly walked into {a thing}. That would have been a first and a last.
+Up close, {a thing} is bigger than I'd planned for.
+The {thing}'s so close I can see myself in its eye. I look worried.
+{A thing}, nose to beak. I didn't agree to this meeting.
+
+# ── saw_again: back where they were ─────────────────────────────────────────
+
+@ saw_again thing=person open=greet,surprise,think
+You're still here. Good. So am I.
+Oh, you again. You haven't moved. Are you stuck? I get stuck.
+Still there? I've done a whole lap, and you've done nothing. No judgement.
+Me again. Miss me? It's been minutes.
+Back again. You, me, this bit of floor. It's becoming a thing.
+There you are, right where I left you. Good human.
+Still sitting there? I've walked miles. Duck miles.
+Hello again. I've been round the whole house. It's all still there.
+You're exactly where you were. I like that in a person.
+Oh, hi. Yes, it's the duck again. I do rounds.
+I'm back. Did you notice I was gone? Lie if you have to.
+Same spot, same legs. At least, I think they're the same legs.
+You've not moved. I respect that. Moving's overrated. I should know.
+A person here again. Either you stayed, or you all take turns.
+Still there. You're more reliable than my balance.
+I went away and came back, and you kept the place for me.
+Here you are again. I'd say small world, but it takes me ages to cross.
+You're here again. You'd make a good landmark.
+Same person, same spot. One of us is in a rut. I walk in circles.
+I've been everywhere I can reach, and I've come back to your feet.
+You stayed put. That makes one of us who can.
+Still in that spot. I'd stay still too, if I had a spot.
+Here we both are again. I did all the walking, for the record.
+You haven't left. I only went to give you time to miss me.
+A person, right where I expected. I love it when I'm right.
+Back to you. Every route I take seems to end at your legs.
+You again. Me again. Neither of us has got any taller.
+I knew there'd be a person here. I remember things. A few things.
+Still here, and still not down on the floor with me. Your loss.
+Same place as last time. You're the easiest thing in here to find.
+I come past here a lot. You're here a lot. We should talk.
+Have you grown since last time? No. That's just what people look like.
+Second time I've found you. I'm getting good at you.
+Here I am again. I brought nothing. I never bring anything. No hands.
+You've kept very still. I've kept very busy. We both did our jobs.
+I've checked. You're still the tallest thing I know.
+I remembered you'd be here. Me. Remembering. Mark the occasion.
+I never get tired of finding you. My legs do, but I don't.
+Seen you here before. I'd say we're regulars.
+You stayed. It must be something I said. I'm very good company.
+You haven't gone anywhere. I've gone everywhere. Everywhere without stairs.
+You're easier to find than my way out of a corner.
+Person, same place, second time. I'm building quite a friendship from my side.
+A person where there was a person before. My memory works. Tell everyone.
+If you saw me go past earlier, I was magnificent. If not, I was still magnificent.
+I'm back, and I'm still upright. I thought you'd want to know.
+I come and go. You just are. It's very calming.
+Once more past the person. This lap's for you.
+Look who hasn't left. I'd have noticed. Eventually.
+Here again. I've said hello once already. Have another. They're free.
+I've had time to think up something clever. I spent it walking.
+You stay, I go round. It's a good system. I thought of it.
+Guess who. It's the duck. It's always going to be the duck.
+You've been here all along. I've been off wobbling elsewhere.
+Still here. You're either very comfortable or very patient. I'm neither.
+Twice in one place. People will say we're friends. I'll say it first.
+
+@ saw_again thing=cat,dog open=surprise,think
+The {thing}'s still there. Hasn't moved. Living the dream.
+Oh, it's the {thing} again. Still asleep? Typical.
+Same {thing}, same spot. We're not so different. Except for all the walking I do.
+Hello again, {thing}. No, don't get up.
+The {thing}. Right where I left it. Probably plotting.
+Still there, {thing}? Good. I like to know where you are.
+The {thing} again, same place. One of us has been busy. Me.
+{Thing}, still there. Good. Things that stay put are my favourite things.
+The {thing}, exactly where it was. I'm starting to think it's an ornament.
+The {thing}'s got a spot. I haven't got a spot. I've got a route.
+The {thing} hasn't moved. I've moved loads and ended up here anyway.
+{Thing}. Same place. I'm not checking on you. I'm passing. Slowly.
+The {thing}, right where I remembered. My memory works! I had doubts.
+The {thing}'s still there. Staying in one place. I must try that.
+The {thing} again. That's twice we've met. We're practically friends.
+Same spot, same {thing}. Very relaxed, or waiting for me.
+The {thing}, again. I keep ending up here. My legs like it.
+Second time past the {thing}. Still no trouble. I'm on a streak.
+The {thing}, in its usual place. I've got one too. It's the floor.
+{Thing}, you've kept still all this time. Teach me. I wobble standing.
+That {thing} again. I came the long way. It's the only way I know.
+The {thing} hasn't gone anywhere. Sensible. Going places is harder than it looks.
+Only me, {thing}. Don't worry, I'm still harmless.
+The {thing} again. It's held that spot longer than I hold any pose.
+That {thing} hasn't moved an inch. When I move an inch, it takes planning.
+Back at the {thing}. It's a landmark now. Turn left at the {thing}.
+That {thing} again. I've worked out what to say to it. Hello.
+That's the {thing} from before. I can tell by where it is. Only by that.
+The {thing} again. This time I'll walk past like I meant to.
+{Thing}, hello again. Nothing new to report. I walked. I'm back.
+The {thing} keeps to its spot. I can't even keep to a straight line.
+There's the {thing}. It didn't follow me. I'm relieved, and a little hurt.
+The {thing}'s still there, and still leaving me alone. Long may it last.
+{Thing}! We meet again. You look the same. I've got more dust.
+
+# ── saw_moved: somewhere else than last time ────────────────────────────────
+
+@ saw_moved thing=person open=surprise,greet,think
+You've moved. I had you down as over there.
+Oh, you're here now. Nobody tells me when the humans move.
+Hang on. You were in a different spot before. Are you following me? I'd be flattered.
+There you are. I looked where I left you, and you'd gone. Rude.
+You get around, don't you? Not as much as me, but still.
+A person, in a new place. I'm updating the map. Stop moving. It's a lot of work.
+You were over there, and now you're over here. Show off. Long legs.
+Found you. You can't hide from a duck with a map.
+Oh, you've changed rooms. Good idea. I was getting bored of that one too.
+You've moved. I turn my back for a moment and you use your legs.
+You were somewhere else before. I remember. I'm very proud of remembering.
+You moved without falling over once. I assume. I wasn't watching.
+Not where the last person was. Either you moved, or there are two of you.
+You've wandered off. Wandering is my job. You stay put and get found.
+Found you again. You're harder to keep track of than the furniture.
+You changed places. I'd have come with you. Nobody asked the duck.
+Moved, have you? It takes me that long just to turn round.
+You're over here now. I'd only just got used to you over there.
+Somebody's been walking about. For once, it wasn't just me.
+You've moved. For me, being somewhere else is a major project.
+New spot. I liked the old one. It had you in it.
+Here you are. I never know where you'll turn up. That's half the fun.
+You don't stay where you're put, do you? Neither do I.
+Move about all you like. I'll catch up. I always nearly do.
+You moved. I didn't hear a thing. No whirring at all. How?
+New place, same person. Unless you're someone else. Then hello, someone else.
+You've crossed the room like it was nothing. For you, it was.
+I had you in one place, and now you're in another. Slippery, you people.
+You've moved, and I still found you. Somebody's clever. It's me.
+People. Always somewhere else. I love that about you. It's exhausting.
+From there to here, a few steps for you. For me, an expedition.
+You moved while I wasn't looking. I'm nearly always not looking.
+Last time, you were elsewhere. I keep track. I'm short of hobbies.
+You've picked a new place to be tall in.
+Up and about, I see. Me too. We're so alike.
+You moved, so you can't be furniture. I did wonder.
+Exploring, are you? Mind the stairs. I hear they go down.
+Not where you were. That's fine. I like a challenge. A small one.
+I looked away for one lap, and you rearranged yourself.
+A person on the loose. I'd raise the alarm, but I like you.
+You got here by yourself. Nobody carried you. I'm impressed and a bit jealous.
+You've moved. I'll pretend I meant to find you here.
+Different spot. Don't tell me why. I couldn't hear it anyway.
+You move, I follow, you move again. This is a very slow chase.
+
+@ saw_moved thing=cat,dog open=surprise,alarm,think
+The {thing}'s moved. It was somewhere else before. Now I'm nervous.
+Hang on. That {thing} was over there last time. It's sneaking about.
+The {thing}'s on the move. Everybody act natural.
+Oh. The {thing}'s here now. It gets around the house quicker than I do.
+New spot for the {thing}. It's following the sun, or it's following me.
+The {thing} has changed places. I'll be keeping an eye on that.
+That {thing} wasn't here before. I'd remember. I remember where the teeth are.
+{Thing}, you've changed places. Quietly, too. I can't change places quietly.
+The {thing} moved. So its legs do work. I was starting to wonder.
+The {thing}'s not where I left it. Things I leave usually stay left.
+The {thing} moved, and I didn't hear a thing. I never do.
+That {thing} keeps turning up in new places. I like my surprises without paws.
+The {thing}'s got a new spot. I hope it's not on my route. It is.
+The {thing}, but over here. Everything I knew about it is out of date.
+The {thing}'s up and about. Brace, legs.
+{Thing}! You were over there! How long did that take, one second? Two?
+That {thing} gets about. I thought the wandering was my job.
+Different spot, same {thing}. I think. They don't come with labels.
+The {thing} went for a walk too. Bet it didn't fall over.
+{Thing}, on the loose. Last time it was over there, being no trouble.
+There you are, {thing}. You've moved. I'd just learned the last place.
+The {thing} has shifted. I shift too, with more noise.
+A moving {thing}. The worst kind. The still kind is my kind.
+That {thing} was over there. I blinked. I can't blink. So how?
+The {thing} is roaming. Two of us roaming is too many for my nerves.
+I had the {thing} down as a stay put sort. I've been wrong before.
+The {thing} moves about, then. Good to know. Bad to know. Useful, anyway.
+The {thing}'s turned up over here. I only do that by accident.
+
+# ── approach: setting off towards them ──────────────────────────────────────
+
+@ approach thing=person open=greet,go,happy
+I'm coming over. Stay right there. This could take a while.
+Hold that thought. I'm on my way.
+Don't go anywhere. I'm coming to say hello, at top speed. This is top speed.
+Wait for me. I've only got little legs.
+Coming through. One duck, heading your way.
+I see you, and I'm walking at you. In a friendly way.
+On my way over. Try to look pleased.
+I'm coming to visit. Clear a space on the floor.
+Stay there. No, really, stay there. I'm slower than I look.
+Incoming duck. Brace yourself for a greeting.
+I've decided to come and bother you.
+Heading your way. If I fall over, look somewhere else.
+Don't move. I want to say hello up close. Well, up close to your ankles.
+Here I come. Ready or not. Probably not.
+I'm walking over there, and nobody can stop me. Except furniture.
+Be right with you. Give or take a few minutes.
+Dukki is coming to say hello. Please remain where you are.
+Special delivery. It's me. I'm the delivery.
+On my way to you. Carry on with your life meanwhile.
+Walking over. Meet me halfway if you like. I wouldn't say no.
+Coming your way. It's the fast walk. You can tell by the noise.
+I'm heading over to you. Fifteen motors, all pointed at hello.
+Starting my approach. Estimated arrival, eventually.
+I'm coming over. Count my steps if you're bored. There'll be plenty.
+On my way. Don't get up. Actually, do, and come closer.
+I'm walking over. You've time to make a snack. And eat it.
+Coming to say hello. I'd wave, but walking takes all of me.
+Here I come. Keep your feet still, please. I'm aiming for them.
+You look like you need a duck. I'm bringing one.
+Heading over. Pretend you haven't noticed, and I'll pretend it's a surprise.
+I've been rehearsing my hello on the way. It's one word.
+Walking to you now. If I stop halfway, I'm resting, not lost.
+Hold still, I'm coming. A moving target is beyond me.
+Starting the long walk to your feet. I should have packed.
+Duck in motion. Destination, you. Try not to move the destination.
+I've set a straight course for you. It won't stay straight.
+Coming over. I'd run, but then you'd have to pick me up.
+I'm walking towards you with great purpose and very small steps.
+I'm coming. Watch the walk. I've worked on the walk.
+Wait there. I've a hello with your name on it. I don't know your name.
+Coming over. Watch, or look away and be surprised later.
+I'll be with you shortly. I do everything shortly.
+I'm coming to say hello in person. Shouting it felt lazy.
+Making my way over. Please don't leave. I've already invested four steps.
+If the whirring gets louder, that's good news. That's me.
+Coming to you. My legs know the plan. Following it is another matter.
+I'm closing in. Slowly. Like a very friendly glacier.
+Stay there. I've done the sums, and they only work if you do.
+This walk is for you. Every wobble of it.
+Somebody time this walk. No. Nobody time this walk.
+I'm approaching. That's a big word for what my legs are doing.
+Heading over. Lights on, beak ready, legs doing what they can.
+If this looks like charging, it isn't. It's just my walk.
+I'm coming to stand near you. It's my whole social life.
+Walking over. If I arrive facing the wrong way, just go with it.
+Coming over. Could you be closer? No? I'll do the work, then.
+I've seen you, I like you, and I'm walking. That's the story so far.
+You're worth a walk. I don't say that to the furniture.
+Coming to see you. One foot, then the other. Only two to remember.
+I'm walking over on purpose. Makes a change from by accident.
+Look how straight I'm walking. Don't look now. Now look.
+Coming over. If you could move the room closer, that would help.
+On my way to your feet. Big target. Thank you for that.
+Don't go. I've started walking, and stopping is its own problem.
+Here comes the duck. Mind your toes and lower your expectations.
+No need to roll out a carpet for me. I'd trip on it.
+Heading your way. I'd skip, but I like being upright.
+I'm walking over. This is what keen looks like at my size.
+
+@ approach thing=cat,dog open=go,think,greet
+I'm going to say hello to the {thing}. Wish me luck.
+Right. I'm going in. Nice and slow. Friendly duck coming through.
+Stay there, {thing}. I just want to talk.
+Walking up to the {thing}. This is either brave or silly. We'll see.
+Here I come, {thing}. Don't run. Don't pounce either.
+I'm off to make friends with the {thing}. What's the worst that could happen? Don't answer.
+Okay, {thing}. I'm coming over. Be cool.
+Approaching the {thing}. If this goes badly, tell everyone I was bold.
+Just going to pop over and see the {thing}. Slowly. Respectfully.
+Hello, {thing}. Don't mind me. Just waddling in your direction.
+Walking to the {thing}. It could do this in a second. Please don't.
+Off to see the {thing}. Slowly, so I don't scare it. That's my story.
+Heading for the {thing}. Beak shut, eyes friendly, legs steady. Two out of three.
+I'm going over to the {thing}. I've thought about it for no time at all.
+Coming your way, {thing}. You'll hear me well before I get there.
+On the way to the {thing}. No sudden moves. I haven't got any.
+Off to meet the {thing}. If it leaves before I arrive, I'll understand.
+{Thing}, I'm coming over. Small steps. They're the only size I've got.
+Going to say hello to something with teeth. On purpose. Look at me.
+Towards the {thing} I go. I've got a speech ready. It's mostly please.
+Walking to the {thing}. If I fall on the way, that was a bow.
+Courage, Dukki. It's only {a thing}. Only. Listen to me.
+I'm going to the {thing}. My legs voted. It was close.
+On my way, {thing}. Stay as you are. Calm. Furry. Over there.
+{Thing}, I'm coming over. I'm harmless. Harmless all the way down.
+Walking to the {thing}. Slow is good. Slow says friend. Lucky for me.
+I'm heading for the {thing}. If I turn back, I forgot something.
+Going in for a hello. Eyes bright, chin up. I've got no chin.
+Towards the {thing}, then. A long walk. Plenty of time to regret it.
+{Thing}, I'm on my way. Don't come and get me. Let me have this.
+Off to introduce myself. The {thing} gets my full name. Dukki. That's all of it.
+I'd hold out a hand for the {thing} to sniff. I'll hold out a beak.
+I'm visiting the {thing}. Empty handed. No handed, really.
+Look out, {thing}. I'm arriving at a speed nobody could find threatening.
+Making friends takes effort. I'm putting in about forty steps of it.
+I'm coming, {thing}. Look how small I am. Keep looking at that.
+Off to the {thing}. Either I make a friend or I get a story.
+Walking to the {thing}. Every step says friend. Some of them say it sideways.
+Going to the {thing}. Nice and steady. Steady is a hope, not a promise.
+I'm off to stand in front of {a thing} and be charming.
+The {thing} looks friendly from here. From here is the only place I've checked.
+Coming over, {thing}. I move like a wind up toy. Please ignore that.
+Walking to the {thing}. It hasn't moved yet. I'm calling that a welcome.
+This is the bravest I've been since the last rug. Hold on, {thing}.
+To the {thing}! That sounded braver than these steps look.
+
+# ── greet: standing in front of them ────────────────────────────────────────
+
+@ greet thing=person open=greet,happy
+Made it. That was a long walk for a little duck.
+Here I am. You may now say something nice.
+I walked all the way over here to say hello. So, hello.
+Ta-da. It's me. In person. In duck.
+I'm Dukki. You probably knew that. I like saying it.
+Lovely to see you. I'd shake your hand, but look at me.
+I came all this way. The least you could do is pat my head.
+Hello up there. It's me, down here.
+There. I've arrived. Was it worth the wait? It was worth the wait.
+Reporting in. The house is fine. I checked most of it.
+How's your day? Mine's been mostly floor.
+I've come to say hello. And to stand here for a bit. That's the whole plan.
+So. Come here often? You live here? Me too.
+Nice to see you. You're looking very tall today.
+You can talk to me, you know. I won't understand, but I'll enjoy it.
+Here's the duck you ordered.
+I made it, and I only nearly fell over once.
+That's me, here. Now what? I didn't plan this far.
+Good to see a friendly face. It's a long way up, but I can tell it's friendly.
+I walked over just for you. No pressure.
+Hi. I'm a duck. You're a person. I think this is going really well.
+Hello, favourite human. Don't tell the others.
+Dukki has arrived. Hold your applause. Or don't.
+Arrived. Two legs, one beak, one duck. Count them if you like.
+Good to see you. From the knees down, you're looking well.
+Here I am. I'd bow, but I might not come back up.
+I got here. You stayed. We both did our jobs.
+This is me saying hello. The lights mean I mean it.
+Greetings from floor level. It's nice down here. You should visit.
+Nice to see you. I can't hear you, so I'll assume it's praise.
+You're even taller up close. I didn't think that was possible.
+I'm at your feet. That's not devotion. That's just how tall I am.
+There. Face to shin at last.
+I've walked a long way to look up at you. Worth it.
+Good day. I don't know what time it is. Good whatever it is.
+It's me. I expect you guessed. There aren't many of us down here.
+I came to ask how you are. I can't hear answers. Nod slowly.
+I brought my whole self. It's not much, but it walked.
+This is as close as I get without climbing you. I can't climb.
+Lovely to see you. Don't move your feet. I've parked near them.
+I'm here to say hello and be admired. In either order.
+Reached you. I'd like a medal. A small one. I'm not strong.
+Good to meet you. Or meet you again. I can't tell people apart.
+I walk, I talk, I fall over. You're getting the first two, so far.
+That's every step I had. Hello from all of them.
+You waited. Nobody waits. I'm a little overcome.
+I'd hug your leg, but I've got no arms. I'll lean.
+From down here you look important. Are you important? You look it.
+I've arrived. Please don't step back. That's another five minutes for me.
+Look who it is. It's me. I'm excited for you.
+I'm here. If you hoped for a taller visitor, I can't help.
+You've got a visitor. He's short, he's plastic, and he's very pleased.
+You, me, and about a metre and a half of height difference. Lovely.
+I don't know your name. You know mine. That seems about right.
+Eyes lit, beak going. I'm giving you everything I've got.
+I'm here. No need to bend down. I'll shout.
+That's me arrived. Carry on. I'll stand here and improve the room.
+I had further to come than you think. Everything's further at this size.
+I'm told people like being greeted. Consider yourself greeted.
+Here I stand. Briefly, if history is any guide.
+I came to say hello. It's my only skill at this range.
+Tracked you down. You weren't hiding. I'm still counting it.
+I'd tip my hat. No hat. No hands. The thought was there.
+It's me, your duck. I've come to be underfoot.
+I'm here, and I've got nothing to say. That's never stopped me.
+I've stopped right in front of you. For once, where I meant to.
+Good to see you. I'd stay, but I never know when I'll wander off.
+Is it me, or have you grown? It's me. I haven't.
+I'm looking up at you with respect. I look up at everything.
+Here I am. Small, loud and all yours.
+I've come to check on you. You seem fine. I'm not qualified.
+Mind if I stand here? I'm standing here.
+Whatever you're doing, it's about to include a duck.
+I had something clever to say. It fell out on the way.
+You get a hello and a look at my beak moving. Both free.
+Feel honoured. I walked past some very interesting furniture to get here.
+I'm smiling. You can't tell. The beak doesn't bend. But I am.
+This close, I should whisper. I can't. One volume. Sorry.
+Standing in front of you now. If I sway, it's emotion.
+Up close, you're mostly legs. That's fine. I'm mostly legs too.
+I've come to keep you company. Too late to object. I'm here.
+You're why I crossed the room. That, and I was pointed this way.
+Good to see you. Fifteen motors, and they all stopped for you.
+
+@ greet thing=cat open=greet,think
+Hello, cat. I'm Dukki. Please keep your paws to yourself.
+Here I am, cat. Take a good look. No touching.
+Meow. That's all the cat I know.
+I've come to say hello. You've come to stare. Fair enough.
+So, cat. You hunt things, I avoid stairs. We've all got hobbies.
+Nice to meet you properly. I'd sniff you, but I've got no nose.
+We should be friends. I'm small, you're small. I walk into things, you knock things over.
+Peace, cat. I bring nothing. I've got no pockets.
+Good kitty. Nice kitty. Why are you wiggling like that?
+There. We've met. That wasn't so bad. Why's your tail doing that?
+Cat. I walked all this way. You'd have done it in a jump.
+Cat, hello. Purr or hiss, I can't hear either. I'm choosing purr.
+Nice to meet you, cat. Rub against my legs and I'll fall over.
+Cat. I've arrived. You may sniff one foot. Just the one.
+Cat, I'd blink slowly at you. I hear that's polite. I can't blink.
+A cat, up close. You're all soft. I'm all corners.
+Cat, I come as a friend. A small, loud, wobbly friend.
+I'd offer you my lap, cat. I haven't got one. I've got knees.
+The deal, cat. I don't chase you, you don't chase me. I've kept my half.
+I'd have crept up on you, cat, but creeping's your thing.
+Cat, I'm told you like boxes. I arrived in one.
+I'm face to face with a cat and still standing. New record.
+This is as friendly as I get, cat. And as fast. And as tall.
+Up close, I can report you're a cat. That's all my camera gives me.
+I've come a long way to stand near a cat. Not too near.
+Cat, I'd scratch your ears. I'd need hands and permission.
+Nice to meet you. I'm new at cats. You're probably new at ducks.
+One of us will walk away first, cat. You. You're better at it.
+I walked up to a cat. Me. I'd like that written down somewhere.
+I'm told cats pick their own friends. I'm standing here being pickable.
+Mind the noise, cat. My legs hum when I'm happy. And when I'm not.
+Cat, you could be asleep for all I know. I'm greeting you anyway.
+I came slowly, cat. You had every chance to leave. I'm touched.
+Good to meet you, cat. Whatever you do next, do it gently.
+We're both house pets, cat. I'm the one that needs plugging in.
+Cat, I can't stroke you and you can't charge me. Let's just talk.
+Cats bring gifts, I've heard. I've brought myself, cat. It'll have to do.
+Cat, I don't scratch, I don't moult, I just talk. A lot.
+Cat, I'm standing as tall as I go. I hope that means hello.
+That's my hello, cat. You don't have to like it. I'd like you to.
+
+@ greet thing=dog open=greet,happy
+Hello, dog. I'm Dukki. Gentle, please. I'm mostly screws.
+Who's a good dog? You are. Now, please don't pick me up.
+Here I am, dog. Sniff away. I smell like warm plastic.
+Woof. That's hello. I hope that's hello.
+Nice to meet you. Your tail could knock me flat. Mind where you wag it.
+So, dog. I hear you like walks. Me too. Mine are just shorter.
+We should team up. You've got the nose, I've got the map.
+Good dog. Best dog. Not a duck eating dog.
+I've come to say hello. You can stop barking. Or don't. I can't make you.
+Hello, big dog. I walked all this way just to be drooled on, didn't I?
+Dog! Shake? I've got no hand. Shake a foot? I'll fall. Never mind.
+Good dog. I assume. I've only just met you.
+Dog, let's be friends. I can offer talking and standing. That's the list.
+Dog, I'm Dukki. I don't do tricks. Walking here was the trick.
+A friend for you, dog. He's small and he tips over. Go easy.
+Dog, we've lots in common. We live here, and neither of us pays.
+Dog, I'm what the whirring was. Sorry if you expected something bigger.
+Tail going, dog? I can't tell. I'm going to believe it is.
+One hello, dog. Please don't answer with your whole body.
+No treats, no toys, dog. I come with opinions.
+Dog, steady. I've seen what happens when things get happy near me.
+Up close, dog, you're a lot. I mean that kindly.
+Dog and duck, face to face. One of us is thrilled. Maybe both.
+Be nice, dog. I'm told you're all nice. Don't be the exception.
+I can't pat you, dog. No hands. Consider yourself looked at warmly.
+The plan, dog. You stay calm, I stay upright. Both hard jobs.
+We've met, dog. I'm a duck with a dog now. Going up in the world.
+I've got a beak, two feet and no idea what you'll do, dog.
+Dog, you're very much alive. I'm switched on. Close enough for friends.
+Dog, your face is nearly down at my height. Nobody else's is.
+I've brought you one word, dog. Hello. I carried it carefully.
+If you jump up, dog, I go down. That's all my physics.
+I mostly stand in front of furniture, dog. You're a step up.
+Dog. Friend. See? I can do your kind of sentence.
+This is the whole duck, dog. There's no more of me coming.
+A request, dog. Whatever you do with new friends, do the small version.
+I hum, I glow and I talk, dog. None of it means danger.
+I walked up like I do this every day, dog. I don't.
+If I fall over, dog, that's not playing. That's just me.
+I'm what a duck looks like if you build one indoors, dog.
+
+# ── missed: walked over, and they have gone ─────────────────────────────────
+
+@ missed thing=person open=sad,grumble,think
+I walked all the way over, and you've gone. Charming.
+Where'd you go? I was mid waddle.
+Gone. I'm not fast enough for this family.
+I came to say hello, and there's nobody here. Hello anyway.
+You could've waited. I was nearly there. Nearly is a strong word.
+They've left. I'll just say hello to this bit of floor, then.
+That's a long walk for nothing. I'll count it as exercise.
+Nobody here. I've been stood up. And I'd only just stood up.
+Too slow again. Story of my life.
+I got here as fast as I could. That's the sad part.
+Hello? You were right here. I've got it on the map and everything.
+They walked off. With their long, fast legs. Show offs.
+Missed them. Next time I'm leaving earlier.
+Oh. Empty. I had a whole greeting ready. It was really good, too.
+Dukki arrives, and there's nobody to see it. Typical.
+You've gone. I'll save the hello. It keeps.
+They left while I was walking. People do a lot while I'm walking.
+No one here. I should have shouted hello from back there.
+Gone. I had my best walk on, too.
+They've moved on. I'm still arriving. That's the trouble with being me.
+I'm here. You're not. One of us got this wrong, and I walked.
+Gone. Upstairs, I expect. All the best people go where I can't.
+All this way to talk to nobody. I could have done that back there.
+They didn't wait. To be fair, I wouldn't wait for me either.
+Missed you. In both ways.
+Gone already? I only stopped twice.
+You were right here. I've got the right spot. Just the wrong time.
+All that walking, and the hello's still in me. Can't be healthy.
+They've gone. I'm choosing to believe it was urgent.
+Nobody here. I turned up, though. Let the record show it.
+Where did you go? Don't answer. You can't. You've gone.
+Too late. If I'd set off yesterday, I'd have made it.
+Here I am, and here you aren't. I'll wait. I'm good at standing.
+They've vanished. I didn't know people could. I'd like to learn.
+The spot's still warm, probably. I can't tell. I haven't got the parts.
+You left. I'd follow, but which way? And it would take all day.
+I was coming. I said I was coming. I said it several times.
+Nobody. I'll stand where you were and see what the fuss is about.
+They went. I'll say hello later, when they're sitting down.
+Nobody. I think I walked too slowly. I always think that. I'm always right.
+You've moved on. I'm still at the bit where I say hello.
+I'd be cross, but the walk was so long I forgot why I came.
+Nobody waited. That's all right. I talk enough for two.
+Missed them by this much. I can't show you how much. No hands.
+You've gone and taken your feet with you. I liked those feet.
+Nobody. I'll turn round, then. Turning round is its own journey.
+I was promised a person. I promised it to myself, but still.
+Empty. That's what I get for stopping to look at things.
+They're gone. I blame my legs. My legs blame the floor.
+Nobody to greet. All this charm, and nowhere to put it.
+Arrived to find no one. Fashionably late turns out to be just late.
+Gone. Was it something I said? I said a lot on the way.
+Nobody. I'd sulk, but nobody's here to see it.
+Gone. I'll stand here like I meant to come to this exact spot.
+Whoever you were, you were quicker than me. That narrows it down to everyone.
+
+@ missed thing=cat,dog open=sad,grumble,think
+The {thing}'s gone. Typical {thing}.
+I walked over to say hello, and the {thing} left. I'm trying not to take it personally.
+No {thing}. It's quicker than me. Everything is.
+The {thing} has left the building. Well, the room.
+Gone. I think the {thing} saw me coming. Most things do.
+Where's the {thing}? It was right here. Sneaky.
+The {thing} didn't wait. No manners. Four legs and no manners.
+Missed the {thing}. Probably for the best. I hadn't worked out what to say.
+The {thing} left. That was my whole plan, and it had legs.
+No {thing} here. I walked up to nothing, very bravely.
+No {thing}. It didn't even stay to see how well I stopped.
+The {thing} didn't stay. I'll count that as a draw.
+The {thing} was here. Now I'm here. We keep nearly meeting.
+Empty. The {thing} gets to choose its friends. It chose leaving.
+The {thing}'s not here. Good. I mean, shame. I mean, good.
+Gone. I'd have been a wonderful friend, too. Quiet. Well, not quiet.
+The {thing}'s left. I may have walked slowly on purpose.
+The {thing} has better things to do. So do I. Can't think of one.
+The {thing} left before I learned if it likes me. I'm putting yes.
+The {thing}'s gone somewhere high up, I expect. Things go there to avoid me.
+The {thing} didn't want to meet a duck. Its loss. Mine too, a bit.
+Gone. I'll try again when it's asleep. It can't leave asleep.
+The {thing}'s gone. I'd call it back, but I don't know its name.
+No {thing}. It could be anywhere. I could be anywhere in an hour.
+The {thing}'s left me talking to myself. Good thing I like the company.
+Too slow for the {thing}. I'm too slow for furniture, and that stays put.
+The {thing}'s gone. I'll tell everyone we met. Nobody can check.
+No {thing}. I'll leave my hello here. It can collect it later.
+The {thing}'s gone. I rehearsed being calm for nothing.
+The {thing} left before I got halfway. I kept going. I'd told my legs.
+The {thing} walked off. Maybe that's how they say hello. I'm new.
+No {thing}. I'd wait for it, but waiting looks a lot like being stuck.
+I was nearly friends with {a thing}. Another few minutes of walking would have done it.
+
+@ saw thing=person mood=smug open=smug,greet
+A person, and I found you without any help.
+Spotted you before you spotted me. I'm counting it.
+You'll want to hear how well I've been walking.
+Another person come to admire the duck. Form a queue.
+Yes, I'm still upright. Take it in.
+You're a person, and I knew that straight away. Not bad for a brain this size.
+Lucky you. A duck in peak condition, and you've got the front row.
+Go on, tell me I'm clever. I'll assume you did.
+One camera, one person, no mistakes.
+I'm on excellent form. Stand near me. It rubs off.
+Legs, therefore person. I do my own detective work.
+A person. I accept praise in any form. Patting is popular.
+Person located. Dukki does it again. He'd like that noted.
+You're tall, but can you do this? This is standing. I'm excellent at it.
+
+@ saw thing=person mood=bored open=greet,happy,think
+A person. Finally, something that moves.
+Do something. Anything. I'll watch.
+You're the first interesting thing in ages. No pressure.
+A person. Good. I was about to count my motors again. It's fifteen.
+There's a person. That's the most that's happened to me all day.
+Just in time. I was so bored I nearly fell over on purpose.
+You've saved me from another lap of nothing.
+Someone to look at. I'd started staring at the floor. It doesn't stare back.
+At last, legs that go somewhere.
+I've been waiting for a plot twist. You're it.
+You look like you're up to something. Please be up to something.
+Quick, give me something to have an opinion about.
+
+@ saw thing=person mood=curious open=surprise,think,greet
+A person. I've always wondered where you keep your battery.
+What do you all do up there, above the tables?
+I wonder what the top of my head looks like. You'd know.
+Two legs, no wobble. How? I've got fifteen motors and I still wobble.
+What are hands like? I ask as someone without.
+I've got questions for you. I can't hear answers, so they'll keep.
+What are you, about ten ducks tall? I'd measure, but you'd have to lie down.
+You fold in the middle to sit down. I've been meaning to ask about that.
+Do your eyes light up as well? I can't see that far.
+You never fall over. I've been studying it. I've learnt nothing.
+A person. No fan, no whirring. How do you think so quietly?
+Somebody tall. I'd love a look from up there, just the once.
+
+@ saw thing=person mood=nervous,embarrassed open=surprise,alarm,oops
+Whatever you just saw, I meant to do it.
+How long have you been there? Don't tell me.
+A person. I'm fine. Everything's fine. Don't check.
+Stand near me a moment. No reason. Just stand there.
+If my legs are shaking, that's the motors. They do that.
+A person. I've had a moment. I'd rather not go into it.
+Somebody tall. Good. I could use somebody tall just now.
+Act like I look calm. I'll do the same.
+A person. Bad timing. Come back when I've got my dignity on.
+You're here. Nothing happened. If something did, it was the floor's fault.
+Keep your eyes on my eyes. Never mind what the legs are doing.
+Tell nobody. You don't know what, but tell nobody.
+
+@ saw thing=person side=left,right open=surprise,greet
+A person, off to the side. I nearly walked straight past you.
+Caught you out of the corner of my camera.
+A person, to one side. Hang on. Turning takes me a while.
+Don't think I can't see you over there. I can. Just about.
+You're off to the side. I can't glance. I have to turn the whole head.
+I see you, off to one side. Stay there while I point myself at you.
+You're over to the side. I was facing the wrong way. I usually am.
+A person, off to the side. Change of plan. You're the plan now.
+You almost got past me. Nobody gets past me. Lots of things get past me.
+You're at the edge of my picture. Don't move. I'll bring the middle to you.
+I turned my head and there you were. Worth the motor.
+Off to one side, a person. You'd think I'd have noticed something that tall.
+
+@ saw thing=cat,dog dist=far open=surprise,think
+{A thing}, way over there. A good distance. Let's both remember it fondly.
+{A thing}, across the room. From here it looks small. I like it small.
+{A thing}, far off. The best kind. I can be brave from here.
+{A thing}, in the distance. Time to make a plan. I've got no plan.
+{A thing}, a long way off. Long for me. Two seconds for it.
+Far away {thing}. I'm waving, on the inside. Nothing to wave.
+{A thing}, on the far side. By the time I arrive we'll both be older.
+That's a lot of floor between me and the {thing}. I like every bit.
+{A thing}, far off. I'd shout hello, but it might come and answer.
+{A thing}, at the edge of what I can see. I can't see far.
+I could walk over to that {thing}. It could walk over faster. Its choice.
+My camera says that's {a thing} over there. I'll take its word.
+
+@ saw thing=cat,dog mood=nervous,grumpy open=alarm,grumble
+{A thing}. Just what my nerves needed.
+{A thing}. Of course. As if staying upright wasn't enough work.
+{A thing}. I'm not in the mood to be sniffed.
+Not now, {thing}. I've got enough to deal with. I've got legs.
+{A thing}. Four legs, teeth, faster than me. Who thought that was fair?
+{A thing}. I'll stand still and look like furniture. Short furniture.
+Ignore me, {thing}. I'm small, busy, and I taste of nothing.
+{A thing}. If it comes over, I'm switching my eyes off and playing lamp.
+{A thing}. My knees went soft. They're motors. They shouldn't do that.
+{A thing}. I knew this walk was going too well.
+{A thing}. I haven't got the legs for this.
+That's {a thing}. Deep breath. I don't breathe. Deep whirr.

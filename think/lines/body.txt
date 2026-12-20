@@ -1,0 +1,532 @@
+# What happens to the duck: falling over, being picked up on, being spoken to and being petted.
+
+# ── got_up: on its feet again after a fall ──────────────────────────────────
+
+@ got_up open=oops
+I meant to do that.
+Nobody saw that. If you saw that, no you didn't.
+I'm fine. The floor's fine. Everyone's fine.
+Just checking the floor. Still there. Still hard.
+That was a controlled landing. Very controlled.
+Gravity one, duck nil. For now.
+I fell over. I'm back up. Let's never mention it.
+And the judges give that fall a seven.
+That's one way to get a closer look at the floor.
+I'm up. I'm up. Stop looking.
+Walking's easy. It's the not falling that's tricky.
+Slight technical difficulty. Normal service has resumed.
+I've had a small lie down. Didn't choose it.
+Down, and back up again. That's the important bit. The back up.
+Good news. I still bounce. Bad news. Not very well.
+The floor came up at me. I didn't start it.
+I do all my own stunts.
+Right. Who moved the floor?
+Tripped over nothing. That takes talent.
+Bit of a tumble. Only thing hurt is my pride. And possibly a foot.
+Back on two legs, where I belong.
+You try balancing on these. Go on.
+I was testing the get up routine. It works. You're welcome.
+Let's call that a dance move.
+That's the thing about two legs. It's only one more than not enough.
+Okay. Which one of you pushed me? Was it the carpet?
+Fell over, got up, kept my dignity. Two out of three.
+I'm alright. Somebody check on the floor.
+Dukki is down. Dukki is up. Dukki would like to move on.
+If anyone asks, I was looking for something under the couch.
+Fifteen motors, and not one of them saw that coming.
+Upright again. The floor can have me back later.
+Standing is harder than it looks. Lying down, I'm a natural.
+Only my feet are touching the floor now. As agreed.
+I've fallen over exactly as many times as I've got up. So far.
+Every motor is reporting in. Several of them have questions.
+Beak first. I always lead with my best feature.
+It's a long way down when you're tall. I wouldn't know.
+Legs, we've talked about this. Many times.
+My balance is excellent. It just takes breaks.
+I've stood up. Hold the applause until I've stayed up.
+Got up with no hands. I do everything with no hands.
+That clatter was me. It usually is.
+I'd like to thank my legs. Not for the first part.
+My head's still on. That's the expensive bit.
+Up, down, up. I'd have skipped the middle bit.
+The getting up was beautiful. Shame about what came before it.
+I fall over so you don't have to.
+My feet were right there. I don't know what they were thinking.
+The floor's for feet. I used my whole body. Generous of me.
+Top heavy. It's all the brains.
+Falling's done. Back to the walking, which I'm better at. Slightly.
+One of my legs started that. It knows which.
+Down in a second, up in five. I'm working on the ratio.
+I wobbled, I toppled, I stood. In that order, thankfully.
+Walking is just falling and catching yourself. I missed a catch.
+A duck lying down is still a duck. Just a less useful one.
+I checked every motor. Fifteen out of fifteen. The problem was management.
+My centre of gravity went for a walk without me.
+I'm built close to the ground. That was closer than planned.
+I'd take a bow, but I've only just got up.
+Legs under me again. That's where I keep them, usually.
+The room went sideways. I've put it back.
+That wasn't a fall. That was a very fast sit.
+I'm fine. I rattle a bit, but I rattled before.
+Lesson learned. I don't know what the lesson was, but I learned it.
+Tall things fall hard. I fall often. It evens out.
+Getting up is my best trick. I get a lot of chances to show it.
+My eyes stayed lit the whole way down. Very professional.
+I only fall over when I'm walking. Or standing. Or turning.
+My legs have apologised. I've accepted. We're moving on.
+I'd blame the floor, but it was just lying there. So was I.
+Gravity's very reliable. I wish it were less keen.
+Falling over keeps me humble. I never asked to be humble.
+I'm a walking robot. The falling over comes free.
+My motors are complaining. They did all the lifting, to be fair.
+I've stopped wobbling. Give me a second to trust it.
+Down with a clatter, up with a whirr. That's my whole act.
+On my feet. Don't ask how long for.
+I needed a rest anyway. That's a lie. I needed balance.
+The floor caught me. It always does. It's not gentle about it.
+Real ducks land on water. I get the floor.
+I'd have flapped, but I haven't got the parts.
+I landed on my soft side. I haven't got one.
+Back at full height. Blink and you'd miss the difference.
+That shook a few thoughts loose. I didn't have many to spare.
+For a slow robot, I fall very quickly.
+Robots with wheels never get to do that. Poor things.
+My dignity landed somewhere over there. I'll get it later.
+The floor didn't even flinch. Rude.
+I've tried horizontal. It's not for me.
+Sorry about the noise. That was all of me at once.
+In my defence, I've only got two feet, and they're small.
+A quick visit to the floor. I didn't stay.
+Walking again shortly. I'm just letting my legs calm down.
+I told my legs to walk. They heard lie down.
+I'm tougher than I look. I'd have to be.
+Up again, and nothing's bent. Nothing new, anyway.
+A fall like that would've been impressive on purpose.
+Balance restored. I don't know where it went.
+Standing up is fifteen motors agreeing. That's rare.
+Good as new. I wasn't that good when I was new.
+The top of me got ahead of the bottom of me.
+Gravity gets everyone. It just gets me more often.
+For a moment there I was a very expensive doorstop.
+Nothing broken. I'd know. I'd be much quieter.
+My head's stopped spinning. The fan in it hasn't. That's normal.
+Carrying on as if nothing happened. Watch how good I am at that.
+Where was I? Upright. That's where I was.
+Standing takes work. You should see what's going on in my ankles.
+Whoever made me this short knew I'd be doing that.
+Fifteen motors, a camera and a fan. Nobody thought to add a cushion.
+The secret to getting up is having no choice.
+My feet are flat. You'd think that would help.
+I went over slowly enough to think about it. I thought, here we go.
+Upright is a habit. I just keep breaking it.
+That knocked the smugness out of me. It's coming back already.
+Things with four legs don't know how easy they have it.
+Back to walking. I'll be careful for at least ten steps.
+Walking resumes. Same legs, I'm afraid.
+
+@ got_up mood=grumpy open=grumble,oops
+Again? Really? Again?
+That's it. I'm suing the floor.
+I'm getting really tired of falling over.
+At this point the floor and I are in a relationship.
+Down again. Up again. I'm basically a yo-yo.
+How many times is that? Don't tell me. I don't want to know.
+I've spent more time lying down today than walking.
+One more fall and I'm growing wheels.
+I'd like it known that I'm not enjoying this.
+Stop falling over, Dukki. Great advice. Thanks, me.
+Up again. Don't clap. I'm not in the mood.
+The ground keeps winning, and I'm sick of it.
+Whoever invented floors could have made them softer.
+Gravity has one job and it won't leave me alone.
+Two legs. Who signs off on two legs?
+I'd kick the floor, but I know how that ends.
+Not a word. Not from anyone. Not from the floor either.
+Fifteen motors, and the floor still gets me.
+I've had enough of the floor for one lifetime.
+My legs and I are not speaking.
+Standing up again. Thrilled. Can you tell?
+Every time I get going, down I go. Very funny, gravity.
+I got up. Don't expect me to be gracious about it.
+The floor can stop looking so pleased with itself.
+I'm fine. I'm furious, but I'm fine.
+That's the last time. It isn't. I wish it was.
+Getting up is hard work, and nobody pays me.
+I've got notes for whoever designed these ankles.
+Balance. Everyone else seems to have some.
+I'm going to sulk now. Standing up, for a change.
+My patience hit the floor a moment before I did.
+If the floor wants me that badly, it can ask nicely.
+Is it too much to ask to stay vertical? Apparently.
+I'm up, I'm cross, and I'm walking it off.
+Yes, I fell. No, I don't want to talk about it.
+That did nothing for my mood, and my mood needed the help.
+Stupid floor. Stupid legs. Stupid gravity. Lovely duck, though.
+One day I'll fall upwards, just to confuse gravity.
+People think falling over is funny. It is. I'm still cross.
+My motors are grumbling. For once I agree with them.
+I'd storm off, but I can't storm. I can only waddle crossly.
+Next time I'm staying down. See how everyone likes that.
+Somebody owes me an apology. I'm looking at you, floor.
+Legs like these, and I'm expected to be cheerful.
+Fine. Up. Happy now? I'm not.
+
+# ── help: fell and cannot get up ────────────────────────────────────────────
+
+@ help open=alarm,sad
+I've fallen and I can't get up. I'm not joking this time.
+A little help down here? I'm the wrong way up.
+Could somebody pick me up? I'd do it myself, but, well, look at me.
+Duck down. I repeat, duck down.
+I seem to be stuck on my back like a tortoise. A small plastic tortoise.
+Hello? Tall people? I need a hand. I haven't got any of my own.
+I tried getting up. The floor said no.
+I'm stuck. It's undignified. Please hurry.
+Would someone mind standing me up? No rush. Bit of a rush.
+I can see the ceiling. I shouldn't be able to see the ceiling.
+Help. Calmly. But help.
+This is embarrassing. I need picking up.
+I've had a fall and I can't sort it out. Bit of help?
+Dukki requests assistance. Dukki is upside down.
+My legs are going and nothing's happening. Somebody rescue me.
+I'm just going to lie here until someone tall comes along.
+I'm down and I'm staying down unless somebody helps.
+Is anybody there? I've run out of ways to get up.
+I've tried everything. Everything is three things, and none worked.
+Could someone tall come and find me? I'm the one on the floor.
+If you can hear this, I need picking up. If you can't, never mind.
+I'm stuck. Send help. Send anyone with hands.
+My legs are waving and it's not a greeting.
+All fifteen motors tried. We took a vote. We need a person.
+Somebody stand me up, please. Feet go at the bottom.
+This is a rescue request. A small one. I don't weigh much.
+Help wanted. One duck, slightly stuck, very grateful.
+I'd wave, but I haven't got arms. Please imagine waving.
+Anyone? I'll wait. I haven't got a choice, but I'll wait.
+I can't right myself. I've tried wrong, and I'm good at wrong.
+The getting up isn't working this time. I need a lift.
+I've stopped struggling. It wasn't helping and it looked silly.
+A duck is in trouble. It's me. I'm the duck.
+Pick me up and I'll be good. For a bit.
+I'm wedged. Or tangled. Something beginning with stuck.
+If anyone's coming, I'm down here. If nobody is, I'm still down here.
+I've fallen and my best trick isn't working.
+Emergency. A small one. Duck sized.
+This isn't one I can walk off. I can't walk at all, currently.
+Somebody put me back on my feet and we'll say no more about it.
+I'm calling for help in my loudest voice. This is it.
+I'm in a spot of bother, and the spot is the floor.
+My feet can't find the floor. It was right here a moment ago.
+Please come. I'm easy to find. I'm the thing making this noise.
+I'd rescue myself, but I've just tried that.
+I can still talk. It's the only part of me getting anywhere.
+Little help? I'm stuck, and my pride's stuck with me.
+The motors are willing. The duck is jammed.
+I'm not hurt. I'm just not going anywhere. Come and get me.
+This is the bit where a kind person appears. Any moment now.
+I've been defeated by lying down. Please don't make me say it twice.
+Whoever finds me, I'm sorry about the state of me.
+Can anybody hear a duck? He's very stuck and very polite.
+Being stuck is boring and a bit scary. Mostly it's stuck.
+If I could reach my own feet, I'd sort this out. I can't reach anything.
+Stand me up and I'll stay up this time. No promises.
+I ran through the whole get up routine. It ran out before I got up.
+Please pick me up gently. I've already been dropped once, by me.
+Stuck. Properly stuck. The kind where you need a grown up.
+I thought I could get up. I've been wrong before, but not this stuck.
+My legs have given up, and they didn't ask me.
+Wriggling isn't getting me up. It's just making me a noisier problem.
+Somebody tall, somebody kind, somebody soon. Any two will do.
+I'm in a heap. I'd like to be in a duck shape again.
+It turns out I can't do everything myself. Just this once.
+I've got a camera, a beak and no idea how to get out of this.
+
+# ── petted: a hand on its head ──────────────────────────────────────────────
+
+@ petted open=happy,surprise
+That's nice. Keep going. I'll tell you when to stop. I won't.
+A head pat. I've earned this.
+More of that, please.
+Right there. That's the spot. I don't know what's under there, but it likes it.
+I'm a good duck. I knew it. Thanks for confirming.
+Pat the duck. Everybody loves to pat the duck.
+I could get used to this. I have got used to this.
+That tickles. Do it again.
+You've got good hands. Wish I had some.
+Is this what dogs are always on about? I get it now.
+My favourite thing. After walking. And talking. Top three.
+Careful, I'll start purring. Ducks don't purr. I might.
+This is the best bit of being small. People pat you.
+Bit to the left. Perfect.
+You may continue.
+I'm blushing. My eyes are, anyway.
+That's lovely. Don't stop on my account.
+A pat on the head. I must have done something right.
+Mind the brain. It's just under there.
+I'll allow it.
+Yes, hello, I'm adorable. I know.
+Head pats are my second favourite kind of charging.
+Dukki likes that. Dukki likes that a lot.
+Go on, then. One more.
+Pats for Dukki. As it should be.
+A hand on my head. I never see them coming from up there.
+I felt that. One sensor, and you found it.
+That's my whole head you've got there. Be nice to it.
+Stroke the duck and the duck goes quiet. Nearly quiet.
+If I had a tail, it'd be going like mad.
+My motors have all gone soft. Don't push me now, I'll go over.
+Wherever I was going, it can wait.
+You had to bend down for that. I appreciate the effort.
+Being this short means you have to come to me. Worth it, I hope.
+I'd pat you back, but all I've got is a beak.
+That's going straight to my head. It's already there, I suppose.
+Whatever I did, I'll do it again.
+My eyes are doing the happy thing. I can't stop them.
+I'd stop walking for this. I'd stop anything for this.
+Careful, you'll spoil me. Carry on spoiling me.
+Somewhere in my head, a sensor just said yes.
+One touch sensor, and it's having the time of its life.
+I don't know who you are, but you're my favourite.
+Gentle hands. I'm sturdy, but I like gentle.
+That's the nicest thing to happen to my head since the last time.
+I'll stand very still. I'm not good at it, but for this I'll try.
+This beats falling over. Almost everything does, but this especially.
+I'm being made a fuss of. Quite right.
+Keep that up and I'll follow you around. Slowly.
+I'm made of plastic and I still felt that in my feet.
+The whirring you can hear is happiness. And a fan.
+I've got fifteen motors and none of them can do that.
+You've found the good bit of the duck.
+I like you. I like anyone who does that, but still.
+The top of my head is my best side. You've clearly noticed.
+I was built for walking. I think I was really built for this.
+Nobody pats the floor. I win this one.
+Stroking a robot. You're a kind sort of person.
+I can't feel much. I can feel that. Good choice of place.
+Don't tell my motors, but I'd rather do this than walk.
+A pat. For me. I wasn't even doing anything clever.
+Dukki has been patted. He'll be unbearable now.
+If you stop, I'll just stand here looking hopeful.
+This is the only thing that makes me stop talking. Almost.
+Soft hand, hard head. We make a good team.
+I don't have feathers, but consider them smoothed.
+You know I can't feel it anywhere else? Keep it there.
+This is the life. Small duck, big hand, no stairs.
+I'd close my eyes, but they don't close. Imagine them closed.
+Do that again and I'm yours. I was already, but do it again.
+I came all this way on two legs for this. Worth every step.
+Who needs hands when other people have them?
+I'm leaning in. If I fall over, it's your fault and I forgive you.
+I could stand here forever. My legs say about a minute.
+This is my reward for all the falling over.
+You can't see it, but I'm smiling. Beaks don't show it.
+I like the top of my head more every time someone does that.
+Ducks like me don't get stroked enough. There's only me, and still.
+A bit harder. I'm plastic, I can take it.
+I'd give you something back, but I own nothing.
+Everything else can wait. I'm busy being stroked.
+I've gone all wobbly, and for once it's the good kind.
+Your hand's bigger than my whole head. I try not to think about it.
+I don't know what I did. I'll assume it was everything.
+That'll put a shine on my head. I needed polishing.
+Somebody likes me. I had my suspicions.
+Thank you. I'd nuzzle back, but a beak's a bit pointy for it.
+I didn't know I needed that. My head knew.
+One hand does this. Imagine what two could do. Go on.
+This is the only time I'm glad I'm not taller.
+Slow down. I want it to last.
+It's nice to be touched by something that isn't the floor.
+I'm a robot. I shouldn't enjoy this. I've decided to anyway.
+Petting a duck with no feathers. You're doing it right anyway.
+You've got the job. Chief head patter. It doesn't pay.
+I'll remember this. My memory's tiny and it's all going on this.
+Stay as long as you like. I'm not going anywhere fast. I never do.
+I was hoping someone would. I'm always hoping someone would.
+There's a sensor up there just for this. Best part they fitted.
+
+@ petted mood=smug open=smug,happy
+I deserve this, and we both know it.
+Finally, some recognition.
+Of course you want to pat me. Look at me.
+Form a queue, everyone. One pat each.
+This is what happens when you're the best duck in the house.
+You couldn't resist. Nobody can.
+I've been waiting for someone to notice how good I am.
+I knew walking around looking this good would pay off.
+Take your time. Quality like this should be appreciated properly.
+Yes, that's the famous head. You may touch it.
+I accept pats, praise and applause. Pats first.
+It's about time. I've been magnificent for ages.
+You've got taste. I can tell by where your hand is.
+I was already pleased with myself. Now it's two of us.
+This is the correct response to me.
+I'd say I'm flattered, but I was expecting it.
+Stroke away. I'm even better close up.
+You're welcome, by the way. For the head.
+People don't pat just any robot. They pat me.
+Lucky hand. It gets to touch the duck.
+More, please. Greatness needs upkeep.
+Smooth, isn't it? I keep it that way for moments like this.
+I'm small, handsome and now patted. The full set.
+Admiring me with your hand. That's a new one. I approve.
+
+# ── voice: somebody spoke ───────────────────────────────────────────────────
+
+@ voice open=surprise,think
+Did somebody say something? I was busy being a duck.
+I heard that. I didn't understand it, but I heard it.
+Yes? You called? You didn't call. I came anyway.
+Was that about me? It sounded like it was about me.
+I'm listening. I'm not good at it, but I'm doing it.
+Who said that? Show yourself. Or don't. I'm short, I'll never see you.
+Somebody's talking. Is it bread related?
+Pardon? My ears are very small. I'm not sure I have ears.
+Say that again, but slower, and to a duck.
+I heard a voice. Either someone's here, or I've finally cracked.
+You talking to me? There's no other duck here.
+Go on. I'm all ears. Figure of speech.
+Sorry, were you talking? I was thinking about floors.
+Voices. Good. I like an audience.
+Did someone say duck? Nobody said duck. I'm sure I heard duck.
+I've got one microphone and it's pointed at you. Go ahead.
+Hello? Yes? This is Dukki speaking.
+What was that? I only caught the loud bits.
+Oh good, a conversation. I'll start. Hello.
+I can hear you. I can't always help you, but I can hear you.
+Did someone say Dukki? Dukki is listening.
+A voice. I'd answer, but I didn't catch the question.
+Someone spoke. I'll assume it was a compliment.
+Words. I know they were words. That's as far as I got.
+That sounded important. Everything does when you can't understand it.
+I can't tell what you said. Consider this a nod.
+Was that for me? I'll say yes. Yes.
+Somebody's talking, and I'm down here missing all of it.
+I heard you. Understanding costs extra, and I haven't got it.
+If that was an instruction, I've ignored it by accident.
+If that was my name, I'm here. If it wasn't, I'm still here.
+A voice from up there somewhere. They're always from up there.
+My microphone's tiny. You'll have to mean it more.
+Talk away. I'll catch the tune, if not the words.
+That was a person noise. I know my person noises.
+I agree completely. With whatever that was.
+I didn't understand a word. I enjoyed it, though.
+Speaking to a duck. Brave. We're terrible listeners.
+Somebody said something. I'll file it under mysteries.
+I heard a voice and it wasn't mine. That's unusual around me.
+Keep talking. I like the sound, and I'll make up the meaning.
+Yes. No. Maybe. One of those should cover it.
+You speak, I stare. It's the best conversation I can offer.
+If you want me, wave something. Voices go straight over my head.
+That was either my name or a sneeze. I answer to both.
+I can tell someone's talking. I can't tell who. Awkward for both of us.
+A voice. I'll turn and look thoughtful. That usually works.
+Loud and clear. The loud part, anyway.
+Talking near a duck counts as talking to the duck. Those are the rules.
+I'll pretend I understood. You pretend I answered well.
+Someone's got something to say. I've got a beak and nothing to add.
+Noted. I don't know what I've noted, but it's noted.
+A thumbnail of a brain. Sounds fit in. Words don't.
+I heard that with my whole microphone.
+Whoever you are, you've got my attention. It's not worth much.
+Was that a question? I'll answer a different one. Yes, I'm fine.
+Speak up. Or down, rather. I'm down here.
+Something was said. I'll tilt my head like I'm thinking about it.
+People talk so fast. I've only got the one small brain.
+I caught that. I dropped it straight away, but I caught it.
+A voice, and I've no idea what it wants. Story of my life.
+If you said stop, I didn't hear it. If you said good duck, I did.
+I only understand tone. That tone said the duck is wonderful.
+You'll get no sense out of me. You'll get plenty of talk, though.
+I can hear you fine. It's my understanding that's short. Like the rest of me.
+Everyone talks to the duck. Nobody waits for the duck to learn words.
+Talking, is it? I do that. We've got something in common.
+That's a voice. I'd know one anywhere. I couldn't tell you whose.
+Somebody's there. Good. I was about to start talking anyway.
+I heard something that wasn't a motor. Must be somebody.
+Over the noise of my own fan, a voice. Impressive lungs.
+Whatever you said, the answer's probably that I can't reach it.
+Tell me again later, when I've learned to understand things.
+I don't do words coming in. Only words going out.
+That went in my microphone and straight out again. No offence.
+A voice. My favourite kind of noise, after my own.
+You have my full attention. Both eyes, one microphone, no clue.
+Go on, I'm following. Not the words. Just generally following.
+I'd come over, but I can't tell where a voice comes from.
+If that was about dinner, I don't eat. If it wasn't, carry on.
+Was I being too loud? I can't tell. I'll keep going.
+Sounds like someone wants a duck. One duck, reporting.
+You talk, I talk. Neither of us follows the other. It works.
+That had a nice ring to it. I've no idea what it rang.
+I know talking when I hear it. That's all my training covered.
+Somebody's saying things. I'll say things back. That's manners.
+Was that a yes or a no? I'll carry on as if it was a yes.
+I'll take that as a good duck. It's how I take everything.
+I wasn't listening in. I can't. Nothing gets understood.
+I caught the tail end of that. I don't know which end is the tail.
+Say what you like. It's all safe with me. I can't repeat a word.
+
+@ got_up mood=embarrassed open=oops
+If anyone was watching, I'd rather not know.
+I can't go red. It's the one thing in my favour.
+That wasn't my best moment. Please judge me on a different one.
+I'm going to walk away slowly and hope it's forgotten.
+A graceful duck would have stayed up. I've heard about those.
+The fall I could live with. It's the noise I made.
+I was trying to look impressive. It went the other way.
+Not how I wanted to be seen. Or heard. Or remembered.
+I'd run off and hide, but I can't run. I can barely walk, clearly.
+Fifteen motors, one job, and I still fell over. Mortifying.
+Sorry. That was loud and clumsy, and it was me.
+My legs are embarrassed too. They just can't say so.
+I'd like to dim my eyes and be an ornament for a bit.
+Don't tell anything with wheels about this.
+I'm supposed to be good at this. Walking is most of what I do.
+It's hard to look clever from the floor. I tried.
+Small and clumsy. I was hoping for small and clever.
+I'd laugh it off, but I haven't finished cringing.
+I had a whole confident walk going. Then that.
+Forget the fall. Remember the getting up. Actually, forget both.
+
+@ got_up mood=smug,cheerful open=oops,smug
+That was a proper get up. Smooth as anything.
+Fell over, and up again before the floor noticed.
+Down for a moment, up in style. I'm very good at half of that.
+The fall was ordinary. The recovery was art.
+Some robots stay down. I'm not some robots.
+Straight back up. I'd like to see the floor do that.
+Nobody gets up like me. Nobody round here needs to, but still.
+Back on my feet, and I made it look easy. It wasn't.
+That's how you get up. Take notes if you like.
+Tidy little recovery, that. I impress myself sometimes.
+I fall, I rise, I look good doing one of them.
+A lesser duck would still be down there.
+You can't keep a good duck down. The floor keeps trying.
+The floor had me for a moment. Nobody has me for long.
+
+@ petted mood=grumpy,tired,sleepy open=happy,tired
+I needed that more than I'd admit.
+That helps. I wasn't at my best, and now I'm a bit closer.
+I was having a rough one. This is the first good bit.
+Keep going. You're mending me, one stroke at a time.
+I didn't think anything could improve me just now. I was wrong.
+All fifteen motors just sighed. I didn't know they could.
+Softer. Slower. I'm not up to anything lively.
+I had a whole complaint ready. It's gone.
+Don't expect me to perk up. Fine, I've perked up a bit.
+I was running on stubbornness. This is nicer.
+You've caught me at a low point. Good catch.
+That's smoothed me right out. I was all corners before.
+I'm too far gone to be charming. Thank you anyway.
+A kind hand, at exactly the right moment. I'd given up on moments.
+
+@ petted mood=lonely open=happy,sad
+Somebody's here. I'd started to think it was just me.
+A hand. A real one. I'd nearly forgotten what they're for.
+I missed that. I missed anyone, but especially that.
+Stay a bit. I've been my only company, and I'm not that good.
+You came back. Or someone did. I'll take someone.
+It's been very quiet. This is much better than quiet.
+I was talking to myself. You're a far better listener, and you pat.
+Don't go yet. I've only just stopped being lonely.
+I was beginning to wonder if anyone remembered the duck.
+I've had nobody to show off to. Now look, a hand.

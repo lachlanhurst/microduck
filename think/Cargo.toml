@@ -1,0 +1,50 @@
+# Thinking: a small language model on the board's NPU, to say what Dukki would say.
+#
+# Not part of Pollen's robot. `thinkd` is the daemon: it answers `autod`'s remarks with a reply
+# the model writes and hands it to `sayd` a piece at a time. Around it, the bench and the makings
+# of a voice: Rockchip's RKLLM runtime reached the way `duck-detect` reaches their vision runtime,
+# the robot's situation written as the prompt a model is given, the lines a model is tuned on
+# (`lines/`) and `think-data`, which makes a training set of them, the cutting of a reply into
+# pieces that can be spoken while the rest is still being written, and `think-bench`, which
+# times a model and the voice on the board beside everything else that runs there. A member
+# of the workspace but not a default one, so a release's `cargo board --bins` does not carry it.
+[package]
+name = "think"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "think"
+
+[[bin]]
+name = "think-bench"
+path = "src/bin/think-bench.rs"
+
+# Makes the set the model is tuned on, from the lines of `lines/`. Runs anywhere.
+[[bin]]
+name = "think-data"
+path = "src/bin/think-data.rs"
+
+# The daemon: remarks written by the model and handed to `sayd` a piece at a time.
+[[bin]]
+name = "thinkd"
+path = "src/bin/thinkd.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { workspace = true, features = ["derive"] }
+# `robotd`'s health, for the battery and the motors, and the shapes of a request and an answer.
+duck-ipc-proto = { path = "../duck-ipc-proto" }
+# The eye's looks, to show the mood of a remark on it.
+express = { path = "../express" }
+libc = "0.2"
+# `dlopen` rather than link, for `duck-detect`'s reason: the runtime is a vendor blob that is on
+# the board and nowhere else, and building must not need it.
+libloading = "0.9"
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+# The voice, to time a reply being spoken as it is written.
+say = { path = "../say" }

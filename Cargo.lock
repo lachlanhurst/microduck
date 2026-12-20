@@ -5610,6 +5610,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "think"
+version = "0.23.2"
+dependencies = [
+ "anyhow",
+ "clap",
+ "duck-ipc-proto",
+ "express",
+ "libc",
+ "libloading 0.9.0",
+ "say",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"

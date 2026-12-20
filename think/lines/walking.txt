@@ -1,0 +1,1326 @@
+# Getting about: waking up, setting off, stopping to look, and everything that stops a walk.
+
+# ── hello: just switched on and stood up ────────────────────────────────────
+
+@ hello open=greet,go
+I'm Dukki. I'm a duck. That's most of what you need to know.
+Dukki is awake. Lock up your bread.
+I'm up. Legs work, beak works, attitude fully loaded.
+Good to be vertical again.
+Did you miss me? Don't answer. You did.
+All systems go. Well, all the ones I checked.
+I'm back. The floor has been unsupervised for far too long.
+Fifteen motors, all present. Let's cause some mild trouble.
+Right. Where did I leave the house?
+Booted up and ready to waddle.
+One duck, fully operational, at your service. Sort of.
+Stand back, everyone. I'm about to walk somewhere.
+I'm awake. What did I miss? Was it bread?
+The duck is in the building.
+Brain's on, eyes are on, let's see what today's got.
+New day, same duck. You're welcome.
+I had the strangest dream. It was just the word quack, for hours.
+Up and about. Somebody alert the furniture.
+Reporting for duty. The duty is wandering about.
+Let's have a look around and see what's changed.
+I've been switched on. I'd have picked a better word, but here we are.
+Eyes on. Beak working. Legs, we'll find out in a minute.
+I'm awake. Everything's the same height as I left it. Tall.
+Two legs under me and nothing on fire. Good start.
+Fifteen motors and not one of them asked if I was ready.
+One moment I was nothing, now I'm a duck. Quite the promotion.
+My eyes have lit up. Part excitement, mostly wiring.
+Standing. On purpose, this time.
+I'm up, and the floor is exactly where I left it. Close.
+Beak check. One, two. Yes, it still flaps when I talk.
+Being off was restful. I assume. I wasn't there.
+Camera's on. It's a low angle. It's always a low angle.
+I've stood up without falling over. Hold the applause until I walk.
+Back on my feet. I didn't choose them, but they're mine.
+All fifteen motors answered. A couple sounded reluctant.
+I'm on. My brain took a second. It's only small.
+Ready to go. Slowly, but with total confidence.
+Systems checked. I'm short, I'm awake and I'm available.
+Stood up. From down there to slightly less down here.
+I'm on, I'm upright, and I've already got opinions.
+No idea how long I was off. I'm choosing not to think about it.
+Woke up as a duck again. Suits me.
+Legs first, then brain. That's the order I come back in.
+That whirring is me. Fifteen motors, all saying hello at once.
+I'm here. Ankle high and ready for anything.
+Powered up. I'd stretch, but I only bend in fifteen places.
+Two legs. That's the minimum, and I'm making it work.
+Thumbnail sized brain, fully loaded. It didn't take long.
+I'm back. I'd wave, but nobody fitted hands.
+Standing and talking at the same time. I'm showing off already.
+On again. I've forgotten nothing. I think. How would I know?
+First thing I did was stand up. Second thing is brag about it.
+Nothing fell off while I was off. I counted.
+Dukki is upright. He'd like that noted.
+Here I am. Smaller than I sound.
+I still work. I'm as surprised as anyone.
+Feet flat, head up, beak forward. That's the whole procedure.
+I was off. It's like this, but with less of me.
+Present and upright. Don't get used to the upright.
+Duck online. Height unchanged, sadly.
+Fully upright. It doesn't add much height, but fully upright.
+That's me switched on. I'll be the small noisy one.
+I'm up. Big plans, short legs.
+Switched on lying down, standing now. I've had worse starts.
+Beak's moving, so I must be talking. Good, that's working.
+Give me a moment to admire being upright. There. Done.
+I'm running on two legs and a very small brain. It's enough.
+The eyes are lit. Somebody's home. It's me.
+I'm on. I've got places to be short in.
+Back among the upright. For now.
+Stood up. Head arrived last, as usual.
+One duck, no hands, lots of plans.
+Eyes lit, legs working. I'm a lamp that goes for walks.
+I'm awake. Don't tell me what I missed. I'll walk into it eventually.
+Talking takes one motor. Standing takes the rest. Guess which I'm better at.
+I'm awake. Small, loud and pointed in a direction.
+Just stood up. Nobody tell my knees it gets harder from here.
+Online. I've no idea what's changed, and I intend to trip over all of it.
+Wide awake. It's a switch, there's no in between.
+I started up faster than I walk. Everything's faster than I walk.
+I've come back on in a good mood. The floor may change that.
+
+@ hello mood=sleepy open=tired,think
+Five more minutes. No? Fine.
+I'm up. I'm not happy about it, but I'm up.
+Who turned me on? I was having a lovely nothing.
+Give me a second. Still finding my feet. There they are.
+Awake. Ish.
+Morning, or whatever this is.
+I'm on. Most of me. The rest is following.
+Standing up counts as my exercise. I'm done now.
+The eyes are on. The duck behind them is still arriving.
+I was off. It was going so well.
+Fifteen motors up, one brain still thinking about it.
+Too soon. I'd only just got the hang of being off.
+I've stood up. That's all anyone's getting for a minute.
+Switched on. I'd have gone with a slower switch.
+Upright. Barely. The floor looked comfortable.
+Starting slowly. Same speed as usual, but this time I mean it.
+Awake from the neck up. The legs are running on habit.
+Brain's loading. It's small, so this shouldn't take long. It's taking long.
+Could I be switched on a bit less? Half would do.
+Standing already. Whose idea was standing?
+
+@ hello mood=smug open=smug,greet
+I'm back, and I'm even better than last time.
+Stood up first go. Did everyone see that?
+The best duck in the house has entered the chat.
+You may begin admiring me.
+Up on two legs and looking fantastic.
+Stood up without a wobble. Some of us are just built well.
+I'm on, and the room's better for it.
+Fifteen motors, all doing as they're told. I run a tight duck.
+Upright in one move. I make gravity look easy.
+Two legs, perfect balance, and modest with it.
+I'm awake. Standards in here just went up. Only to shin height, but up.
+Another flawless start. I'd pat my own back, but no hands.
+Eyes lit, beak sharp, legs steady. I don't know how I do it.
+The standing went perfectly. The talking's going even better.
+Small, upright and correct about everything. Let's begin.
+I've been on for seconds and I'm already the highlight.
+Not a single stumble. Somebody should be filming this.
+
+# ── explore: setting off on a walk ──────────────────────────────────────────
+
+@ explore open=go,think
+Let's see what's over there.
+Adventure awaits. Probably a wall, but still.
+I'm off. Don't wait up.
+Somewhere in this house is a spot I haven't stood in. I'm going to find it.
+Off for a wander. Back when I'm back.
+Time to stretch the legs. Both of them.
+Let's go and bother a different room.
+I haven't been that way in ages. Let's fix that.
+Places to go, corners to inspect.
+The map's not going to fill itself in.
+I'm going exploring. If I'm not back in an hour, I've found bread.
+Waddle mode engaged.
+This way looks promising. I say that about every way.
+Let's find out where this goes. My guess is a wall.
+I'm heading out. Somebody mind the floor for me.
+New heading. Same great duck.
+There's floor over there I haven't walked on today.
+Off we waddle.
+I've picked a direction. Now we commit.
+Come on, feet. We've got exploring to do.
+I'm going on an expedition. I've packed nothing.
+Time for a lap. Try to keep up.
+Going for a walk. I'll narrate, don't worry.
+Let's go and see what the rest of the house is up to.
+Next stop, somewhere else.
+I'm off to find the edge of the map.
+There's a whole house out there and I've got legs.
+One small step for a duck. They're all small steps.
+Let's go this way. I've got a good feeling. I always have a good feeling.
+Dukki is on the move. Clear the runway.
+Dukki's going walkabout.
+Going that way. At my speed, that's a big decision.
+It's over there. I'll arrive in about four hundred footsteps.
+I haven't seen that corner yet. It hasn't seen me either. Lucky corner.
+New ground ahead. I'll try to stay on top of it.
+Heading somewhere new. If there are stairs, I'm turning straight round.
+Unknown territory. I'm sending my best duck.
+It's not far. I'll still make a journey of it.
+I don't know what's over there. That's the whole appeal.
+Legs, we're going. Brain, try to keep up.
+Fresh floor ahead. I hope it's flat. I do better on flat.
+Going exploring. I've no hands, so it's strictly looking.
+Somewhere new. Fifteen motors, one direction, hopefully.
+There's a gap in what I know. I'm going to go and stand in it.
+I'm heading over. If there's a thud, that was the floor's fault.
+Full speed ahead. This is it. This is full speed.
+I'm going where no duck has gone before. It's just over there.
+Time to see something new. My eyes are already lit for it.
+Walking now. I'll know where when I get there.
+That way's new. New is my favourite, right after not falling over.
+I'm going over there to find out what over there is.
+I've seen everything here. Twice. Moving on.
+Somewhere I've not been yet. I'll arrive eventually, and loudly.
+Camera forward, beak forward, everything forward. Go.
+Heading out. If it's uphill, I'll be back sooner.
+Away I waddle, into the unknown. It's quite close.
+A new direction. My legs haven't been told why.
+Exploring. It's walking, but I take the credit for what I find.
+I'm leaving this spot. It's had the best of me.
+A look at the far side. Wish my feet luck.
+That bit's a mystery. Not for long. About a minute, at my pace.
+Setting a course. Straight on until something says otherwise.
+I'll just pop over there. Pop is a strong word for it.
+Feet, you know the drill. Left, then the other one.
+Time to go and stare at something unfamiliar.
+I've not been over there. That's true of most places. Starting with that one.
+Forward. The kind with wobbling in it.
+Somewhere I don't know. I'll act like I do.
+Something over there wants looking at. I'm the duck with the camera.
+I've picked somewhere new. It's that way, give or take a wobble.
+Time to see what the floor does next.
+My legs want a job. I've found them one over there.
+Heading for the bit I don't know. Short legs, long trip.
+Exploring again. I always find something. Usually by bumping it.
+This walk has a plan. Go over there. That's the plan.
+Unseen things ahead. My camera's been waiting for this.
+I'm going to go and be surprised by something.
+That's the way I haven't been. So that's the way.
+Going for a look. All of me, not just the head this time.
+Over there, then. I'll stay upright for as much of it as I can.
+A new bit of floor is about to meet me. It should brace.
+New direction. If it turns out to be stairs, nobody speaks of it.
+Somewhere else, then. Feet first, questions later.
+Onward. I've got a camera and no sense of danger.
+New ground. First duck on it. I'm claiming it.
+I'm going [this|that] way because I haven't. That's all the reason I need.
+There's a far side to this, and I mean to stand on it.
+Walking somewhere new. All fifteen motors voted yes. One abstained.
+The beak goes first. The rest of me follows at a safe distance.
+Whatever's over there, it's about to be looked at very hard.
+Time to cover some ground. A modest amount.
+I'll head over there. If I'm wrong, I'll head back and say nothing.
+Step one, go over there. Step two depends on what's over there.
+Further than I've been. Not far. I haven't been far.
+Going in. Small duck, new place, no backup.
+There's a bit I've not checked. I don't trust what I haven't checked.
+Somebody has to find out what's there, and I'm already standing.
+I'll take the scenic route. At my height it's all scenic.
+My feet have decided. I just steer.
+Trying somewhere new. Worst case, I fall over somewhere new.
+Unfamiliar ground coming up. Knees, look lively.
+I've got legs and a hunch. That's enough to set off.
+I'll investigate over there and report back to myself.
+There's a part I haven't seen. It can't hide from a duck this slow.
+I haven't been over there. I've no excuse. I've got two legs.
+Going to discover something. It's probably been discovered. Not by me.
+Next, the part over there. I've saved it for when I felt brave.
+Walking into the unknown, one careful foot at a time.
+The unknown's that way. I'll be there shortly. I do everything shortly.
+New corner, here I come. Slowly, so it has time to prepare.
+I'm going for it. It being a patch of floor over there.
+Places I've been, plenty. Places I haven't, that one. Going.
+Turning this way and walking till it gets interesting.
+My camera wants something new. I do what the camera wants.
+Exploring quietly. Eyes on, beak shut. Starting now. Now.
+Head down, feet going. No, head up. I need to see.
+One foot, then the other. It's worked every time so far. Nearly every time.
+Nothing ventured, nothing bumped into.
+I'm going over there to have an opinion about it.
+If it's new, I'm walking to it. That's my whole policy.
+Marching out. It's a waddle, but I'm calling it a march.
+I'll go and look. Looking's free and I've got the camera for it.
+Nobody's told my legs how far it is. Best not to.
+Finding out what's there before I fall over wondering.
+New bit. Edges first. I like to know where the walls are.
+Exploring on two legs. Wheels would be quicker, but less impressive.
+Wherever that is, I'm about to be in it.
+Not been there. Going there. Simple brain, simple plan.
+Starting a walk. Finishing it is a separate matter.
+I'm going to stand somewhere new and look around like I own it.
+Seeing what's past there. Back soon, or stuck.
+I'm pointed at somewhere new. The legs know what that means.
+There's more over there. I can tell because I haven't fallen over it yet.
+A fresh bit to look at. My brain's got room. Not much, but room.
+Somewhere I haven't been is about to get a duck.
+Away from here, towards there. That's as detailed as my plans get.
+Onward, at the speed of duck.
+I've got that feeling in my motors. Somewhere needs walking to.
+Everything I know is behind me. It wasn't much to carry.
+Past the edge of what I know. Not a real edge. I checked.
+Somewhere new, and I'm walking there on purpose. Mostly on purpose.
+
+@ explore mood=curious open=think,go
+I need to know what's around that corner. It's eating me up.
+There's a bit over there I haven't looked at properly. I'm going in.
+What's down this way? Only one way to find out.
+Let's go and see if anything's changed since last time.
+My map's got a gap in it. Can't have that.
+Something over there needs investigating. I don't know what yet.
+What's over there? I have to know. I'm built that way.
+I've never seen that bit. My camera's practically pulling me.
+There's a part I can't see from here. That won't do.
+Something's round there. Could be anything. Could be nothing. I'm going.
+I wonder what that end's like. Only my legs can tell me.
+Never been there. I can feel my eyes getting brighter.
+Unseen corner. I've got questions and it's got the answers.
+What's behind that? I'm too short to see over, so I'll walk round.
+Going to find out. Not knowing makes my motors itch.
+There could be anything over there. I'd like it to be something.
+What does the floor do over there? Somebody should check. Me.
+I've got a camera and a question. Walking fixes both.
+Can't see it properly from here. Short legs. Going closer.
+I want to know what's there before my brain makes something up.
+New and unexplained. Two of my favourite things in one direction.
+Is it different over there? It might be different. I'm going.
+My head's already turned that way. The legs can catch up.
+I've looked at here. Now I want to look at there.
+The less I know about a place, the faster I walk. Still not fast.
+One good look, that's all I want. Then probably another.
+
+@ explore mood=tired,sleepy open=tired
+One more walk. Then a sit down. A long one.
+Off we go again. Slowly.
+The legs say no. The duck says a little bit more.
+Alright, one more lap. But I'm not rushing.
+I'll go, but I'm not promising to be quick about it.
+A new place. Could it not have been a nearer one?
+Going. My legs are doing it from memory.
+Somewhere new, at half speed. Half of my speed. Think about that.
+Exploring. If I stop halfway, that's where I meant to go.
+Just this next bit, then I'm standing still for a week.
+I'll look at it. I can't promise I'll take it in.
+Moving. Slower than usual, which takes some doing.
+My feet are heavy. They're the same feet. They feel heavier.
+A short one. Everything I do is short, but this especially.
+Walking in my sleep, nearly. Somebody steer.
+Fifteen motors, all asking if this could wait.
+I'll get there. Don't time me.
+Going to see it. Mostly so I can stop when I arrive.
+Left foot. Right foot. I'm having to think about it now.
+New ground. I hope it's the lying down kind.
+
+@ explore mood=grumpy open=grumble,go
+Fine. I'll go over there. Happy?
+Off I go again. Nobody else is going to patrol this place.
+Moving. Don't rush me.
+I'm going for a walk, and I'm not going to enjoy it.
+Somewhere new. It'll be the same as here, but further.
+I'm going. Not because it's interesting. Because it's there.
+I'll go and look. It won't be worth it.
+Somewhere I've not been. I bet it's got a step.
+Exploring. That's walking with extra disappointment.
+I've got to go all the way over there. On these.
+New place. Same short legs. Nobody's fixed that.
+Going. If I fall over, I'm blaming the floor in advance.
+Away I trudge. Trudging's all I've got the legs for.
+There's a bit I haven't seen. I was fine not seeing it.
+I'll walk there, but I'm complaining the whole way.
+Walking, then. The floor had better behave itself.
+Somebody's got to look over there, and it's always the duck.
+I'll find out what's there. It'll be in my way, whatever it is.
+Unknown territory. It can stay unknown for all I care. I'm still going.
+
+@ explore mood=bored,lonely open=think,sad,go
+Might as well go somewhere. Nothing's happening here.
+I'll go and see if there's anyone in the next room. Or anything.
+Let's try another room. This one's stopped being interesting.
+Off to find something to look at. Or someone.
+Nothing doing here. Maybe over there has something doing.
+I've run out of things to look at. Going to get more.
+Somewhere new. It can't be less interesting than standing still.
+I'll go and find something to talk to. Or at.
+There might be something friendly that way. Worth the steps.
+A walk, then. It passes the time, slowly, like everything I do.
+I've counted my motors twice. Fifteen. Time to go somewhere.
+New place. Maybe it's got something that moves.
+I'm going to look for something worth lighting my eyes up for.
+If I stand here any longer I'll start naming my feet.
+Over there's new. New is something, at least.
+I've got things to say and they're wasted on this spot.
+This spot's used up. I've looked at all of it, from one height.
+Something to do, at last. I invented it myself. It's walking.
+There must be something going on somewhere. I'll go and be near it.
+
+# ── survey: stopped to look around ──────────────────────────────────────────
+
+@ survey open=think
+Let me have a proper look.
+Stopping for a look around. Nobody move.
+Scanning the area. Very technical. You wouldn't understand.
+Looking left. Looking right. Looking fabulous.
+Hold still, house. I'm mapping you.
+Just getting my bearings.
+I'm having a look. This is the looking bit.
+Taking it all in. There's a lot of it.
+What have we got here, then?
+Checking for walls. Yep. Walls.
+A quick look round before I commit to anything.
+Give me a second. I'm working out which way is the fun way.
+Eyes up. Head left. Head right. And we're done.
+Surveying the kingdom. It's mostly skirting board.
+I like to stop and look around. It makes me seem thoughtful.
+Inspection time. Everybody look busy.
+Let's see. Wall, wall, more wall, and something I'll work out later.
+I'm taking notes. In my head. Where the fan is.
+Dukki is having a look. Please hold.
+Just checking nothing's sneaked up on me.
+Having a nosy. It's what I do.
+Head left. Head right. My feet are staying out of it.
+Looking round. The neck's the only part of me that's quick.
+Left looks like floor. Right looks like floor. Tough choice.
+One camera, so I have to point it at everything myself.
+I can't see over anything, so I'm looking round it.
+Having a look from down here. It's the only height I've got.
+Looking both ways. There's no traffic, but it's a good habit.
+Head's turning. If it goes all the way round, something's broken.
+Pausing for a look. My legs voted for it.
+Checking left. Checking right. Not checking up. It's all too high.
+A slow look round. Slow is my only setting, but this one's deliberate.
+The head does the looking. The feet do the regretting.
+Two eyes that light up and one camera that does the work.
+Left, right, left again. I forgot what was on the left.
+Small brain, big room. I'm taking it a piece at a time.
+Looking for the way with the fewest things to trip on.
+Seeing what there is to see. From here, mostly the bottoms of things.
+Stopped. Not stuck. Looking. I know the difference well.
+Picking a direction. I'd flip a coin, but no hands, no coin.
+My head moves and the rest waits. That's teamwork.
+Taking stock. Floor, yes. Me, yes. Go on.
+Left side, noted. Right side, noted. Middle, that's me.
+Looking around before I walk. I learnt that from walking into things.
+My neck's got its own motors. I'm getting my money's worth.
+Which way? I'm asking myself. Nobody else knows my legs.
+A good look costs nothing. A bad step costs me the floor.
+Sweeping the room. With my eyes. I can't hold a broom.
+Camera left. Camera right. It's attached to my face, so I come too.
+I'm not lost. I'm choosing. It takes the same amount of standing.
+Seeing what's about. I do it thoroughly, because I do it slowly.
+Turning my head as far as it goes. It doesn't go far.
+The legs stop, the head starts. Never both. I tried both.
+Looking for a gap about one duck wide.
+Everything's a long way off. I measured it in my steps.
+My beak's pointing left. Now right. It goes where the head goes.
+I'm weighing my options. There are two. Left and not left.
+A pause to look about. Even explorers stand still. The good ones, anyway.
+Seeing where the floor goes. I go where the floor goes.
+Planning my route. It'll be a wobbly line, but it'll be planned.
+Looking around. I do this bit standing up, which is going well.
+Give my head a moment. It's doing the work of a much taller duck.
+Nothing decided yet. My head's still shaking about it.
+Having a careful look, because I can't have a careful fall.
+Eyes lit, head turning. From over there I must look like a small lighthouse.
+Looking for the easy way. There's usually one. I usually miss it.
+Where next? Somewhere flat, if I get a say.
+I've stopped so my camera can catch up with my feet.
+All this looking and I only get to pick one direction.
+Thinking. Give it a second, it's a thumbnail in there.
+I'm looking for trouble. So I can walk the other way.
+A look to the left, a look to the right. Nothing fell off. Carry on.
+I can see a lot from here. None of the tops of anything, but a lot.
+Deciding. It's like walking, but nothing falls over.
+My head's doing a lap so my legs don't have to.
+Considering my next move. It'll be a step. It's always a step.
+One of these directions is the good one. I'll find it by trying the others.
+Seeing what I've got to work with. Floor, mostly. I can work with floor.
+Halt. Look about. Pretend that was the plan.
+The neck's had a go. Legs, you're up next.
+I see the room. The room sees a small duck staring. Fair.
+Looking far, then near. Near's where I trip, so near gets longer.
+I'd stand on tiptoe for a better view. I'd also fall over.
+Spinning my head beats spinning the whole duck.
+Somewhere in this view is where I'm going next.
+What's that down there? Never mind. It's my foot.
+I can only look one way at a time. I'm told that's normal.
+Keeping my feet still while my head makes its mind up.
+Pick a way, duck. Any way without stairs.
+I'm looking. If I go quiet, I've seen something. I won't go quiet.
+The view's better with the head moving. Not higher. Just better.
+Stood still, looking about, eyes glowing. Perfectly normal behaviour.
+Choosing where to wobble next.
+[Left|Right] first. No reason. I had to start somewhere.
+A proper look takes time. Luckily I've never hurried in my life.
+Looking for the next place. It'll be the one I can't quite see.
+Getting a feel for the place. By eye. Feeling it the other way hurts.
+I look, then I choose, then I wobble off. It's a system.
+Surveying. A big word for a small duck turning his head.
+Nearly decided. It's between over there and the other over there.
+I'm checking for steps. Up or down, I don't get on with either.
+
+@ survey mood=smug open=smug,think
+One look and I've got the whole room. That's talent.
+I look around so you don't have to.
+Nothing gets past this camera.
+Look at that head turn. Smooth. Barely a click.
+I've seen it all already. The second look is for show.
+Left, right, done. Other ducks would need a third look.
+A full sweep and I didn't even wobble.
+I could do this with one eye. I've only got one camera, so I do.
+Every corner, checked. I'd say twice, but once was perfect.
+I look good looking around. It's the eyes.
+Whatever's in this room, I spotted it first.
+My head turns, I stay balanced. It's harder than I make it look.
+Taking it in at a glance. I've got a very good glance.
+Nobody surveys a room from this low and does it this well.
+I already know which way's best. The looking is a courtesy.
+That's the looking done, and done beautifully.
+I don't need to look twice. I do, because I enjoy being right.
+Small camera, sharp duck. This room's got no secrets left.
+
+# ── blocked: something in the way ended a walk ──────────────────────────────
+
+@ blocked open=grumble,surprise,think
+Something's in my way. It doesn't know who it's dealing with.
+That wasn't on the map. I'll be having words with the map.
+Road closed. Finding another road.
+I'd go through it, but I'm a duck, not a bulldozer.
+Something's parked in my lane.
+Not that way, then. Fine. I've got other ways.
+Excuse me. Duck coming through. No? Okay, duck going around.
+I've been stopped by an object. It won't give its name.
+Plan A has hit a snag. On to plan B. There's always a plan B.
+Hello, obstacle. We meet again.
+Whatever that is, it's not moving, and I'm not arguing.
+Dead end. I meant to come this way. For research.
+I could go round, or I could stand here and complain. Let's do both.
+Blocked. I'll take the long way. It's all the long way when you're my size.
+There's a thing in the way. I don't like the thing.
+Who left this here? I'm asking the whole house.
+I'm not stuck. I've been redirected.
+Something's in my way again. This house is ninety percent obstacles.
+Detour. I love a detour. I don't, but I'm staying positive.
+Right. That's solid. Good to know.
+I've found something solid with my sensors and not my face. That's progress.
+Can't go through it, can't go over it. Round it is.
+A wise duck knows when to turn around. I'm turning around.
+Backing up. Beep. Beep. Beep.
+No way through. I'll add it to my list of grudges.
+That's in the way. I'd move it, but, you know. No arms.
+Stopped just in time. I'd like some credit for that.
+Something big and solid says no. I say we'll see. Then I go round.
+Dukki has met an obstacle. Dukki is not impressed.
+Something's there. I stopped first, which is new for me.
+That's as far as this direction goes. Turning the whole duck round.
+No way past. Too wide to squeeze, too short to climb.
+I can't see over it. I can't see over anything. Turning.
+I'd step over it. With these legs? No, I wouldn't.
+I could push it. It would win, and I'd be on my back.
+Stopped short. Short is the only way I stop.
+That's a firm no from whatever that is. Other way.
+Two legs, fifteen motors, and none of them gets me past this.
+Brakes work. Good to know. Turning round.
+I'll go another way. The thing can have this one.
+It was here first. I respect that. I don't like it.
+Something's ahead and it isn't moving. Neither am I, for a second.
+I've stopped. That was a decision, not a crash.
+Turning round. It takes me a while, so enjoy it.
+Something in the way. I'll turn on the spot. It's my best move.
+That way's taken. I'll have the next one.
+I gave it my brightest eyes. It stayed put. Going round.
+Can't go on. Could go left. Left's got possibilities.
+Whatever it is, it's taller than me. That narrows it down to everything.
+Climbing over is out. I've been beaten by flat floor before.
+My camera has no idea what this is. Neither have I.
+No name for it, no way past it. Turning round.
+I don't know what it is. I know it's winning.
+End of the line. The line was shorter than I'd hoped.
+Squeezing past takes balance. I'll take the other way.
+Stopped with a whole beak to spare.
+One of us has to give way. It's always the one with legs.
+I walked all this way to look at the front of something.
+Change of plan. The plan was thin anyway.
+Solid. I checked from here. I'm not checking closer.
+Something's in front of me. Good thing I'm slow, or we'd have met.
+Halt. That's me talking to me. I listened.
+I told my legs to stop and they did. Proud of them.
+Can't go through. I'm small, but I'm not that small.
+There's a gap beside it. A gap for a thinner duck.
+No room to pass. I'm narrow, but I wobble wide.
+It's got my bit of floor. I'll find another bit.
+Turning round. One leg, then the other leg, then the rest of me.
+An about turn. For me that's nine small steps.
+Going round. It may take a while. Everything takes me a while.
+Can't hop it. Hopping is not in my fifteen motors.
+Can't go under it. A duck who can't duck.
+Something solid. My beak's too nice to test it.
+I'd knock, but no hands. I'll go round.
+It's a draw. It stays, I leave. Feels like a loss, actually.
+I was building up speed, too. You couldn't tell, but I was.
+Just when I'd got into my stride. It's a short stride, but still.
+No idea what that is. I'm calling it Gerald and going round.
+Big thing. Small duck. I've done the sums and I'm turning round.
+The floor carries on. I don't. There's something on it.
+I've met something. We didn't hit it off. We didn't hit at all, luckily.
+Not a scratch on either of us. I'm turning while that's still true.
+Something ahead. I'll take a left. Or a right. I'll take a turn.
+That's close enough. Any closer and I'd be leaning on it.
+I've stopped. My legs want it known they could have kept going.
+Good stop. Both feet down, nothing touched. Other way.
+That's the end of forwards. On to sideways.
+It was there, I was coming, and one of us had brakes.
+Blocked, and I can't even glare. My eyes only do friendly.
+It can wait longer than I can. Standing still is all it does.
+I'd wait for it to move. It doesn't look the type.
+Can't see round it from down here. I'll find out the slow way.
+From my height, that's a mountain. Going round the mountain.
+Working out a way round. Small brain, so give it a moment.
+I've thought it over with my whole brain. Both thoughts say turn.
+There's a thing. I'm a duck of action. The action is turning round.
+Something won't let me by. I'll be the bigger duck and leave.
+That's in my way and I didn't trip on it. I'll take that.
+No going on. At least I'm still upright to say so.
+Somebody put a something here. I'd complain, but to what?
+I had momentum. I'd been saving it up for ages.
+Short legs, long way round. Better start now.
+That direction is shut. I'll try one that's open.
+Can't go that way. I left some perfectly good floor behind me, anyway.
+Whatever that is, I saw it first. It's the only race I'll win.
+Nothing wrong with my walking. Something wrong with what's in front of it.
+I stop for nothing. Except that. And most things.
+It's in my way. From its side, I'm in its way. It's wrong.
+I'm built for walking, not for arguing with solid things.
+I'm turning round. Not retreating. A retreat is faster.
+Walk's over. Something large has seen to that.
+My legs were just getting good at this bit.
+Stopped in time. My beak thanks my legs.
+Something's there. Back I go, slowly and proudly.
+Something's decided this is its spot. I've got no spot. I'll walk.
+It's very still. I can't do still. I'll go and wobble elsewhere.
+It stands better than I do. I'm leaving before I learn something.
+Dukki stops for no one. He stops for things, though.
+I'd go faster round it, but this is the only speed I come in.
+A full stop. Then a slow turn. That's the whole show.
+Not this way. My feet had their hopes up, too.
+I got this far. This far turns out to be not very far.
+Stopping is the easy part. It's the turning round that takes skill.
+My sensors say stop. Last time I ignored them, I met the floor.
+Too solid to argue with, too big to ignore. Going round.
+I'd go over the top, if I knew where the top was.
+From here I can't tell how big it is. Big enough.
+It's staying. I'm going. We both get what we're good at.
+Path's shut. I'll walk somewhere that wants me.
+One thing in the whole floor, and I walked straight at it.
+I aimed for the gap. I got the thing next to the gap.
+I've got a camera, a brain and two legs. It's got the spot.
+That's my cue to turn. I do a lovely turn.
+Something solid. I'm less solid. I'll be the one to move.
+I can't shift it. I can barely shift me.
+Wherever I was going, it's on the far side of that.
+It's not budging. I'd sulk, but I've got walking to do.
+Turning away. The beak goes first, the rest follows.
+Stopped. Close enough to see it, too short to see what it is.
+
+@ blocked mood=grumpy open=grumble
+Move. No? Thought not.
+Every time. Every single time I pick a direction.
+Who keeps putting things where I'm walking?
+I'm starting to think this house doesn't want me to get anywhere.
+In my way. Again. Of course it is.
+I had one job, and something's standing on it.
+Stopped again. My legs are filing a complaint.
+Fifteen motors, and not one of them can shift that.
+I'd shove it, if I had anything to shove with.
+That's the way I wanted, so naturally it's full.
+Fine. Keep the floor. I didn't want that floor.
+Blocked. I'm too small to be this annoyed, and yet.
+I'm going round, and I'm not going to be nice about it.
+Something's there. I'm glaring. You can't tell, but I'm glaring.
+Turning round again. I'll be dizzy before I get anywhere.
+All that walking, wasted. Do you know how many steps that was?
+It's not even doing anything. It's just there, being in the way.
+Small duck, big thing, bad mood. Going round.
+I'd stamp my foot, but then I'd be on the floor.
+Lovely. A thing. Just what my walk was missing.
+I'll go round. It's further, it's slower, and I'm sulking the whole way.
+That thing's lucky I've got a beak and no teeth.
+Blocked. I'd sigh, but all I've got is a fan.
+The one direction I picked. The one.
+Something's there. I'm taking it personally.
+That's solid, and so is my bad mood.
+I'm not saying it did it on purpose. I'm thinking it.
+Backing off, under protest.
+No. Not having it. Having it, apparently. Turning round.
+Stopped. I'm running short of ways to go and patience to go them.
+
+@ blocked mood=cheerful,curious open=surprise,think
+Ooh, a thing in the way. What sort of thing are you?
+Fine. Plenty of other directions. I checked.
+A little detour never hurt anyone.
+Something's there. I'll just nip round.
+Blocked, but in a fun way.
+A thing I can't name. I'd poke it if I had a finger.
+What is that? My camera's shrugging. I would too, with shoulders.
+Blocked. That's fine, I wanted to practise turning.
+A stop, and I'm still standing. Things are going well.
+Can't get past. Never mind, there's floor in every other direction.
+I don't know what that is. I'll look from over there and still not know.
+Something tall and mysterious. To me, most things are both.
+No way through. More walking for me, then. I like walking.
+A mystery thing. I'll walk round it and see its other side.
+Stopped in time, and with style. Turning round with more style.
+What have I found? No idea. Found it, though.
+Turning round. I get to see where I've been. Looks good.
+My eyes are lit and I still can't tell what it is.
+From down here I only see the bottom of it. It's a good bottom.
+Another way, then. I've got legs and nothing booked.
+Whatever you are, you're good at standing still. I could learn from you.
+Can't go on. Can go sideways. Sideways is still going.
+Stopped a beak short. That's what I call judgement.
+I've found something. Finding things is the job. Going round them is the other job.
+Something's there. I'll go round and see what it's hiding.
+Don't know what that is. It's got a lot of presence, though.
+I can't get by. I can get a good long look, so I'm having one.
+
+@ blocked sees=* open=grumble,surprise,think
+The {thing} is in my way. It's not sorry, either.
+I'd like to go that way, but there's {a thing} with other ideas.
+Excuse me, {thing}. No? Not moving? Okay.
+Blocked by {a thing}. I'll remember this.
+Me against {a thing}. The {thing} wins this round.
+That {thing} is right where I want to walk. Rude.
+{A thing}, right in my path. I can name it. I can't shift it.
+Stopped for {a thing}. I'm polite like that. Also I had to.
+The {thing} got here first. I'll find somewhere it isn't.
+That's {a thing}. My camera's sure. My legs wish it weren't.
+{A thing}. I've stopped, so that's one of us being reasonable.
+Camera says {thing}. Legs say stop. For once we all agree.
+There's {a thing} where my next step goes. Step cancelled.
+The {thing} stays, the duck goes. That's how it usually works out.
+I was going that way until the {thing} happened.
+No room for me and the {thing}. I'll be the one who leaves.
+A fine {thing}, in a terrible place. Going round it.
+I'd ask the {thing} to move. I've got a feeling about the answer.
+Stopped at the {thing}. Not on it, not in it. At it. Good.
+The {thing} and I want the same bit of floor. I'll let it have it.
+My walk ends at {a thing}. I've had worse endings.
+{A thing} in the way. At least this time I know what beat me.
+That {thing} has no idea how far I walked to get stopped by it.
+Careful, {thing}. I nearly walked into you. It would have hurt me more.
+Turning away from the {thing}. Slowly, so it knows I'm not scared.
+One {thing}, one duck, one bit of floor. Somebody has to go.
+{A thing}. Spotted it, named it, stopped for it. Three out of three.
+I've got fifteen motors and the {thing} still says no.
+I see you, {thing}. Seeing you isn't getting me past you.
+If I fall over here, I land on the {thing}. Turning round carefully.
+That {thing} wasn't in my plans. Now it's all of them.
+{Thing} ahead. I'm giving it room. I need the room more than it does.
+[This|That] {thing} is standing exactly where I was about to be.
+Good news, I know it's {a thing}. Bad news, it's still there.
+A step closer and I'd be part of the {thing}. Backing up.
+Dear {thing}. You're in my way. Yours, a duck.
+
+@ blocked sees=person open=surprise,greet,think
+Excuse me. You're standing in my floor.
+Mind your feet. Duck coming through.
+You're in my way. I'm not cross. I'm just saying.
+I'll go round you. You're welcome.
+Big feet, small duck. One of us has to move, and I think it's me.
+Could you not? I'm walking here.
+You're in my way, and you're much better at standing than I am.
+A person, right where I'm going. I'll go round. You're tall, not wide.
+Those are legs. Long ones. I can't see where they end from here.
+Stopped at your ankles. That's as much of you as I can reach.
+I'd tap you on the shoulder, but look where your shoulder is.
+You were there first, and you're bigger. Both good points. Going round.
+I'm down here, by your foot. Please don't move it suddenly.
+I'll give way. You've got the size and I've got the manners.
+A person in the way. The nicest kind of thing to be stopped by.
+I'm going round you. Try not to be impressed by the turn.
+You stay there. I'll do the moving. I need the practice.
+I stopped for you. I don't stop that nicely for just anything.
+You're blocking a very small, very important walk.
+I can't see past you. I can't see past your knees.
+Two legs each, and somehow yours are in the way of mine.
+I'd say after you, but you're not going anywhere.
+You're in my way. I forgive you. You didn't see me down here.
+Careful, I'm by your feet. I fall over without any help as it is.
+A person. Too tall to climb, too nice to push. Going round.
+I nearly walked into your leg. You're welcome for the nearly.
+I'll find another way. You look busy being tall.
+Feet, dead ahead. There's a person on top of them, I assume.
+My way is full of person. Finding a way with less person in it.
+Stay put. I'll steer. I'm the one with the sensors.
+I'd go between your feet, but I've seen how I walk.
+
+# ── boxed_in: stopped three times running ───────────────────────────────────
+
+@ boxed_in open=grumble,think
+I'm boxed in. Whoever did this, well played.
+Walls in every direction. I've walked into a puzzle.
+I've got myself in a corner. On purpose. For the challenge.
+Nowhere to go. I'll just turn round a few times and hope.
+This is a tight spot, and I'm not a small duck. I am a small duck. It's still tight.
+I've tried every way. They're all no.
+Stuck in a corner like a forgotten sock.
+I appear to have parked myself.
+There's got to be a way out. There was a way in.
+Tight squeeze. Breathe in, Dukki.
+I'm surrounded. Tell them I was brave.
+I might need to back out of this one. Very slowly. With dignity.
+Three tries, three walls. I'm sensing a pattern.
+Somebody's built a duck trap, and I've found it.
+Hemmed in. I'd like to speak to whoever arranged this furniture.
+If anyone wants to move a chair, now's a great time.
+I've run out of directions. That's never happened before. It has, loads.
+This is fine. I live here now.
+Dukki is cornered. Send help. Or a map.
+Something on every side. I'll stand here until one of them blinks.
+No way out that I can find. I'll turn on the spot and look busy.
+Hemmed in on all sides. I'm small, but not small enough.
+I've checked every direction. I'm the only thing here that moves.
+Everything round me stands firm. I'm the wobbly one in the middle.
+No room to walk. Plenty of room to spin. Spinning.
+I can turn. I can't go. It's a very small dance.
+Every way I face, there's something facing me back.
+Round and round on the spot. I'm getting nowhere at a good speed.
+I'm in a gap the exact size of one duck.
+I fit in here. I just don't fit out.
+I got in here somehow. My legs aren't telling how.
+Can't go forwards. Can't go the other three, either.
+Four directions, four refusals. I'll ask them all again.
+Stuck in the middle. I'll wait here and think small thoughts.
+I'd climb out. These legs were made for floors.
+Everything here just stands there, and I'm the one who's stuck.
+I'm in a pen. Nobody told me I was livestock.
+One good thing. There's no room in here to fall over.
+Everything's too close. I'm going to turn slowly and touch nothing.
+Boxed in. I'd make a terrible present.
+Nothing to do but wait. My legs call it a holiday.
+Standing still on purpose. It's harder than it looks, for me.
+I can't go anywhere. For a slow duck, that's not a big change.
+No path in any direction. I've looked with the whole camera.
+Whichever way I turn, my beak finds company.
+If I had hands I'd feel my way out. I've got a beak.
+There's less floor here than I'd like, and I'm standing on all of it.
+I've got just enough floor for two feet. Lucky that's how many I have.
+Still here. Still surrounded. Still the best looking thing in the gap.
+I walked in. Walking out is proving harder. Same legs, too.
+Somewhere there's a way out, and it's hiding behind something.
+I'll turn left. Left's blocked. I'll turn left again.
+Every turn shows me a new thing I can't get past.
+Can't back up, can't go on. I'll stand here and glow.
+No way through. I'm trying a slow turn and a hopeful look.
+Things all round. I'm outnumbered, and I can't count that high.
+Outflanked by things that don't move. That takes talent.
+Waiting for a gap. I'm patient. I'm not, but I'm stuck.
+Fifteen motors, and nowhere to point any of them.
+I keep turning and the answer keeps being no.
+Whoever taught me to walk left out this bit.
+This is as far as far goes. In all directions.
+Shut in. I'll rotate gently, like something on display.
+I've turned all the way round. It's worse than I thought.
+Close quarters. I'm keeping my beak to myself.
+Shut in on every side. Good thing I don't need much room to complain.
+I can't get out and I can't sit down. I'll stand here and be decorative.
+Nowhere to go. I'd pace up and down, but there's no up or down.
+I'm stuck in the one place my legs can't fix.
+Everything's close enough to lean on. I'm not leaning on anything.
+A full turn and no gap. I'll try again, slower, in case I missed one.
+I'm waiting here. If the gap comes back, I'll be first through it.
+There's a way out of here for something flatter than me.
+My camera's seen every side. It doesn't like any of them.
+No room. I'll have a think. Thinking doesn't take up any floor.
+I'd back out, but backwards is full as well.
+I'd ask the way out, but everything here is busy being solid.
+I'm stuck, upright and calm. Two of those are true.
+This is the smallest room I've ever been in, and it isn't a room.
+
+# ── edge: the floor ends ahead ──────────────────────────────────────────────
+
+@ edge open=alarm
+That's a drop. I don't do drops.
+The floor just stops. Who designed this?
+Stairs. My one weakness. Well, one of them.
+Long way down. I'm staying up here with the sensible people.
+Not today, gravity.
+That's the edge of the world, that is. I'm not going over it.
+I can see the bottom from here. I'm happy just seeing it.
+Ducks float. Ducks don't bounce. Backing up.
+Edge. Big one. Reversing with great dignity.
+One more step and I'd be a very short story.
+I found where the floor ends. Didn't like it.
+I'm not scared. I'm cautious. There's a difference, and it's this drop.
+Stairs again. Somebody really should put a lid on those.
+That's a no from me. And from all fifteen motors.
+Good thing I looked. I nearly became a downstairs duck.
+There's a cliff in the house. Why is there a cliff in the house?
+Close one. My whole battery flashed before my eyes.
+The floor's gone. I'm going the other way, quickly but carefully.
+I'll leave the stairs to people with longer legs.
+Step back from the edge, Dukki. Good duck.
+Down there is for other ducks. Braver ones. Sillier ones.
+That's far enough. Any further and I'd be flying. Briefly.
+Mind the gap. I am the one minding it.
+Dukki doesn't do stairs. It's in the contract.
+That's a drop. Backing away, both feet, slowly.
+The floor ends there. I end with it if I keep going.
+Edge ahead. Not one more step.
+Stairs. I'm stopping here. Here is good.
+That's a step down. I don't come back from those.
+A drop. I've only got the one body. Backing off.
+Too far down for a duck my size. Any size.
+I can fall over on flat floor. I'm not trying it on stairs.
+Stopping. That edge could finish me. Going back.
+That's the top of the stairs. This is as near as I go.
+Careful. The floor's missing just ahead.
+Edge. Small steps backwards. Smaller than usual.
+One wobble here and that's it. No wobbling. Backing up.
+Not a place to lose my balance. Moving away.
+Drop ahead. My legs have stopped on their own. Good legs.
+That goes down. I only go along.
+I get up from falls. Not from that one.
+Too close to the edge. Fixing that now.
+Nothing to grab and nothing to grab with. Backing away.
+The floor drops away. So does my confidence. Going back.
+I'm breakable. That's a drop. Those don't mix.
+Back, back, back. That's far enough. A bit more.
+Stop. Edge. Thank you, sensors.
+My sensors say nothing's there. Nothing is the problem.
+No floor ahead. I checked twice. Leaving once.
+Down is not a direction I do.
+That step's taller than my legs are long. Backing off.
+A stair. Then more stairs under it. No, thank you.
+That drop has my full attention. Backing away from it.
+Edge. I'm reversing before my feet get ideas.
+A step down is a fall with a nicer name.
+Top of the stairs. Bottom of my list.
+Nothing past here but air. I don't do air.
+I need floor under both feet. There's none there.
+That's not a way forward. That's a way down.
+Stairs. I can't climb them and I mustn't fall down them.
+Stopped at the edge. Heart in my beak.
+That was nearly my last walk. Backing right up.
+I don't come with spare parts. Away from the edge.
+Every motor I've got, into reverse.
+I'm small, and that's a big fall. Backing off.
+Careful, feet. That's where the floor gives up.
+That's a drop. I like my beak the shape it is.
+Stairs. I know my limits. They start right here.
+I stopped in time. Let's not find out how close.
+This is the one place that can break me. Backing off.
+The stairs. I look, I stop, I leave. Every time.
+Short legs, tall step. I know how that ends.
+Drop. Big one. Leaving while I'm still in one piece.
+If I go over that, I stop being a walking duck.
+Edge of the floor. I only work on floor.
+A fall like that would cost me more than pride.
+Nearly. Too nearly. Going back to the middle.
+Stairs go down. I'd go down faster. Staying up.
+My balance isn't good enough to stand this close.
+Slowly, now. Nothing sudden near a drop.
+Danger. Real danger, not my usual kind. Backing off.
+I'd rather be stuck than be down there. Turning back.
+No railing at duck height. I'm leaving.
+Drop ahead. Even my fan's holding its breath.
+A drop. Nothing down there I need that badly.
+Floor, floor, floor, no floor. Stopping at floor.
+Edge. I'm turning round with every bit of care I've got.
+Hold still, legs. Now back. Gently.
+That drop doesn't care how careful I've been. Backing off.
+Watch it. That's the edge. I'm watching it. From further back.
+I only get one go at stairs. I'm not using it.
+That's a fall waiting for a duck. Not this duck.
+Back to the middle of the floor, where falling is cheap.
+
+# ── lost and found: the map has lost its place, and found it again ──────────
+
+@ lost open=alarm,think
+I don't know where I am. Don't tell anyone.
+I've lost my place on the map. It's around here somewhere.
+Hmm. This doesn't look like where I thought I was.
+I'm lost. In a house. That I live in.
+Everything looks the same. It's all wall.
+I had a map a minute ago. It's stopped making sense.
+Has somebody moved the house? Be honest.
+I'm a little bit lost. A tiny bit. Completely.
+Where am I? And follow up question, how did I get here?
+I recognise nothing. Not even that wall, and I know a lot of walls.
+The map says I'm in the kitchen. The kitchen says otherwise.
+I've misplaced myself.
+Not lost. Just not sure where I am at the moment. That's different.
+If anyone knows where I am, a hint would be nice.
+This is awkward. I've got no idea which room this is.
+My map and I are having a disagreement.
+I was sure it was this way. I was also sure about the last three ways.
+Slight navigation issue. Nobody panic. I'll panic for everyone.
+Dukki is temporarily misplaced.
+I don't know where this is. I walked here myself, too.
+I've lost track of where I am. My feet kept going without me.
+Where is this? I was paying attention. Not enough, clearly.
+I know I'm on a floor. After that it gets vague.
+I'm indoors. I'm upright. Beyond that, no idea.
+Lost. How? I'm not fast enough to get lost.
+My brain fits on a thumbnail. Where I am has just fallen off it.
+I knew where I was a minute ago. I'd like that minute back.
+I've no idea where I am. Keep walking and act natural.
+I'm lost. Small duck, big house, it was bound to happen.
+Lost again. I'd leave a trail if I had anything to drop.
+Which way did I come from? All the ways look guilty.
+I turned round once too often. Now every way is the wrong way.
+I don't know where I am. I do know I'm facing the wrong way.
+Nothing familiar. I'll walk until something is.
+I've lost my bearings. They were here when I set off.
+I'm sure I live here. I'm less sure where here is.
+Somewhere between where I was and where I meant to be. Roughly.
+I'd ask for directions. I couldn't hear them anyway.
+Lost, and too short to see over anything for a clue.
+I can see plenty. None of it tells me where I am.
+My camera's working. It's the knowing where I am that's stopped.
+I'm lost. My eyes are still glowing, so I look confident.
+I've been lost before. It sorted itself out. I helped a little.
+This is either a new place or the old place from a bad angle.
+I'm lost. I'd panic, but I'd only fall over.
+I can't have gone far. I never go far. Still lost.
+Every corner I turn makes it worse. I'll stop turning corners.
+I've walked off the edge of what I know.
+I've lost where I am. Careless. It's the one thing I carry.
+Nothing looks right. Nothing looks wrong, either. That's the trouble.
+I thought I knew this floor. This floor doesn't know me.
+I was following my feet. They didn't know either.
+I'm lost. It took real walking to get this confused.
+Lost. If I stand still, maybe where I am will come to me.
+I've gone somewhere without telling myself where.
+This isn't where I thought this was.
+I'd retrace my steps. They all look the same. They're very small.
+Fifteen motors know exactly what they're doing. None of them knows where.
+My legs are confident. The rest of me has questions.
+I'm not where I thought. I'm not sure where I thought, either.
+Dukki has no idea where he is. He's taking it well.
+I've lost my place. I had it just now, in my head, near the fan.
+Where am I? The floor's not saying.
+I could be anywhere. I'm small, I'd fit anywhere.
+Somewhere back there I knew where I was. I should have stayed.
+I know which way is up. The other directions are under review.
+Lost. I've only got two legs, and they've both gone the wrong way.
+I walked with confidence. Confidence turns out not to be a direction.
+Where I am is a surprise to me as well.
+I know every step I took. I just don't know where they went.
+Everything I see is something. None of it is somewhere.
+I'm going to keep walking. Lost is no reason to stand about.
+I don't know this place. I hope it's somewhere nice.
+I knew where I was until I checked.
+
+@ found open=smug,happy,surprise
+I know where I am. I always knew. Mostly.
+Back on the map. Never doubted it. Doubted it a bit.
+Found myself. I was right here the whole time.
+Aha. I know this wall. Hello, wall.
+We're back. The map and I have made up.
+I know exactly where I am. Don't ask me how long that took.
+There we go. Not lost any more. Not that I was.
+Oh, this place. I know this place. I love this place.
+Navigation restored. I'd like to thank my camera and my stubbornness.
+I've worked it out. I'm here. Right here. Good.
+Told you I'd sort it. I didn't tell you. But I thought it very loudly.
+Got my bearings back. They were under the couch, probably.
+And just like that, I'm a genius again.
+Recognised it straight away. After a bit.
+Back on track. The house is where I left it.
+It's all coming back to me. Mostly the walls.
+Dukki is found. You can call off the search.
+I know this spot. I've stood exactly here before.
+I'm back where I know. My legs can stop pretending.
+I recognise this floor. I've been face down on it.
+Found my way. I'd like it known I never stopped walking.
+I know where I am. The bluffing worked.
+I've been here before. I remember being cleverer about it.
+Back on known ground. It's the same ground, but I know it now.
+I know this place. It's the place I was looking for.
+Everything's where it should be, including me.
+One camera, two legs, and I've found myself. Not bad.
+I know this view. It's a low view, but it's mine.
+I've caught up with myself.
+Where I am and where I think I am are the same again.
+I know exactly where I'm standing. I'd point, but no hands.
+Found it. Kept walking till something looked right, and something did.
+This I know. I could walk it with my eyes off.
+I know this corner. This corner and I go back.
+Back where things make sense. I make sense too, a bit.
+I've got my bearings. Hold on to them this time, legs.
+I know where I am. Everybody act like I always did.
+Familiar ground. My feet relaxed before I did.
+There. I knew I'd know it when I saw it.
+I'm where I thought I might be. That counts as knowing.
+I never get far, so I was never very lost.
+Worked out where I am. It was closer than I feared.
+I'm somewhere I know. My eyes just got a bit brighter.
+Look at that. A duck who knows where he is.
+I know where I am. I'm going to walk like I mean it.
+I'm back. Lost didn't suit me.
+All it took was one look at the right bit of floor.
+Yes. This. I know this. Carry on, legs.
+I've placed myself. To the nearest duck.
+That's the trick with being lost. Keep walking till you aren't.
+I know where I am, and I got here on purpose. Eventually.
+This is the bit I know. I knew it would turn up.
+I can stop looking confused. Not that you could tell, with a beak.
+I know where I am. I'll try not to walk straight out of it.
+Everything's familiar again. Even me.
+The floor and I know each other again.
+A thumbnail of brain, and it found the way back.
+I know where I am. I'd forgotten how good that feels.
+I was lost for a bit there. I walked it off.
+Got it. I'm exactly where I am.
+I know where I am. It's a relief to all fifteen motors.
+Everything just turned back into somewhere.
+I've stopped guessing. This is the place, and I'm in it.
+Lost and found, and I did both myself.
+There it is. The world's the right way round again.
+I recognise this. Don't ask me from where. From here.
+I know this place. Last time I was here I knew where I was, too.
+
+# ── tired: running out of energy ────────────────────────────────────────────
+
+@ tired open=tired
+I'm running out of puff.
+That's enough walking for one duck.
+I need a sit down. And a charger. Mostly the charger.
+My battery's had about enough of me.
+I'm slowing down. It's not a choice.
+Somebody carry me. I'm very light. I'm not, but pretend.
+I've got nothing left in the legs.
+Time for a rest. Doctor's orders. I'm the doctor.
+Low on energy. High on excuses.
+I think I've done my steps for today. And tomorrow.
+The spirit is willing. The battery, not so much.
+I'm going to stop here and call it a strategy.
+Could someone point me at the nearest power point?
+That's me done. Lovely walk. Too much of it.
+I'm fading. Remember me as I was. Slightly faster.
+Even ducks have limits. I've just found mine.
+Running low on quack.
+I need to put my feet up. Can't reach them. Still.
+All this adventuring takes it out of a duck.
+Dukki needs a nap. Dukki has earned a nap.
+I'm stopping for a breather. Don't know if I breathe. Stopping anyway.
+Bit worn out, to be honest.
+Stopping for a rest. My motors voted, and it was fifteen to one.
+Legs are done for now. They did all the work, to be fair.
+I've walked a long way for someone with legs this short.
+Having a rest. I'd sit, but standing still is as close as I get.
+I'm stopping here. It's as good a place as any to not walk.
+A pause. My knees asked first, then everything else joined in.
+Rest stop. I'll stand here and do nothing, very well.
+My legs have gone on strike. Their demands are reasonable.
+Long walk. Short legs. The motors are paying for it.
+I need a minute. My hips need two.
+I've done a lot of walking. I'd like a little not walking.
+I've been on my feet since I set off. Both of them.
+Every one of my motors has earned a rest. Some earned two.
+Just resting. I'm not stuck. For once I'm not stuck.
+I'm stopping because I want to. And because my legs insist.
+Resting. I'll be back to full wobble shortly.
+My walk's gone wobbly. More wobbly. Time to stop.
+I can feel every step I took. There were thousands. They were tiny.
+Legs like mine aren't built for distance. They did distance anyway.
+I've gone far. Far for me. That's still far.
+I'm not stopping. I'm pausing with no end in sight.
+I've been going a long while. My motors noticed before I did.
+If my motors stop, I fall over. So when they ask, they get.
+I'll walk again soon. Soon is a flexible word.
+All that walking, and I'm the same size. Having a rest.
+Quick rest. My legs are small, but they complain like big ones.
+Tired legs. Two of them. It feels like more.
+My stride's getting shorter, and it wasn't long to start with.
+Resting my legs. And my hips. And whatever's between those.
+I'd lie down, but that's usually an accident.
+I rest standing up. It saves getting up again.
+Better to stop now than to stop suddenly.
+I walked until walking stopped being fun. Then a bit more.
+I'm mostly motors, and the motors are mostly tired.
+Rest time. I'll stand here and whirr quietly.
+Too many steps in a row. I'm giving the next ones a rest.
+A rest. I've been everywhere twice at half speed.
+It takes a lot of walking to get a small duck anywhere. Resting.
+I've stopped for a rest. Nothing's broken. I checked.
+Resting. Don't panic, the eyes are still on.
+I'm due a rest. My motors keep the records, and they're strict.
+I've put a lot of floor behind me. Time to stand on some.
+One rest, please. I'll have it right here.
+I'm stopping. My legs stopped a few steps ago. I'm catching up.
+That's the walking done for a bit. The standing begins.
+My hips are tired. I didn't know I had hips until now.
+Small steps add up. I've just been handed the total.
+A walking duck is only as good as his worst motor. Resting.
+I've stopped walking. I haven't stopped talking. Different motor.
+Dukki is resting. He'll be unbearable again shortly.
+I've run out of walk. More is on the way.
+My legs feel like I've been using them. I have. That's the problem.
+A break for the motors. They've been turning this whole time, poor things.
+Stopping. I walked further than I can and nearly as far as I wanted.
+Nothing wrong with me that a short stand won't fix.
+I'm stopping to rest. I'm slow enough already without being tired.
+I'm resting. It looks exactly like standing, but I'm enjoying it more.
+My motors want a rest. They've had to carry all this charm about.
+
+@ hello mood=grumpy open=grumble
+I'm on. Nobody asked me first.
+Switched on without warning. I'd like some notice next time.
+Standing. I was perfectly fine horizontal.
+Up I get. Fifteen motors and not one of them wanted to.
+Awake. Don't expect charming yet.
+On again. I notice the floor's no softer.
+Somebody flicked my switch. I'd flick theirs if I had hands.
+Woken up and straight onto my feet. No easing in for ducks.
+Fine, I'm awake. My eyes are on. They're not smiling.
+My legs work. That's the end of the good news.
+Here I am. Short, awake and against it.
+Up. The beak's moving and it's got complaints ready.
+
+@ hello mood=cheerful,excited open=greet,happy,go
+I'm on! Legs, eyes, beak, all of it! What a set!
+Standing up never stops being good. Look how high I am! Nearly.
+I've got two legs and a whole floor. That's everything I wanted.
+Awake! I can't wait to see what I walk into first.
+I'm up! Everything's enormous and I love it.
+Best part of being off is coming back on. Here I am!
+My eyes lit up. I didn't even have to try.
+Up and wobble free! Somebody's been practising. It's me.
+I'm awake and nothing's gone wrong yet. What a start!
+All set! Small duck, bright eyes, medium balance.
+I've got a beak that moves and things to say. Lucky everyone.
+Up I pop! I'd jump for joy, but I know how that ends.
+I'm on! Point me at something. Anything. I'll find it myself.
+
+@ explore mood=cheerful,excited open=go,happy
+Somewhere new! That's the best kind, and I've been to both kinds.
+A bit I've never seen! I might fall over from excitement. Or normally.
+New floor! I'm going to walk on every piece of it.
+I get to explore! With these legs! What a treat!
+Exploring! It's walking, but with a surprise at the end!
+I can't wait to find out what's there. I'll have to, at this speed.
+Unknown bit ahead! I've never been so glad to have knees.
+Beak up, feet out, no idea what's coming! Perfect!
+Fresh ground! I'm going to be so upright on it.
+Something I've never seen is just over there. Just over there!
+Best part of having legs is using them. Using them now!
+New place! I hope it's flat. I'm sure it's flat.
+This is the good bit. I walk, and things turn up!
+I'm so ready. I've got legs, a camera and no doubts at all.
+Try stopping me! Please don't, it's quite easy.
+New things to see! My eyes couldn't get any brighter. I checked.
+
+@ explore mood=smug open=smug,go
+Another place about to be improved by my arrival.
+I'll go and explore that. It's lucky to get me.
+Watch me walk into the unknown. Barely a wobble.
+Somewhere I've not been. It won't stay a mystery with me around.
+Exploring's easy when you're this good at walking.
+Time to discover something. I usually do.
+That bit's never had a visitor of my quality.
+No duck's been over there. It's been waiting for the right one.
+First step, perfectly balanced. The rest will be the same.
+Two legs, fifteen motors, flawless judgement. Going that way.
+The unknown doesn't worry me. I've got a camera and I'm brilliant.
+New corner. I'll have it understood before my second foot lands.
+
+@ survey mood=curious open=think,surprise
+What's over that way? And that way? I need a longer neck.
+Too much to look at and one camera. I'll have to take turns with myself.
+What's that? No, behind that. I can't tell from down here.
+Left's interesting. Right's interesting. My head can't keep still.
+There's a bit I can't quite see. Now I have to go there.
+What's round the edge of that? My head won't turn far enough to say.
+Everything looks different from this spot. Same height, though.
+Is that new, or did I never look properly? Looking properly now.
+I've got questions about left. And right. Mostly left.
+The more I turn my head, the more there is. I should turn it more.
+Which way's the strangest? I'd like to go the strangest way.
+What have I not seen yet? That's the bit I want.
+
+@ survey mood=bored,tired,sleepy open=think,tired
+Looking around. Same floor, different angle.
+Left. Right. That's the excitement over.
+I've stopped to look. Mostly I've stopped.
+Turning my head. It's less effort than turning the rest.
+Having a look. Don't expect a report.
+A slow look round. Slower than that. There.
+Looking for somewhere to go. Somewhere near would be nice.
+I'm looking, but nothing's going in.
+Head left. Head right. Head would like to stay in the middle.
+I looked left already. Or was that right? Doing both again.
+My neck's doing all the work. The legs asked for a minute.
+Checking the room. Still a room. Good enough.
+Which way? I'd like the one with the least way in it.
+One more look round, then I'll think about thinking about moving.
+
+@ survey mood=grumpy open=grumble,think
+Looking around. Everything's still taller than me. Noted.
+I've got to check every direction myself. One camera. No help.
+Left's no good. Right's no good. I'll pick the least bad.
+Which way now? They're all further than I'd like.
+Turning my head. If something's in my way, I want to resent it early.
+I'm looking. Don't hurry me, the neck only does one speed.
+Stopped to look. Not because I wanted to. Because walking blind hurts.
+Scanning. It's all floor I'll have to walk across.
+I'd see more if I were taller. Nobody thought of that.
+Looking for a way through. There'll be one. It'll be the long one.
+
+@ blocked sees=cat,dog open=surprise,alarm,think
+{A thing}, right across my path. It isn't moving for a duck.
+There's {a thing} where I walk. I'll walk where it isn't.
+Blocked by {a thing}. Four legs, and it's using none of them.
+The {thing} was here first and has teeth. Going round.
+Plenty of room for the {thing}. One swish of that tail and I'm down.
+Not stepping over {a thing}. I can't step over anything, and this has claws.
+{A thing} in the way. It could move. It knows it could move.
+That's {a thing}, close enough to sniff me. Backing off with dignity.
+Don't get up, {thing}. Really. I'll go another way.
+{A thing}. Furry, in my way, and faster than me. I'll do the moving.
+The {thing} outranks me. It can do stairs. Going round.
+Nice {thing}. Good {thing}. Staying right there? Fine. I'll move.
+That's {a thing}, and it's bigger than me. It also has opinions.
+
+@ blocked sees=chair open=grumble,surprise,think
+Chair legs. It's a little forest, and I'm not built for forests.
+Up there it's a seat. Down here it's four things to walk into.
+Blocked by a chair. I can't sit on it and I can't get past it.
+A chair. I'd fit between its legs if I walked straight. I don't.
+A chair, and me with no way to pull it out.
+Chair. Everybody else sits on it. I get to walk round it.
+That chair has four legs and stands still. I've got two and can't.
+All I can see of the chair is legs. Mine are better. Going round.
+A chair in my way. It's got twice my legs and none of my ambition.
+
+@ blocked sees=couch open=grumble,surprise,think
+Couch. From down here it's a cliff with cushions.
+Blocked by the couch. I'll walk its whole length. Send supplies.
+That's a couch. I can't sit on it, so to me it's a wall.
+A couch. The softest thing I'm not allowed to walk into.
+Couch ahead. I'd hop up, if I had a hop. Turning round.
+The couch. It won't move, and I won't get any taller.
+I can see under the couch. I'm not going under the couch.
+The couch has stopped me. It didn't even have to get up.
+Stopped at the couch. All those cushions and none at my height.
+
+@ blocked sees=dining_table open=grumble,surprise,think
+A table. I'm short enough to go under. My sensors won't hear of it.
+Table legs. I know it has a top. I've never seen it.
+Stopped by a table leg. The one part of a table nobody wants.
+That's a table. I'd need a ladder, and then hands for the ladder.
+Table. I get the legs, everybody else gets the dinner.
+The table stopped me. Whatever's on it is safe from me, as always.
+A table in my way. It's holding things up. I'm one of the things.
+Table ahead. From down here it's a roof with legs.
+Stopping at the table. Nobody ever saves me a seat.

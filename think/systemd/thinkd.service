@@ -1,0 +1,63 @@
+# thinkd: what Dukki says, written by a small language model on the NPU and handed to sayd as it
+# is written (see think/src/bin/thinkd.rs). Install to /etc/systemd/system/thinkd.service.
+#
+# It needs three things from the board, none of which a release carries:
+#   - Rockchip's RKLLM runtime in /opt/robot/llm/lib (librkllmrt.so);
+#   - a model tuned on the lines of think/lines and converted for this chip, as
+#     /opt/robot/llm/models/dukki.rkllm (a link to the file of the day);
+#   - the openers that model starts its replies with, /opt/robot/llm/openers.txt.
+# The dukki repository's scripts/compute/setup-llm.sh installs the first and its docs/llm-voice.md
+# says how the other two are made. Without them thinkd runs, answers, and passes every remark on
+# to sayd's written phrases.
+#
+# autod is pointed here with --say-socket /run/thinkd/think.sock; with its own default
+# (/run/sayd/say.sock) this daemon is not in the way of anything.
+[Unit]
+Description=Robot remarks daemon (a language model writes what the duck says)
+After=local-fs.target sayd.service robotd.service
+Wants=sayd.service
+
+[Service]
+Type=exec
+ExecStart=/opt/robot/daemon/current/bin/thinkd
+User=thinkd
+Group=thinkd
+# robot:  sayd's socket and robotd's (the battery and the motors), and this daemon's own, for
+#         its clients.
+# video:  the NPU, as the RKLLM runtime reaches it. The rknpu driver registers as a DRM device,
+#         and this runtime opens it by its card node (/dev/dri/card*, root:video mode 660), not
+#         by the render node the vision runtime uses: without the group it says "failed to open
+#         rknpu module, need to insmod rknpu driver", which is about permissions and nothing
+#         else (tried 17/12/2026: video alone is enough, render alone is not).
+# render: the NPU's other node, for a runtime that goes that way as mediad's does.
+SupplementaryGroups=robot video render
+Restart=always
+RestartSec=5s
+
+# The model's threads are kept to two big cores by thinkd itself (--cpus) and are busy for about
+# a second a remark. The ceiling on memory is well above what the model takes with its word
+# table read from the file as wanted (about 500 MB at most, measured).
+MemoryMax=900M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+# NOT PrivateDevices=yes: it would hide /dev/dri/renderD*, which is the NPU.
+
+Environment=RUST_LOG=info
+StandardOutput=journal
+StandardError=journal
+RuntimeDirectory=thinkd
+
+[Install]
+WantedBy=multi-user.target

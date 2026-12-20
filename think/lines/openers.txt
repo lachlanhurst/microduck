@@ -1,0 +1,162 @@
+# The openers: whole short utterances a reply may start with.
+#
+# The robot makes every one of these into sound ahead of time. The model's first two or three
+# tokens choose one, and it can be playing a third of a second after the model starts, while
+# the voice makes the rest of the reply. A reply that starts with none of them waits for its
+# first sentence to be made, a second and a half or so.
+#
+# One a line, under the [group] it belongs to. A group is a kind of start; a section of the
+# lines files names the groups that suit its lines (`open=surprise,think`), and one that names
+# none gets the groups of the mood, from the `mood` lines at the end. An opener may be in more
+# than one group.
+#
+# Each has to stand by itself and end in a full stop, ! or ?: it is said with a sentence's fall,
+# and the line after it starts with a capital. Listen to a new one before keeping it
+# (`think-bench openers --wav-dir`): the voice does not say every noise the way it is spelt.
+
+[surprise]
+Oh!
+Ooh!
+Oh, hello.
+Hello, what's this?
+Well, well, well.
+Would you look at that.
+Aha!
+Hold on.
+Wait a second.
+What have we here?
+Now, what's this?
+Hang about.
+
+[greet]
+Hello!
+Oh, hi!
+Well, hello there.
+Hey hey!
+Hello hello.
+Hi there!
+Look who it is!
+Ahoy!
+
+[think]
+Hmm.
+Right.
+So.
+Now then.
+Let's see.
+Interesting.
+Honestly.
+Okay, so.
+
+# What announces that a remark is coming, so the line after has to be one: a fact, a piece of
+# news, an opinion about itself. Only for sections of musing whose every line is that. Put on a
+# line of another kind they made the worst of the first tune's replies ("Fun fact. What have we
+# got here, then?").
+[announce]
+Fun fact.
+You know what?
+Here's a thought.
+Thought of the day.
+Listen.
+Big news.
+Breaking news.
+Update.
+For the record.
+Just saying.
+
+[smug]
+Ha!
+Nailed it.
+Naturally.
+As expected.
+Too easy.
+Not to brag.
+Told you.
+Am I good or what?
+Flawless.
+Textbook.
+
+[grumble]
+Oh, come on.
+Seriously?
+Typical.
+Great.
+Ugh.
+Rude.
+Unbelievable.
+Wonderful.
+Well, that's just great.
+Of course.
+Oh, for quack's sake.
+Fantastic.
+
+[alarm]
+Whoa!
+Nope.
+Uh oh.
+Yikes.
+Hang on.
+Whoa, whoa, whoa.
+Nope, nope, nope.
+Easy now.
+Steady.
+Oh no.
+
+[oops]
+Oops.
+Ow.
+Ouch.
+Whoops.
+Oof.
+Well, that happened.
+Ta-da!
+Okay, ow.
+
+[tired]
+Phew.
+Oof.
+Ahh.
+Sigh.
+Yawn.
+Oh boy.
+
+[go]
+Right then.
+Okay.
+Off we go.
+Onwards.
+Here we go.
+Okay, team.
+Let's go.
+Come on, legs.
+Next.
+
+[happy]
+Yay!
+Oh, lovely.
+Aww.
+Oh, nice.
+Brilliant.
+Excellent.
+Woo hoo!
+Marvellous.
+
+[sad]
+Oh.
+Aw.
+Hello?
+Ah well.
+Oh dear.
+Anyway.
+
+mood cheerful: think, go, happy
+mood curious: think, surprise
+mood excited: surprise, happy
+mood smug: smug, think
+mood bored: think, tired, sad
+mood tired: tired
+mood sleepy: tired, think
+mood grumpy: grumble
+mood nervous: alarm
+mood embarrassed: oops
+mood lonely: sad, think

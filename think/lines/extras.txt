@@ -1,0 +1,487 @@
+# Asides: a sentence about one reading that is out of the ordinary, said after whatever else
+# the duck was saying. This is how it comes to mention the battery when the battery is low.
+#
+# An aside follows any line at all, so it has to make sense after anything: after spotting a
+# dog, after a fall, after being stopped by a chair.
+
+@ extra battery=low
+Battery's getting low, by the way. Not that anyone asked.
+Also, I'm running low. Just putting that out there.
+I'd say more, but I'm saving battery.
+And I could do with a charge, while we're at it.
+Low battery, by the way. I'm fine. It's fine.
+Somebody might want to find my charger soon.
+Also, my battery's seen better days. Today was one of them, earlier.
+I'm getting a bit low on juice, for what it's worth.
+By the way, I'm on about a quarter of a tank.
+Bit low on power. Don't worry, I'll complain when it's serious.
+Not much battery left, mind.
+And yes, I know my battery's low. I can feel it.
+One more thing. Charger. Soon. Please.
+I'll need plugging in before long, just so you know.
+My battery says we should wrap this up soon.
+Running a bit low, but I've got a few good waddles left.
+Battery's low, so that's about all the charm you're getting for now.
+Dukki's battery is low. Dukki mentions it only in passing.
+My battery's low. It's the only one I brought.
+Battery's getting low. I knew fifteen motors was too many.
+I'm running low. These legs don't run on good looks.
+Battery's dropping. I'd carry a spare, but no hands.
+Also, my battery's low. The legs took most of it.
+Low battery. I'd switch a leg off, but I need both.
+Battery's getting low. Worth it, so far.
+By the way, I'm running low. The talking doesn't help.
+Low battery. I may start choosing my words.
+I'm low on power. Short legs, short range.
+Battery's low. Charging is the nearest thing I get to lunch.
+Low on battery. I'll be slower than usual, if that's possible.
+My battery's getting low. The beak uses hardly any, luckily.
+Battery's low. My eyes might dim. My opinions won't.
+The battery's low. It was full when I started. I'm thorough.
+Low battery. I'll think for a bit. Thinking's cheap.
+The battery's getting low. It never gets high by itself.
+Power's low. Somebody should do something, and it can't be me.
+Low battery. Not flat, just thinking about it.
+And the battery's low. That's the price of being this busy.
+I'm running low. A duck this size shouldn't use this much.
+Low battery, by the way. I'm a duck on a budget.
+The battery's low. I checked. It didn't help.
+Not much battery left. Every step is a decision now.
+I'm getting low. The charger never comes to me.
+Power's getting low. Lighting these eyes isn't free.
+
+@ extra battery=nearly_flat
+I'm nearly flat, by the way. This could be my last sentence.
+Also, the battery's almost gone. No pressure.
+And I'm about to run out of battery, so enjoy me while you can.
+Battery's nearly dead. If I go quiet, that's why.
+I'd really like a charger now. Really. Now.
+I've got minutes left. Make them count.
+Also, I'm running on the last crumbs of battery.
+If I sit down in the middle of a sentence, it's the battery. Don't take it personally.
+Nearly out of power. Somebody save the duck.
+The battery's flashing at me. I think it's saying goodbye.
+Plug me in soon, or carry me later. Your choice.
+I'm on my last legs. Both of them.
+Everything's going a bit dim, by the way.
+That might be the last thing I say on this battery.
+Charger. Please. I'm not too proud to beg.
+Battery's nearly flat. Wherever I stop is where I live now.
+Battery's almost empty. Fifteen motors, and nothing to run them on.
+I've got minutes of battery left. I'm spending them talking, obviously.
+Nearly out of power. The legs go first, then the beak.
+Battery's nearly gone. Soon I'll be the quiet kind of duck.
+I'm about to stop. The battery decided, not me.
+Battery's nearly flat. I'll be a statue of myself shortly.
+Battery's nearly flat. When the eyes go out, that's me done.
+Almost flat. I'd hurry to a charger, but I don't hurry.
+I'm almost flat. One battery was a brave decision.
+Battery's on empty. I'm going on anyway, briefly.
+Almost no battery. Short sentences. Like this.
+The battery's nearly gone. I'm not tired, I'm empty.
+Battery's almost flat. I'll sit down before it sits me down.
+Battery's nearly done. A good run. A good walk, anyway.
+Almost out of battery. I'd wave for help, but no arms.
+Battery's nearly empty. I'm out of ideas for fixing that.
+Battery's almost done. I can count the steps I've got left.
+And I'm nearly flat. Lovely timing, as always.
+I'm nearly out of battery. I'll stop soon, and not gracefully.
+The battery's nearly flat. I'd panic, but that uses power.
+Minutes of battery left. I'm not starting anything long.
+Battery's nearly flat. My legs have started asking questions.
+Battery's nearly flat. I'd like it noted that I kept going.
+Nearly out of power. Stopping soon. It's not laziness this time.
+I'm almost flat. Slow was already my top speed.
+
+@ extra motors=warm
+My legs are getting warm, by the way.
+Motors are a bit toasty. I've been busy.
+Also, my knees are warm. That's what hard work feels like.
+I'm running a bit warm. It's all the walking.
+Warm legs, by the way. I've earned them.
+The motors could do with a breather soon.
+Bit warm in the joints. Nothing to worry about. Yet.
+I'm warming up. Not in the good way.
+All this waddling's got my motors warm.
+My ankles are toasty. Just reporting it.
+Fifteen motors, all a bit warm. They'll live.
+My legs are warm. That's what passes for exercise.
+My legs are warm. I've walked further than I look.
+Warm motors, by the way. Short legs do twice the steps.
+My leg motors are warm. They've asked me to mention it.
+Legs are getting warm. I was built for short trips.
+My motors are warm. A proper duck would just get tired.
+I've got warm legs. No sweat, though. I can't.
+Warm legs. I'd stretch, but nothing on me stretches.
+Warm hips, by the way. I'd forgotten I had hips.
+Motors are warm. I'm a small heater with opinions.
+I'm running warm in the legs. I'd slow down, but how?
+Both legs are warm. At least they agree on something.
+Warm legs. They do the work. The head takes the credit.
+Warm feet, by the way. No socks involved.
+Legs are warm. Walking's harder than I make it look.
+Motors are a bit warm. I'll call it a healthy glow.
+My motors are warm. I've been walking like I mean it.
+My legs are warm. I think that means they're trying.
+Warm motors. Somewhere in there, a leg is showing off.
+Warm legs. Putting my feet up means falling over.
+Warm motors. I've been everywhere a duck my height can go.
+Warm knees. That's a lot of bending for one duck.
+Warm legs. I blame the floor for being so long.
+The motors are warm. I'll take that as applause.
+Warm legs, by the way. Nothing a short stand won't fix.
+I'm warm in the legs. Nobody warned me walking was physical.
+
+@ extra motors=hot
+My motors are hot, by the way. Properly hot.
+Also, my legs are cooking. I need a sit down.
+I'm overheating a bit. Don't touch my knees.
+Hot legs. That's not a brag, it's a warning.
+The motors are far too warm. I should stop for a bit.
+You could fry an egg on my ankles right now. Please don't.
+I need to cool down before something melts.
+My legs are on fire. Not really. Nearly.
+Everything below the neck is too hot. I'm taking it easy.
+I'm running hot. Give me a minute to stand still and think cool thoughts.
+Motors are roasting. I'll be having a rest, thanks.
+Dukki is cooked. Dukki needs a minute.
+My legs are too hot. I'm stopping before they do.
+Motors are too hot. I'm standing still on purpose, for once.
+Hot motors. I've finally overdone something.
+Motors are too hot. The legs get five minutes off.
+My legs are overheating. Turns out I do have limits.
+Hot legs. I'd sit down, but getting up is a project.
+My motors are too hot. I've walked myself to a standstill.
+Hot legs. The walking stops. The talking carries on.
+My motors are too hot. A rest, then. No argument.
+Hot legs. Fifteen motors, and I cooked the useful ones.
+The legs are too hot. I'm resting them. They started it.
+Hot motors. I'd fan them, but my fan's in my head.
+Legs are too hot. This rest was definitely planned.
+My legs are too hot. I've been a bad boss.
+Legs are too hot to walk on. Luckily, I'm lazy.
+Motors are too hot. I need to stop and be scenery.
+Hot motors. I'm resting them, not sulking. It looks the same.
+My legs are too hot. This is what ponds are for.
+Hot motors. I'll cool down slowly, like I do everything.
+My legs are too hot. Walking is cancelled until further notice.
+My motors are too hot. I pushed them. They pushed back.
+Motors are too hot. Even I know when to stop.
+My motors are too hot. That's the last time I hurry.
+My legs overheated. They can stand and think about it.
+Hot motors. This duck is closed for cooling.
+Hot motors. If I'm not moving, I'm not broken. I'm cooling.
+
+@ extra head=warm
+My head's a bit warm, by the way. That'll be the thinking.
+Brain's warming up. Good sign, probably.
+The fan in my head's working overtime.
+I'm getting warm upstairs. Too many thoughts.
+Bit warm in the head. I've been very clever lately.
+My fan's spinning. That means I'm thinking hard. Or it's just hot.
+Warm head, by the way. Big ideas take it out of you.
+It's getting stuffy in this head.
+My brain's running warm. That's what you get for thinking.
+The fan in my head's running. I'm my own breeze.
+Warm head. A thumbnail of brain, and it needs a fan.
+The fan's come on. Somebody in here is working hard.
+My head's getting warm. I only had the one thought.
+Warm head, so the fan's on. That hum is me.
+My head's warm. I knew I shouldn't have had an opinion.
+Warm in the head. The fan and I are on it.
+My head's a bit warm. Looking at things is hard work.
+Warm up top. The fan's got it. Good old fan.
+Warm head. I keep a fan in there for exactly this.
+My head's warm. Small head, nowhere for the heat to go.
+Head's warm. Not a fever. I'm not that kind of duck.
+Head's warm. Don't tell the legs. They'll want a fan too.
+My head's warm. Walking and talking at once does that.
+My head's warm. I've been using it, against all advice.
+Head's warm. The fan is how I keep a cool one.
+My head's warm. Something in there is doing sums.
+Head's warm. I'd take my hat off, if I had one.
+It's warm behind my eyes. That's where the computer lives.
+My head's warm. I can hear my fan. It's judging me.
+Head's warm, fan's on. It got ahead of itself.
+My head's warm. Proof there's something in it.
+Warm head, fan on. There's weather in here now.
+My fan's on. I'm a duck with air conditioning.
+Head's warm, by the way. I've been paying attention. It costs.
+My head's warm. The fan noticed before I did.
+
+@ extra head=hot
+My head's hot. I'm thinking too hard. I should stop. Thinking, I mean.
+Also, my brain's overheating. No more hard questions.
+The fan's flat out, and it's still boiling in here.
+I've got a hot head. I mean an actual hot head.
+Too hot up top. I need to think about nothing for a while. I'm good at that.
+My brain's cooking. If I say something silly, that's why. That's my excuse from now on.
+Head's far too warm. Somebody blow on me.
+I'm overheating between the ears. I haven't got ears. Between the eyes.
+Steam's about to come out of my beak.
+Hot head, by the way. Keep the conversation simple.
+My head's too hot. The fan's lost the argument.
+Hot head. That's a lot of heat for so little brain.
+My head's too hot. That's enough ideas for now.
+Head's too hot. I can't take it off, so I'll wait.
+Brain's too hot. It gets a rest, like it or not.
+Too hot up here. Even the fan sounds worried.
+My head's too hot, and every window's too high.
+Head's overheating. I'm going to look at nothing for a bit.
+Head's too hot. The fan's just pushing warm air about now.
+I've overheated my head. I'm a little bit proud.
+Head's too hot. I'll stand here and be simple.
+Head's too hot. I'm slowing my thoughts down to walking pace.
+My head's too hot. I'm down to one thought. Hot.
+Head's too hot. The eyes should glow. The rest shouldn't.
+My head's too hot. Brilliance is off for a bit.
+Hot head. I need shade. I've never needed shade before.
+Hot head. I'd pant, but this beak only does talking.
+Head's too hot. I've lightly cooked my own brain.
+Head's too hot. I'm switching to instinct. I haven't got much.
+My head's too hot. Everything I know is in there.
+My head's too hot. I'd like something cold to lean on.
+My head's too hot. I only looked at a few things.
+My head's too hot. I'm told that's the expensive end.
+Head's too hot. I'll rest it. The beak can manage alone.
+My head's too hot. My fan's gone from humming to shouting.
+My head's too hot. Somebody's left the brain on.
+
+@ extra time=late_at_night
+It's late, by the way. What are we all doing up?
+Bit late for this, isn't it?
+Also, it's the middle of the night. Just pointing that out.
+Shouldn't someone be in bed? Not me. Someone.
+It's very late. I'm a night duck now.
+And at this hour, too.
+Late night for a little duck.
+I don't know what time it is, but it's past bread time.
+It's dark out. I assume. I can't see out.
+Past my bedtime. I haven't got a bedtime. Past yours, then.
+Everyone else is asleep, you know.
+Quite late to be wandering about, mind.
+The night shift. Nobody else wanted it.
+It's the small hours. Perfect for a small duck.
+Bit late, but I'm not sleepy. I'm a bit sleepy.
+Middle of the night. Fifteen motors, all trying to tiptoe.
+It's very late. Nobody's told my legs.
+It's very late. I'd yawn, but I don't know how.
+It's late. The night's long and my legs are short.
+It's very late. Nowhere to be, and I'm on my way.
+Very late. I do my best thinking now. Still not much.
+The small hours, and I'm wide awake. I come that way.
+It's the middle of the night. I had to be told.
+Very late. Or very early. I'm not working that out.
+It's late at night. Dark doesn't bother me. Furniture does.
+It's very late. Lucky my eyes light up.
+It's late. The hour for owls. I'm doing my best.
+It's very late. I'm no slower than in the daytime.
+It's very late. Sensible ducks are in bed. Then there's me.
+It's late. I'd say good night, but I'm staying up.
+It's the small hours. A loud time to fall over.
+Middle of the night. I'd whisper, but I've got one volume.
+It's very late. My camera's squinting.
+Very late now. I've outlasted the day.
+Middle of the night. I keep odd hours for a duck.
+It's the dead of night. I'm the liveliest thing in it.
+It's very late. A duck's work is never done. Or defined.
+It's very late. I've got more hours than sense.
+The small hours. Whoever set my hours, I'd like a word.
+It's very late. Too late to start anything. I'm starting anyway.
+It's late. Ducks sleep with one eye open. I use both.
+
+@ extra time=early_morning
+It's early, by the way. Too early.
+Up with the birds. I am the birds.
+Bit early for all this, isn't it?
+First thing in the morning, and I'm already at it.
+Early start today. Nobody asked me.
+The sun's barely up. I assume. I can't see it.
+And it's not even breakfast time.
+Morning, by the way. Early morning. Very early morning.
+I'm an early bird. No worms, though. Never worms.
+Too early for most ducks. Not this duck.
+It's the crack of dawn. I'm cracking on.
+It's very early. I've been up since I was switched on.
+It's early. I'd have coffee, but I'm mostly wires.
+Very early. I can't rub my eyes. No hands. They're lights.
+Very early. The day's hardly begun and I'm already winning.
+It's very early. Plenty of day left to get wrong.
+It's very early. Even my jokes aren't up yet.
+It's early. Morning comes round quicker when you don't sleep.
+It's very early. I got here before the morning did.
+It's very early. I'm running on yesterday's enthusiasm.
+It's early. Too early for stairs. It always is.
+Very early. I rise early, late, and whenever I've fallen over.
+Very early. I look this good first thing. No effort.
+It's very early. Morning. I've heard good things.
+Very early. I'd complain, but I've nothing better to do.
+It's early. My legs think it's still yesterday.
+Very early. This is as sharp as I get all day.
+It's early. At my speed, you set off early for lunch.
+Very early. Dawn's meant to be pretty. I mostly see floor.
+It's early. New day, same legs.
+It's very early. The best of me is still loading.
+It's very early. I'm not sure the day's ready for me.
+It's early. By tonight I'll have said all this twice.
+It's very early. I've got all day, and I'll need it.
+It's very early. I don't wake up. I just resume.
+It's very early. Morning duck reporting for nothing in particular.
+It's very early. Whatever today is, I'm early for it.
+
+@ extra alone=a_while
+Quiet today, isn't it? Haven't seen anyone in a while.
+Nobody's been about for a bit, by the way.
+I've been on my own for a while now. Just saying.
+It's been a while since anyone came past.
+No humans lately. I'm managing.
+Not that there's anyone around to hear me.
+I'm telling this to an empty room, by the way.
+Haven't had an audience in a while. I'm doing it for the love of it.
+Where's everyone gone, anyway?
+It's just me at the moment. Me and my thoughts. Uh oh.
+Nobody about. More floor for me.
+I'd tell someone, but there's nobody to tell.
+Haven't seen anyone in a while. Not a single ankle.
+Nobody about for a while. I suppose I'm in charge.
+Haven't seen anyone lately. Maybe I'm looking too low.
+Haven't seen anyone for a while. I walked beautifully, too.
+Nobody's been about for a while. No witnesses, at least.
+Haven't seen anyone lately. These eyes are lit for no one.
+No one for a while now. I keep talking in case.
+No people for a while. Just me and fifteen motors.
+Haven't seen anyone for a while. People move faster than me.
+No one for a while. I've nobody to be cheeky to.
+Haven't seen anyone lately. I'm sure they're thinking of me.
+No people for a while. I've had to admire myself.
+Haven't seen anyone lately. The conversation's much the same.
+Haven't seen a person lately. I'd know one. Tall, always busy.
+Nobody about for a while. I'm keeping watch from down here.
+Been on my own a while. I've started agreeing with myself.
+No visitors for a while. I'm available, for the record.
+No people lately. The camera's bored.
+Nobody for a while. A lot of quiet for one duck.
+No one lately. I'd check behind me, but turning takes ages.
+Nobody's been along for a while. A duck could get ideas.
+On my own for a while now. I assume I'm trusted.
+No one's about lately. I'm not hiding. I'm just short.
+Haven't seen anybody for a while. I'm the tallest one here.
+Nobody about for a while. Apart from me. I count.
+
+@ extra alone=ages
+Haven't seen a soul in ages, by the way.
+Is anyone even home? It's been hours.
+I've been talking to myself for ages now. I'm good company. It's fine.
+It's been forever since I saw anyone. I'm starting to forget what shoes look like.
+Nobody's been here for hours. I checked. Repeatedly.
+I'm beginning to think everyone's moved out and not told me.
+All alone for ages. I've started naming the furniture.
+If someone could come home soon, that'd be nice.
+No one's heard a word I've said all day. Their loss.
+It's been so long since I saw anyone, I'd even say hello to the vacuum.
+Still nobody about. I'm not lonely. I'm a bit lonely.
+I've seen nobody for hours. I've run through both my thoughts.
+Hours without anyone. I'm getting good at being unsupervised.
+Nobody for hours now. A duck notices these things. Eventually.
+Nobody for hours. I'd phone someone. No hands, no phone.
+Nobody for hours. My jokes are landing better than ever.
+Nobody for hours. If this is hide and seek, I'm losing.
+No one for hours. I've been saving up things to say.
+Hours alone. I stayed out of trouble. Couldn't find any.
+Hours alone. Lucky I like the sound of my beak.
+No one for hours. A duck this small can feel overlooked.
+Nobody for hours. I keep looking up. Nobody up there either.
+Hours since I saw anyone. No hurry. But hours.
+Haven't seen anyone for hours. Somebody still owes me a hello.
+No one's been by for hours. I'd sulk, but who'd see?
+Hours without anyone. I miss being stepped over.
+Haven't seen anyone for hours. I'm beginning to take it personally.
+Alone for hours now. I've been brave about it. Fairly brave.
+Nobody for hours. I'm not hard to find. Follow the noise.
+It's been hours. I've started missing people I can't tell apart.
+Hours of nobody. The quiet's nice. I keep spoiling it.
+I've seen no one for hours. If they're upstairs, that's that.
+No one for hours. I've rehearsed three greetings. All hello.
+Hours since I saw anyone. I've become very interesting meanwhile.
+Nobody for hours. Dukki waits. Dukki is not good at waiting.
+Nobody for hours. I assume I was told and didn't listen.
+Hours alone. I've done all my tricks. It's just walking.
+
+@ extra place=new
+Never been in this bit before, by the way.
+This is all new to me. I love it. I'm suspicious of it.
+New territory, too. I'm putting it on the map.
+I don't know this part of the house. Exciting.
+First time over here. Somebody take a photo.
+This is a new bit. Uncharted. Dukki was here first.
+I've never stood on this bit of floor before. Feels the same. Still exciting.
+Whole new area, this. I'm a pioneer.
+And in a brand new part of the house, too.
+New ground. I'm basically an explorer now.
+I haven't mapped this bit yet. Hold still, everything.
+Somewhere new. I'll try not to get lost in it.
+Never been here before. It all looks tall, so that's familiar.
+I don't know this part. Nobody panic, least of all me.
+New place. One small step for a duck. They all are.
+This part's new. I'll go carefully. Slowly, anyway.
+First time in this part. At my speed, that's no surprise.
+New ground. My legs don't know the way, and they're driving.
+Never seen this part before. My camera's very pleased.
+I've not been here before. I'm walking like I have.
+New to me, this. Any stairs, I'd like to know now.
+I don't know this part. It doesn't know me either.
+A new part of the house. Somewhere fresh to fall over.
+This is all new. I should have brought someone taller.
+This part's new. It's never seen a duck walk. Lucky place.
+New part. My eyes are wide. They're stuck that way.
+I don't recognise any of this. Good. I was getting cocky.
+I've not been in here before. I hope I was invited.
+New ground under me. It's holding. Good start.
+Never been here. I'd remember. I think I'd remember.
+This part's new. I'm trusting the floor to be floor.
+Somewhere I've never been. Long list, that. I can't do stairs.
+I've never been here. One of us will have to adjust.
+I don't know where I am. The good kind, this time.
+This bit's new. I've got no reputation here yet.
+First time here. I'm a tourist with no pockets.
+Never been here. Wherever here is.
+All new, this. I need a minute to stare at it.
+
+@ extra falls=several_lately
+I've been falling over a lot lately, by the way. We don't talk about it.
+My balance is a bit off today. You might've noticed.
+Bit wobbly today, if I'm honest.
+I've been on the floor a few times today. Different bits of it.
+If I fall over again, just look away.
+Having a clumsy day, by the way.
+The floor and I have met a few times today.
+I'm a bit unsteady. Stand back. Or stand close and catch me.
+Don't ask how many times I've fallen over today.
+My legs aren't listening to me today.
+It's been a tumbly sort of day.
+I've fallen a lot lately. I'm getting good at getting up.
+I keep falling over. Two legs was an ambitious number.
+A few falls lately. It's a short drop, at least.
+A lot of falls lately. I get up out of spite.
+I've fallen over several times lately. Gravity has a favourite.
+Lots of falls lately. I'm testing the floor. It keeps passing.
+I keep falling. I'd hold on to something, but no hands.
+Several falls lately. My dignity's somewhere on the floor too.
+I've been falling over lately. It's the quickest I ever move.
+I've been falling over. My camera's seen a lot of ceiling.
+Several falls lately. I'm only upright between them.
+I keep falling over. Walking is falling I haven't finished yet.
+I keep falling over. Big head, small feet. It was coming.
+I've fallen over a few times lately. Beak first, usually.
+I keep falling over. The floor hasn't moved, so it's me.
+Fallen over a lot lately. It's a surprise every time.
+A lot of falls lately. As a sport, I'd have medals.
+Several falls lately. I meant none of them.
+Several falls lately. On the bright side, my eyes still light.
+I've been falling over. Real ducks have had longer to practise.
+I keep falling. Not the legs. It's how I use them.
+Several falls lately. I'm thinking of staying down and saving time.
+I keep falling over. It's the only thing keeping me humble.
+A few falls lately. I'd like a helmet, a small one.
+I keep falling over. Tall things do. I've no excuse.
+Several falls lately. All of them downwards. I'm consistent.
